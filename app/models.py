@@ -1,0 +1,122 @@
+"""The data the whole app passes around."""
+
+import re
+from enum import Enum
+from pathlib import Path
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+MIN_BPM, MAX_BPM = 50, 200
+
+
+class StationType(str, Enum):
+    instrumental = "instrumental"
+    vocal = "vocal"
+    unhinged = "unhinged"
+
+
+def normalise_key(text: str) -> str:
+    """'a min', 'Bb', 'f# major' -> 'A minor', 'Bb major', 'F# major'."""
+    m = re.fullmatch(r"\s*([A-Ga-g])\s*(#|b|sharp|flat)?\s*(major|minor|maj|min|m)?\s*", text)
+    if not m:
+        raise ValueError(f"not a musical key: {text!r}")
+    accidental = {"sharp": "#", "flat": "b"}.get(m[2], m[2] or "")
+    return f"{m[1].upper()}{accidental} {'minor' if m[3] in ('minor', 'min', 'm') else 'major'}"
+
+
+class StationState(BaseModel):
+    """What the station should sound like. Never edited in place: see state.apply_patch."""
+
+    model_config = ConfigDict(frozen=True)
+
+    revision: int = 0
+    genre: str = "lo-fi hip hop"
+    bpm: int = 78
+    key: str = "F major"
+    moods: tuple[str, ...] = ("relaxed",)
+    instruments: tuple[str, ...] = ("electric piano", "drums", "upright bass")
+    exclusions: tuple[str, ...] = ()
+    station_type: StationType = StationType.instrumental
+    topics: tuple[str, ...] = ()
+    clean_mode: bool = False
+
+    @field_validator("bpm")
+    @classmethod
+    def _bpm(cls, v):
+        return max(MIN_BPM, min(MAX_BPM, v))
+
+    @field_validator("key")
+    @classmethod
+    def _key(cls, v):
+        return normalise_key(v)
+
+    @property
+    def has_vocals(self) -> bool:
+        return self.station_type is not StationType.instrumental
+
+
+class StatePatch(BaseModel):
+    """Changes to make to a station. Anything left empty stays as it is.
+
+    The rule-based parser and the LLM both produce this, so they are merged,
+    checked and explained by the same code.
+    """
+
+    genre: str | None = None
+    bpm: int | None = None
+    tempo_factor: float | None = Field(None, ge=0.5, le=2.0, description="1.15 = 15% faster")
+    key: str | None = None
+    add_moods: list[str] = []
+    remove_moods: list[str] = []
+    add_instruments: list[str] = []
+    remove_instruments: list[str] = Field([], description="feature less, but still allowed")
+    exclude: list[str] = Field([], description="must not be heard at all")
+    station_type: StationType | None = None
+    add_topics: list[str] = []
+    clean_mode: bool | None = None
+
+
+class Interpretation(BaseModel):
+    """How a listener's message was understood."""
+
+    patch: StatePatch
+    notes: list[str] = []  # contradictions, or things we could not act on
+    source: str = "rules"
+
+    @property
+    def understood(self) -> bool:
+        return self.patch != StatePatch()
+
+
+class Lyrics(BaseModel):
+    title: str
+    text: str  # with [Verse] and [Chorus] tags
+    topic: str | None = None
+
+
+class SongRequest(BaseModel):
+    state: StationState
+    seconds: float = 90
+    seed: int = 0
+    lyrics: Lyrics | None = None
+
+
+class GeneratedSong(BaseModel):
+    path: Path
+    seconds: float
+    provider: str
+    cost_usd: float = 0.0
+    title: str | None = None
+    # Only the mock knows these for certain. Real songs are analysed in step 2.
+    true_vocal_spans: list[tuple[float, float]] | None = None
+
+
+class Speech(BaseModel):
+    path: Path
+    seconds: float
+    text: str
+    cost_usd: float = 0.0
+
+
+DjEvent = Literal["welcome", "change", "unclear", "next_song", "trouble"]

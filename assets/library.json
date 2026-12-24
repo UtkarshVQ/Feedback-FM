@@ -1,0 +1,124 @@
+{
+ "static": "static.wav",
+ "jingles": [
+  "jingle_bells.wav",
+  "jingle_rise.wav",
+  "jingle_late_night.wav"
+ ],
+ "fallbacks": [
+  {
+   "file": "fallback/lofi.mp3",
+   "title": "Dust on the Needle",
+   "seconds": 36.53,
+   "genre": "lo-fi hip hop",
+   "bpm": 78,
+   "key": "F major",
+   "instruments": [
+    "electric piano",
+    "drums",
+    "upright bass"
+   ],
+   "vocals": false
+  },
+  {
+   "file": "fallback/funk.mp3",
+   "title": "Loose Change",
+   "seconds": 84.65,
+   "genre": "funk",
+   "bpm": 108,
+   "key": "E minor",
+   "instruments": [
+    "bass",
+    "electric guitar",
+    "drums",
+    "horns",
+    "clavinet"
+   ],
+   "vocals": false
+  },
+  {
+   "file": "fallback/house.mp3",
+   "title": "Basement Weather",
+   "seconds": 84.65,
+   "genre": "deep house",
+   "bpm": 124,
+   "key": "A minor",
+   "instruments": [
+    "drums",
+    "synth bass",
+    "organ"
+   ],
+   "vocals": false
+  },
+  {
+   "file": "fallback/jazz_trio.mp3",
+   "title": "Third Table From the Back",
+   "seconds": 116.85,
+   "genre": "jazz",
+   "bpm": 132,
+   "key": "Bb major",
+   "instruments": [
+    "piano",
+    "upright bass",
+    "drums"
+   ],
+   "vocals": false
+  },
+  {
+   "file": "fallback/synthwave.mp3",
+   "title": "Chrome Sunset",
+   "seconds": 40.44,
+   "genre": "synthwave",
+   "bpm": 100,
+   "key": "C minor",
+   "instruments": [
+    "synth",
+    "synth bass",
+    "drums"
+   ],
+   "vocals": false
+  },
+  {
+   "file": "fallback/rock.mp3",
+   "title": "Salt and Reverb",
+   "seconds": 114.13,
+   "genre": "rock",
+   "bpm": 140,
+   "key": "E major",
+   "instruments": [
+    "electric guitar",
+    "bass",
+    "drums"
+   ],
+   "vocals": false
+  },
+  {
+   "file": "fallback/cinematic.mp3",
+   "title": "The Long Hallway",
+   "seconds": 78.13,
+   "genre": "cinematic orchestral",
+   "bpm": 72,
+   "key": "C minor",
+   "instruments": [
+    "strings",
+    "brass",
+    "timpani"
+   ],
+   "vocals": false
+  },
+  {
+   "file": "fallback/leftovers.mp3",
+   "title": "Who Ate My Leftovers",
+   "seconds": 41.09,
+   "genre": "r&b",
+   "bpm": 84,
+   "key": "D minor",
+   "instruments": [
+    "electric piano",
+    "bass",
+    "percussion"
+   ],
+   "vocals": true
+  }
+ ]
+}

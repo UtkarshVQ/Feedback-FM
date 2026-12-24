@@ -12,7 +12,13 @@ Stop after every step: explain the key decisions, say how to test it, commit.
 ## Step 0: prove the music works
 10 instrumental clips and 5 vocal songs at 45, 90 and 120 seconds, with the 0.6B LM and with DiT only. Report time, peak VRAM and failures, then stop for listening.
 
-Done: 30 of 30 clips worked. See [step0/REPORT.md](../step0/REPORT.md). Still to decide after listening: 0.6B LM or DiT only.
+Done: 30 of 30 clips worked. See [step0/REPORT.md](../step0/REPORT.md). 
+
+After listening:
+- Instrumentals use DiT only, vocal songs use the 0.6B LM. One server does both.
+- The LM looped four beats for a whole ambient song, another reason to keep it off instrumentals. Step 2 should flag songs that loop.
+- "No drums" in the prompt still gave percussion. `step0/followup.py` compares wordings.
+- The favourite joke was "Who Ate My Leftovers": short, deadpan, played straight, with a twist in the last line. The longer pile-ups of silly things were "a bit meh". Gemini's lyric instructions should aim for the first kind.
 
 ## Step 1: models, mocks and saved audio
 - Station state: genre, BPM, key, mood, instruments, exclusions, plus station type (instrumental, vocal, unhinged; default instrumental), topics and clean mode.
@@ -28,6 +34,7 @@ Done: 30 of 30 clips worked. See [step0/REPORT.md](../step0/REPORT.md). Still to
   - the DJ never talks over vocals
 
 ## Step 3: station engine
+- ACE-Step adapter: DiT only for instrumentals, LM for vocals, and the drum-free wording that worked best.
 - Two songs buffered. Corrections sent close together are combined. First song after a correction is about 45 seconds, then 90-120.
 - Timeouts come from the step 0 results.
 - Undo, "more like this" and "keep this vibe".

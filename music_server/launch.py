@@ -4,13 +4,14 @@ Run this with ACE-Step's own Python, never the radio app's:
 
     <ACE-Step-1.5>/.venv/Scripts/python music_server/launch.py --mode lm
 
-It leaves the ACE-Step checkout untouched and adjusts three things at runtime:
+It leaves the ACE-Step checkout untouched and adjusts four things at runtime:
 
 1. INT8. Their GUI turns INT8 on for 8GB cards, but their REST server has no
    setting for it, so we pass it in here.
 2. The 1.7B LM. Their startup check downloads it even when it is not used.
    We drop it from the required list (saves 3.7GB of disk).
-3. /radio/vram, a small endpoint that reports peak GPU memory.
+3. The LM only runs for songs that ask for it (thinking=true).
+4. /radio/vram, a small endpoint that reports peak GPU memory.
 """
 
 import argparse
@@ -66,6 +67,22 @@ if args.quant == "int8":
     AceStepHandler.initialize_service = _init_with_int8
 
 from acestep.api_server import app  # noqa: E402
+from acestep.api import job_blocking_generation  # noqa: E402
+
+# With the LM loaded, their server also runs it for thinking=False songs, just to
+# fill in missing details. We always send those details, so skip it: this is what
+# lets one server make fast DiT-only instrumentals and LM-planned vocal songs.
+_original_setup = job_blocking_generation.build_generation_setup
+
+
+def _setup_without_lm(**kw):
+    setup = _original_setup(**kw)
+    if not setup.params.thinking:
+        setup.params.use_cot_metas = False
+    return setup
+
+
+job_blocking_generation.build_generation_setup = _setup_without_lm
 
 
 def vram(reset: bool = False) -> dict:

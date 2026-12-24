@@ -1,0 +1,80 @@
+"""Merges a StatePatch into a station's state and says what changed, in plain words."""
+
+from .genres import GENRES, OPPOSITES, family
+from .models import StatePatch, StationState
+
+MAX_MOODS, MAX_INSTRUMENTS, MAX_TOPICS = 3, 6, 5
+
+
+def _is_banned(name: str, exclusions) -> bool:
+    return any(name in family(x) for x in exclusions)
+
+
+def _merge(old, add, remove, limit):
+    """Newest requests win when there are too many."""
+    kept = [x for x in old if x not in remove and x not in add]
+    return tuple((kept + list(dict.fromkeys(add)))[-limit:])
+
+
+def apply_patch(state: StationState, patch: StatePatch) -> tuple[StationState, list[str]]:
+    """Return the new state and a list of changes. No real change means the same state back."""
+    new = state.model_dump()
+    genre = patch.genre.strip().lower() if patch.genre else None
+
+    if genre and genre != state.genre:
+        new["genre"] = genre
+        if genre in GENRES:  # start from the genre's usual sound, then apply the rest
+            _, new["bpm"], new["key"], moods, instruments = GENRES[genre]
+            new["moods"], new["instruments"] = tuple(moods), tuple(instruments)
+
+    if patch.bpm:
+        new["bpm"] = patch.bpm
+    elif patch.tempo_factor:
+        # Relative to the new genre's usual tempo if the genre changed too
+        new["bpm"] = round(new["bpm"] * patch.tempo_factor)
+    if patch.key:
+        new["key"] = patch.key
+
+    clashing = [m for wanted in patch.add_moods for m in OPPOSITES.get(wanted, [])]
+    new["moods"] = _merge(new["moods"], patch.add_moods, patch.remove_moods + clashing, MAX_MOODS)
+
+    # Asking for an instrument lifts a ban on it; a ban in the same message wins
+    wanted = [i for i in patch.add_instruments if not _is_banned(i, patch.exclude)]
+    kept_bans = [x for x in new["exclusions"] if not any(w in family(x) for w in wanted)]
+    new["exclusions"] = tuple(dict.fromkeys([*kept_bans, *patch.exclude]))
+    less = [i for name in patch.remove_instruments for i in family(name)]
+    instruments = _merge(new["instruments"], wanted, less, MAX_INSTRUMENTS)
+    new["instruments"] = tuple(i for i in instruments if not _is_banned(i, new["exclusions"]))
+
+    if patch.station_type:
+        new["station_type"] = patch.station_type
+    new["topics"] = _merge(new["topics"], patch.add_topics, [], MAX_TOPICS)
+    if patch.clean_mode is not None:
+        new["clean_mode"] = patch.clean_mode
+
+    updated = StationState(**new)
+    if updated == state:
+        return state, []
+    return updated.model_copy(update={"revision": state.revision + 1}), describe(state, updated)
+
+
+def describe(old: StationState, new: StationState) -> list[str]:
+    out = []
+    if new.genre != old.genre:
+        out.append(f"genre: {old.genre} → {new.genre}")
+    if new.bpm != old.bpm:
+        out.append(f"tempo: {old.bpm} → {new.bpm} BPM")
+    if new.key != old.key:
+        out.append(f"key: {old.key} → {new.key}")
+    for label, before, after in (("mood", old.moods, new.moods), ("instruments", old.instruments, new.instruments),
+                                 ("song topics", old.topics, new.topics)):
+        parts = [f"+{x}" for x in after if x not in before] + [f"−{x}" for x in before if x not in after]
+        if parts:
+            out.append(f"{label}: {', '.join(parts)}")
+    out += [f"never play: {x}" for x in new.exclusions if x not in old.exclusions]
+    out += [f"allowed again: {x}" for x in old.exclusions if x not in new.exclusions]
+    if new.station_type != old.station_type:
+        out.append(f"station type: {old.station_type.value} → {new.station_type.value}")
+    if new.clean_mode != old.clean_mode:
+        out.append(f"clean mode: {'on' if new.clean_mode else 'off'}")
+    return out

@@ -1,0 +1,38 @@
+import numpy as np
+import soundfile as sf
+
+from app.library import Library
+from app.models import StationState
+
+lib = Library()
+
+
+def test_saved_files_play_and_match_the_manifest():
+    for t in lib.fallbacks:
+        audio, rate = sf.read(t.path)
+        assert abs(len(audio) / rate - t.seconds) < 0.2, t.file
+        tail = audio[-int(1.0 * rate):]
+        assert np.sqrt((tail**2).mean()) > 1e-4, f"{t.file} ends in dead air"
+    for path in [*lib.jingles, lib.static]:
+        assert np.abs(sf.read(path)[0]).max() > 0.1
+
+
+def test_picks_the_closest_track():
+    assert lib.pick_fallback(StationState(genre="funk", bpm=108)).genre == "funk"
+
+
+def test_instrumental_stations_get_instrumental_tracks():
+    assert not lib.pick_fallback(StationState(genre="r&b", bpm=84)).vocals
+    assert lib.pick_fallback(StationState(genre="r&b", bpm=84, station_type="vocal")).vocals
+
+
+def test_respects_no_drums_when_it_can():
+    assert "drums" not in lib.pick_fallback(StationState(genre="funk", exclusions=("drums",))).instruments
+
+
+def test_avoids_repeats_but_never_runs_out():
+    s, recent = StationState(), []
+    for _ in lib.fallbacks:
+        recent.append(lib.pick_fallback(s, recent).file)
+    assert len(set(recent)) == len(lib.fallbacks)
+    assert lib.pick_fallback(s, recent)
