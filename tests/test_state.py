@@ -1,7 +1,9 @@
 import pytest
 from pydantic import ValidationError
 
-from app.models import StatePatch, StationState, normalise_key
+from app.genres import GENRES
+from app.models import StatePatch, StationState, StationType, normalise_key
+from app.prompts import style_prompt
 from app.state import apply_patch
 
 
@@ -12,9 +14,9 @@ def test_empty_patch_is_not_a_new_revision():
 
 
 def test_changes_bump_the_revision_and_are_explained():
-    s, changes = apply_patch(StationState(), StatePatch(bpm=90, exclude=["drums"]))
+    s, changes = apply_patch(StationState(), StatePatch(bpm=90, exclude=["bass"]))
     assert s.revision == 1
-    assert "tempo: 78 → 90 BPM" in changes and "never play: drums" in changes
+    assert "tempo: 116 → 90 BPM" in changes and "never play: bass" in changes
 
 
 def test_unmentioned_things_stay():
@@ -30,12 +32,12 @@ def test_explicit_values_beat_genre_defaults():
 
 def test_unknown_genre_is_accepted():
     s, _ = apply_patch(StationState(), StatePatch(genre="Balkan Brass"))
-    assert s.genre == "balkan brass" and s.bpm == 78
+    assert s.genre == "balkan brass" and s.bpm == 116
 
 
 def test_a_ban_beats_a_request_in_the_same_patch():
-    s, _ = apply_patch(StationState(), StatePatch(add_instruments=["drums"], exclude=["drums"]))
-    assert "drums" in s.exclusions and "drums" not in s.instruments
+    s, _ = apply_patch(StationState(), StatePatch(add_instruments=["bass"], exclude=["bass"]))
+    assert "bass" in s.exclusions and "bass" not in s.instruments
 
 
 def test_lists_stay_bounded():
@@ -50,3 +52,20 @@ def test_bad_keys_are_rejected():
     assert normalise_key("bb min") == "Bb minor"
     with pytest.raises((ValueError, ValidationError)):
         StationState(key="H major")
+
+
+def test_the_station_sings_unless_told_otherwise():
+    assert StationState().has_vocals
+
+
+def test_drums_cannot_be_banned():
+    s, _ = apply_patch(StationState(), StatePatch(exclude=["drums"]))
+    assert "drums" not in s.instruments and s.exclusions == ()
+
+
+@pytest.mark.parametrize("name", GENRES)
+def test_every_genre_makes_a_usable_station(name):
+    s, _ = apply_patch(StationState(genre="none"), StatePatch(genre=name))
+    assert s.genre == name and GENRES[name].voice in style_prompt(s)
+    instrumental = s.model_copy(update={"station_type": StationType.instrumental})
+    assert style_prompt(instrumental).startswith("instrumental") and GENRES[name].voice not in style_prompt(instrumental)

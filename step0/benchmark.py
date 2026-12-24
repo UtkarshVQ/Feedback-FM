@@ -152,7 +152,7 @@ def check_audio(path, wanted_s):
 
 def generate(server, clip, thinking, dest):
     server.sampler.reset()
-    lyrics = (HERE / clip["lyrics_file"]).read_text(encoding="utf-8") if "lyrics_file" in clip else "[Instrumental]"
+    lyrics = (HERE / clip["lyrics_file"]).read_text(encoding="utf-8") if "lyrics_file" in clip else clip.get("lyrics", "[Instrumental]")
     row = {"id": clip["id"], "seconds": clip["seconds"], "config": server.name, "ok": False}
     t = time.time()
     try:

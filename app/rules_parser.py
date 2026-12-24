@@ -7,7 +7,7 @@ finds a contradiction or nothing it knows, it says so instead of guessing.
 
 import re
 
-from .genres import GENRES, INSTRUMENTS, MOODS
+from .genres import ALWAYS_AROUND, GENRES, INSTRUMENTS, MOODS
 from .models import Interpretation, StatePatch, StationState, StationType, normalise_key
 
 NEGATIVE = r"no|not|without|remove|drop|lose|kill|ditch|cut|stop|skip|get rid of|take out|turn off|hate|don'?t want|don'?t like|enough"
@@ -146,6 +146,10 @@ def parse(text: str, state: StationState) -> Interpretation:
         notes.append(f"You asked for {name} and for less or none of it, so I left that as it was.")
         added, banned, lessened = ([x for x in xs if x != name] for xs in (added, banned, lessened))
 
+    if ALWAYS_AROUND & set(banned):
+        notes.append("I'll go easier on the drums, but the band always keeps some kind of beat.")
+        lessened += [x for x in banned if x in ALWAYS_AROUND]
+        banned = [x for x in banned if x not in ALWAYS_AROUND]
     if len(set(genres)) > 1:
         notes.append(f"I can only follow one genre at a time, so I went with {genres[-1]}.")
     if genres:

@@ -1,6 +1,6 @@
 """Merges a StatePatch into a station's state and says what changed, in plain words."""
 
-from .genres import GENRES, OPPOSITES, family
+from .genres import ALWAYS_AROUND, GENRES, OPPOSITES, family
 from .models import StatePatch, StationState
 
 MAX_MOODS, MAX_INSTRUMENTS, MAX_TOPICS = 3, 6, 5
@@ -24,8 +24,9 @@ def apply_patch(state: StationState, patch: StatePatch) -> tuple[StationState, l
     if genre and genre != state.genre:
         new["genre"] = genre
         if genre in GENRES:  # start from the genre's usual sound, then apply the rest
-            _, new["bpm"], new["key"], moods, instruments = GENRES[genre]
-            new["moods"], new["instruments"] = tuple(moods), tuple(instruments)
+            usual = GENRES[genre]
+            new["bpm"], new["key"] = usual.bpm, usual.key
+            new["moods"], new["instruments"] = tuple(usual.moods), tuple(usual.instruments)
 
     if patch.bpm:
         new["bpm"] = patch.bpm
@@ -38,11 +39,14 @@ def apply_patch(state: StationState, patch: StatePatch) -> tuple[StationState, l
     clashing = [m for wanted in patch.add_moods for m in OPPOSITES.get(wanted, [])]
     new["moods"] = _merge(new["moods"], patch.add_moods, patch.remove_moods + clashing, MAX_MOODS)
 
+    exclude = [x for x in patch.exclude if x not in ALWAYS_AROUND]
+    quieter = patch.remove_instruments + [x for x in patch.exclude if x in ALWAYS_AROUND]
+
     # Asking for an instrument lifts a ban on it; a ban in the same message wins
     wanted = [i for i in patch.add_instruments if not _is_banned(i, patch.exclude)]
     kept_bans = [x for x in new["exclusions"] if not any(w in family(x) for w in wanted)]
-    new["exclusions"] = tuple(dict.fromkeys([*kept_bans, *patch.exclude]))
-    less = [i for name in patch.remove_instruments for i in family(name)]
+    new["exclusions"] = tuple(dict.fromkeys([*kept_bans, *exclude]))
+    less = [i for name in quieter for i in family(name)]
     instruments = _merge(new["instruments"], wanted, less, MAX_INSTRUMENTS)
     new["instruments"] = tuple(i for i in instruments if not _is_banned(i, new["exclusions"]))
 

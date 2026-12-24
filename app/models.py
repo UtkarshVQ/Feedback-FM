@@ -31,13 +31,13 @@ class StationState(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     revision: int = 0
-    genre: str = "lo-fi hip hop"
-    bpm: int = 78
-    key: str = "F major"
-    moods: tuple[str, ...] = ("relaxed",)
-    instruments: tuple[str, ...] = ("electric piano", "drums", "upright bass")
+    genre: str = "pop"
+    bpm: int = 116
+    key: str = "C major"
+    moods: tuple[str, ...] = ("happy",)
+    instruments: tuple[str, ...] = ("synth", "bass", "drums")
     exclusions: tuple[str, ...] = ()
-    station_type: StationType = StationType.instrumental
+    station_type: StationType = StationType.vocal
     topics: tuple[str, ...] = ()
     clean_mode: bool = False
 
@@ -97,7 +97,7 @@ class Lyrics(BaseModel):
 
 class SongRequest(BaseModel):
     state: StationState
-    seconds: float = 90
+    seconds: float = 135
     seed: int = 0
     lyrics: Lyrics | None = None
 

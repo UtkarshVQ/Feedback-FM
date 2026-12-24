@@ -1,17 +1,14 @@
-"""Rule-based parser, saved comedy songs and stock DJ lines. No AI, never fails.
+"""Rule-based parser, saved songs and stock DJ lines. No AI, never fails.
 
 It is both the no-key mode and the backup when Gemini is unavailable.
 """
 
-import json
 import random
 import re
-from pathlib import Path
 
-from ..models import DjEvent, Interpretation, Lyrics, StationState
+from .. import lyrics
+from ..models import DjEvent, Interpretation, Lyrics, StationState, StationType
 from ..rules_parser import parse
-
-SAVED = Path(__file__).resolve().parent.parent / "saved_lyrics.json"
 
 DJ_LINES = {
     "welcome": ["You're tuned to the only station that's still making the song up. Tonight, {genre}.",
@@ -31,7 +28,7 @@ class MockLanguage:
     name = "rules"
 
     def __init__(self):
-        self._saved = json.loads(SAVED.read_text(encoding="utf-8"))
+        self._saved = {kind: lyrics.load(kind) for kind in ("radio", "comedy", "topic")}
 
     async def interpret(self, text: str, state: StationState) -> Interpretation:
         return parse(text, state)
@@ -40,15 +37,15 @@ class MockLanguage:
         """A saved song, or for a listener's topic, a template built around it."""
         rng = random.Random(seed)
         topic = rng.choice(state.topics) if state.topics else None
-        pool = self._saved["with_topic"] if topic else self._saved["songs"]
-        fitting = [s for s in pool if s["seconds"] <= seconds] or [min(pool, key=lambda s: s["seconds"])]
-        song = rng.choice(fitting)
-        
+        kind = "topic" if topic else "comedy" if state.station_type is StationType.unhinged else "radio"
+        pool = self._saved[kind]
+        song = rng.choice([s for s in pool if state.genre in s.genres] or pool)
+
         def fill(text):
             text = text.replace("{topic}", topic or "")
             return re.sub(r"(?m)^[a-z]", lambda m: m[0].upper(), text)
 
-        return Lyrics(title=fill(song["title"]), text=fill("\n".join(song["lines"])), topic=topic)
+        return Lyrics(title=fill(song.title), text=fill(lyrics.fit(song.text, seconds)), topic=topic)
 
     async def dj_line(self, event: DjEvent, state: StationState, details: list[str], seed: int) -> str:
         """`details` is the list of changes, or for "unclear", what was confusing."""

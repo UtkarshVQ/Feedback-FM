@@ -1,6 +1,6 @@
 # AI radio
 
-A nonstop AI radio station you can talk to. Under construction: see [docs/PLAN.md](docs/PLAN.md).
+A nonstop AI radio station with a host you can talk to. Under construction: see [docs/PLAN.md](docs/PLAN.md).
 
 ## Set up
 

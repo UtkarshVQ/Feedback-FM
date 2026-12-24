@@ -3,7 +3,7 @@
     .venv/Scripts/python scripts/try_it.py
 
 Type "play" to hear the mock band play the current sound, "lyrics" for a mock
-comedy song, "undo everything" to start again, or "quit".
+song, "undo everything" to start again, or "quit".
 """
 
 import asyncio
@@ -16,7 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8")
 
-from app.config import load_providers  # noqa: E402
+from app.config import FIRST_SONG_S, SONG_S, load_providers  # noqa: E402
 from app.models import SongRequest, StationState  # noqa: E402
 from app.state import apply_patch  # noqa: E402
 
@@ -36,10 +36,10 @@ async def main():
         if text == "undo everything":
             state = StationState()
         elif text == "lyrics":
-            song = await providers.language.write_lyrics(state, 90, turn)
+            song = await providers.language.write_lyrics(state, SONG_S[0], turn)
             print(f"\n{song.title}\n\n{song.text}")
         elif text == "play":
-            song = await providers.music.generate(SongRequest(state=state, seconds=30, seed=turn), folder)
+            song = await providers.music.generate(SongRequest(state=state, seconds=FIRST_SONG_S, seed=turn), folder)
             print(f"Playing {song.path}")
             os.startfile(song.path) if hasattr(os, "startfile") else None
         else:

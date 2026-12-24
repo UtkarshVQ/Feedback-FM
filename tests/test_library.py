@@ -22,12 +22,12 @@ def test_picks_the_closest_track():
 
 
 def test_instrumental_stations_get_instrumental_tracks():
-    assert not lib.pick_fallback(StationState(genre="r&b", bpm=84)).vocals
+    assert not lib.pick_fallback(StationState(genre="r&b", bpm=84, station_type="instrumental")).vocals
     assert lib.pick_fallback(StationState(genre="r&b", bpm=84, station_type="vocal")).vocals
 
 
-def test_respects_no_drums_when_it_can():
-    assert "drums" not in lib.pick_fallback(StationState(genre="funk", exclusions=("drums",))).instruments
+def test_respects_bans_when_it_can():
+    assert "horns" not in lib.pick_fallback(StationState(genre="funk", exclusions=("horns",))).instruments
 
 
 def test_avoids_repeats_but_never_runs_out():

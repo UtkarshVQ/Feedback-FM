@@ -41,7 +41,8 @@ class Library:
             score = 0.0 if t.genre == state.genre else 2.0
             score += abs(t.bpm - state.bpm) / 40
             score += 5 * sum(1 for x in state.exclusions if x == t.genre or x in t.instruments)
-            score += 4 * (t.vocals and not state.has_vocals)  # vocals would surprise; missing vocals won't
+            score += 4 * (t.vocals and not state.has_vocals)  # vocals would surprise people
+            score += 1 * (state.has_vocals and not t.vocals)
             score += 10 * (state.clean_mode and not t.clean)
             return score + (20 if t.file in recent else 0)
 

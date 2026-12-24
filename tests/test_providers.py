@@ -31,9 +31,9 @@ def test_same_seed_same_song():
     assert not np.array_equal(render(r)[0], render(r.model_copy(update={"seed": 5}))[0])
 
 
-def test_no_drums_means_no_drums():
+def test_drums_only_play_when_listed():
     drums = StationState(instruments=("drums", "piano"))
-    none = StationState(instruments=("drums", "piano"), exclusions=("drums",))
+    none = StationState(instruments=("piano",))
     with_hits, without = (band(render(SongRequest(state=s, seconds=20))[0], 6000, 20000) for s in (drums, none))
     assert with_hits > 100 * without
 
@@ -51,7 +51,7 @@ def test_vocals_leave_the_intro_and_outro_clear():
     end = len(trim_end_silence(audio)) / RATE
     assert spans and spans[0][0] >= 2 and spans[-1][1] <= end - 2
     assert len(spans) > 1  # there is a gap in the middle too
-    assert render(SongRequest(state=StationState(), seconds=60))[1] == []
+    assert render(SongRequest(state=StationState(station_type="instrumental"), seconds=60))[1] == []
 
 
 @pytest.mark.parametrize("seconds", [1, 5, 45])
@@ -69,8 +69,14 @@ async def test_lyrics_have_tags_and_use_the_topic():
 
 
 async def test_lyrics_fit_short_songs():
-    text = (await MockLanguage().write_lyrics(StationState(), 45, 3)).text
-    assert text.count("[Chorus]") == 1
+    short, full = [(await MockLanguage().write_lyrics(StationState(), s, 3)).text for s in (75, 135)]
+    assert "[Verse 2" not in short and short.count("[Chorus") == 2 and "[Verse 2" in full
+
+
+async def test_lyrics_match_the_station():
+    lang = MockLanguage()
+    assert (await lang.write_lyrics(StationState(genre="chill rap"), 135, 1)).title == "Slow Elevator"
+    assert (await lang.write_lyrics(StationState(genre="r&b", station_type="unhinged"), 135, 1)).title == "Who Ate My Leftovers"
 
 
 @pytest.mark.parametrize("event", DjEvent.__args__)
@@ -110,5 +116,5 @@ async def test_song_takes_its_title_from_the_lyrics(tmp_path):
 async def test_dj_explains_contradictions_and_leads_with_bans():
     lang, state = MockLanguage(), StationState()
     assert await lang.dj_line("unclear", state, ["You asked for both."], 0) == "You asked for both."
-    line = await lang.dj_line("change", state, ["tempo: 78 → 68 BPM", "instruments: −drums", "never play: drums"], 0)
-    assert "No more drums and 68 beats a minute" in line and "less" not in line.lower()
+    line = await lang.dj_line("change", state, ["tempo: 78 → 68 BPM", "instruments: −horns", "never play: horns"], 0)
+    assert "No more horns and 68 beats a minute" in line and "less" not in line.lower()

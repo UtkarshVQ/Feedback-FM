@@ -4,7 +4,8 @@ from app.models import StationState, StationType
 from app.rules_parser import parse
 from app.state import apply_patch
 
-BASE = StationState()  # lo-fi, 78 BPM, F major, electric piano + drums + upright bass
+BASE = StationState(genre="lo-fi hip hop", bpm=78, key="F major", moods=("relaxed",),
+                    instruments=("electric piano", "drums", "upright bass"), station_type="instrumental")
 SINGING = StationState(station_type="vocal")
 
 
@@ -14,16 +15,15 @@ def after(text, state=BASE):
 
 
 @pytest.mark.parametrize("text, banned, wanted", [
-    ("no drums", ["drums"], []),
-    ("no more drums please", ["drums"], []),
-    ("No drums, more Rhodes", ["drums"], ["electric piano"]),
-    ("no drums or bass", ["drums", "bass"], []),
-    ("no drums, bass or guitar", ["drums", "bass", "guitar"], []),
-    ("lose the drums and add some sax", ["drums"], ["saxophone"]),
-    ("no drums, piano instead", ["drums"], ["piano"]),
+    ("no horns", ["horns"], []),
+    ("no more horns please", ["horns"], []),
+    ("No horns, more Rhodes", ["horns"], ["electric piano"]),
+    ("no horns or bass", ["horns", "bass"], []),
+    ("no horns, bass or guitar", ["horns", "bass", "guitar"], []),
+    ("lose the organ and add some sax", ["organ"], ["saxophone"]),
+    ("no guitar, piano instead", ["guitar"], ["piano"]),
     ("I don't want any guitar", ["guitar"], []),
     ("get rid of the synth pads", ["synth pads"], []),
-    ("make it beatless", ["drums"], []),
 ])
 def test_exclusions(text, banned, wanted):
     state, _ = after(text)
@@ -32,17 +32,32 @@ def test_exclusions(text, banned, wanted):
     assert not set(banned) & set(state.instruments)
 
 
+@pytest.mark.parametrize("text", ["no drums", "make it beatless"])
+def test_drums_are_turned_down_not_banned(text):
+    state, result = after(text)
+    assert "drums" not in state.instruments and state.exclusions == ()
+    assert "always keeps some kind of beat" in result.notes[0]
+
+
+@pytest.mark.parametrize("text, genre", [
+    ("some chill rap", "chill rap"), ("liquid dnb please", "drum and bass"), ("play neurofunk", "heavy drum and bass"),
+    ("commercial metal", "metal"), ("alternative rock", "rock"), ("lo-fi hip hop", "lo-fi hip hop"), ("hip hop", "chill rap"),
+])
+def test_newer_genres(text, genre):
+    assert after(text)[0].genre == genre
+
+
 def test_less_is_not_a_ban():
     state, _ = after("less drums")
     assert "drums" not in state.instruments and "drums" not in state.exclusions
 
 
 def test_exclusion_survives_a_genre_change_and_can_be_lifted():
-    state, _ = after("no drums")
+    state, _ = after("no horns")
     state, _ = after("switch to funk", state)
-    assert state.genre == "funk" and "drums" not in state.instruments
-    state, _ = after("bring back the drums", state)
-    assert "drums" in state.instruments and state.exclusions == ()
+    assert state.genre == "funk" and "horns" not in state.instruments
+    state, _ = after("bring back the horns", state)
+    assert "horns" in state.instruments and state.exclusions == ()
 
 
 @pytest.mark.parametrize("text, low, high", [
@@ -112,4 +127,4 @@ def test_opposite_moods_replace_each_other():
 
 def test_the_sentence_from_the_plan():
     state, _ = after("slower, no drums, more Rhodes")
-    assert state.bpm < 78 and state.exclusions == ("drums",) and "electric piano" in state.instruments
+    assert state.bpm < 78 and "drums" not in state.instruments and "electric piano" in state.instruments
