@@ -75,8 +75,9 @@ async def test_lyrics_fit_short_songs():
 
 @pytest.mark.parametrize("event", DjEvent.__args__)
 async def test_dj_always_has_something_to_say(event):
+    details = [] if event == "unclear" else ["tempo: 78 → 90 BPM", "instruments: +saxophone"]
     for seed in range(len(DJ_LINES[event])):
-        line = await MockLanguage().dj_line(event, StationState(), ["tempo: 78 → 90 BPM", "instruments: +saxophone"], seed)
+        line = await MockLanguage().dj_line(event, StationState(), details, seed)
         assert line and "{" not in line and "→" not in line
 
 
