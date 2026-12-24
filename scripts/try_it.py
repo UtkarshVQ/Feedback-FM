@@ -36,7 +36,7 @@ async def main():
         if text == "undo everything":
             state = StationState()
         elif text == "lyrics":
-            song = await providers.language.write_lyrics(state, SONG_S[0], turn)
+            song = await providers.language.write_lyrics(state, SONG_S[1], turn)
             print(f"\n{song.title}\n\n{song.text}")
         elif text == "play":
             song = await providers.music.generate(SongRequest(state=state, seconds=FIRST_SONG_S, seed=turn), folder)

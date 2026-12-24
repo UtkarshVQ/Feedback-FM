@@ -1,7 +1,7 @@
 """Saved original songs, used without a Gemini key or when Gemini is unavailable.
 
 Each .txt file is a full song for 90-150 seconds of music. The first line is
-"# Title | genres it suits". radio = straight songs, comedy = unhinged stations,
+"# Title | genres it suits". comedy = the usual songs,
 topic = written around whatever the listener asked for.
 """
 
@@ -19,7 +19,7 @@ class SavedSong(NamedTuple):
     text: str
 
 
-def load(kind: str) -> list[SavedSong]:
+def load(kind: str | Path) -> list[SavedSong]:
     songs = []
     for path in sorted((HERE / kind).glob("*.txt")):
         first, _, text = path.read_text(encoding="utf-8").partition("\n")
@@ -39,3 +39,17 @@ def fit(text: str, seconds: float) -> str:
             chorus = section
             break
     return "\n\n".join([*kept, *([chorus] if chorus else []), "[Outro]"])
+
+
+def natural_length(text: str) -> int:
+    """Seconds of music these words fill. Ask for more and the band plays on alone for up to 40 seconds.
+
+    Measured from real songs: about 4.3 seconds per sung line, 2.9 when rapped, plus an intro and outro.
+    """
+    seconds, rapped = 20.0, False
+    for line in text.splitlines():
+        if line.startswith("["):
+            rapped = "rap" in line
+        elif line.strip():
+            seconds += 2.9 if rapped else 4.3
+    return round(min(150, max(60, seconds)))

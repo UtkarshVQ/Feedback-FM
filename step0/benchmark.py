@@ -181,6 +181,9 @@ def generate(server, clip, thinking, dest):
             dest.write_bytes(r.read())
         # The server keeps its own copy forever, so tidy up behind it
         served = urllib.parse.parse_qs(urllib.parse.urlparse(items[0]["file"]).query).get("path", [""])[0]
+        timing = call("/radio/song?" + urllib.parse.urlencode({"path": served}))
+        dest.with_suffix(".lyrics.json").write_text(json.dumps(timing, indent=1), encoding="utf-8")
+        row["lyric_lines"], row["lyric_error"], row["lyric_s"] = len(timing["lines"]), timing["error"], timing.get("took_s")
         if "acestep" in served.lower() and Path(served).suffix == ".flac":
             Path(served).unlink(missing_ok=True)
         row.update(check_audio(dest, clip["seconds"]))

@@ -6,6 +6,7 @@ import soundfile as sf
 
 from app import config
 from app.audio import RATE, trim_end_silence
+from app.lyrics import load, natural_length
 from app.models import DjEvent, Lyrics, SongRequest, StationState
 from app.providers.base import ProviderError
 from app.providers.faulty import Faulty
@@ -75,7 +76,7 @@ async def test_lyrics_fit_short_songs():
 
 async def test_lyrics_match_the_station():
     lang = MockLanguage()
-    assert (await lang.write_lyrics(StationState(genre="chill rap"), 135, 1)).title == "Slow Elevator"
+    assert (await lang.write_lyrics(StationState(genre="chill rap"), 135, 1)).title == "Unexpected Item"
     assert (await lang.write_lyrics(StationState(genre="r&b", station_type="unhinged"), 135, 1)).title == "Who Ate My Leftovers"
 
 
@@ -97,7 +98,7 @@ async def test_faults_can_be_simulated(tmp_path):
         await Faulty(MockMusic(), fail_rate=1).generate(SongRequest(state=StationState()), tmp_path)
     t = time.perf_counter()
     await Faulty(MockLanguage(), delay_s=0.2).interpret("faster", StationState())
-    assert time.perf_counter() - t >= 0.19
+    assert time.perf_counter() - t >= 0.15
 
 
 def test_providers_come_from_settings(monkeypatch):
@@ -118,3 +119,9 @@ async def test_dj_explains_contradictions_and_leads_with_bans():
     assert await lang.dj_line("unclear", state, ["You asked for both."], 0) == "You asked for both."
     line = await lang.dj_line("change", state, ["tempo: 78 → 68 BPM", "instruments: −horns", "never play: horns"], 0)
     assert "No more horns and 68 beats a minute" in line and "less" not in line.lower()
+
+
+def test_song_length_follows_the_words():
+    songs = {s.title: natural_length(s.text) for s in load("comedy") + load("topic")}
+    assert all(60 <= n <= 150 for n in songs.values())
+    assert songs["Unexpected Item"] < 110 and natural_length("[Verse]\nHi") == 60

@@ -2,11 +2,12 @@
 
     .venv/Scripts/python scripts/make_assets.py
 
-Fallback tracks are the best ACE-Step clips from step 0, trimmed and saved as
+Fallback tracks are the best ACE-Step clips so far, trimmed and saved as
 MP3. If those clips aren't on this machine, the existing ones are kept.
 """
 
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -20,9 +21,10 @@ from app.audio import RATE, fade, normalise_peak, trim_end_silence, write  # noq
 from app.providers.mock_music import _noise, _tone  # noqa: E402
 
 ASSETS = ROOT / "assets"
-CLIPS = ROOT / "step0" / "output" / "lm_int8_offload-off"
+CLIPS = ROOT / "step0" / "output"
+INSTRUMENTAL = "lm_int8_offload-off"
 
-# (clip, title, genre, bpm, key, instruments, vocals)
+# (folder/clip, title, genre, bpm, key, instruments, vocals)
 FALLBACKS = [
     ("01_lofi", "Dust on the Needle", "lo-fi hip hop", 78, "F major", ["electric piano", "drums", "upright bass"], False),
     ("02_funk", "Loose Change", "funk", 108, "E minor", ["bass", "electric guitar", "drums", "horns", "clavinet"], False),
@@ -32,6 +34,13 @@ FALLBACKS = [
     ("09_rock", "Salt and Reverb", "rock", 140, "E major", ["electric guitar", "bass", "drums"], False),
     ("10_cinematic", "The Long Hallway", "cinematic orchestral", 72, "C minor", ["strings", "brass", "timpani"], False),
     ("13_leftovers", "Who Ate My Leftovers", "r&b", 84, "D minor", ["electric piano", "bass", "percussion"], True),
+    ("radio/pop_short", "Turn It Up for Me", "pop", 116, "C major", ["synth", "bass", "drums"], True),
+    ("radio/chill_rap", "Slow Elevator", "chill rap", 86, "D minor", ["electric piano", "bass", "drums"], True),
+    ("radio/dnb_a", "Carry Me Over", "drum and bass", 174, "F minor", ["synth pads", "piano", "synth bass", "drums"], True),
+    ("radio/dnb_b", "Carry Me Over (Late Mix)", "drum and bass", 174, "F minor", ["synth pads", "electric piano", "synth bass", "drums"], True),
+    ("radio/rock", "Last Exit Open", "rock", 128, "E major", ["electric guitar", "bass", "drums"], True),
+    ("radio/metal", "Teeth of the Storm", "metal", 138, "D minor", ["electric guitar", "bass", "drums"], True),
+    ("radio/afrobeats", "Sun on My Side", "afrobeats", 104, "F# minor", ["percussion", "synth bass", "electric guitar", "drums"], True),
 ]
 
 
@@ -65,10 +74,13 @@ def make_jingles():
 def make_fallbacks():
     tracks = []
     for clip, title, genre, bpm, key, instruments, vocals in FALLBACKS:
+        clip = clip if "/" in clip else f"{INSTRUMENTAL}/{clip}"
         audio, rate = sf.read(CLIPS / f"{clip}.flac", always_2d=True)
         assert rate == RATE
         audio = fade(normalise_peak(trim_end_silence(audio)), 0.01, 0.2)
-        file = f"fallback/{clip[3:]}.mp3"
+        name = re.sub(r"^\d+_", "", Path(clip).name)
+        file = f"fallback/{'' if clip.startswith(INSTRUMENTAL) else 'sung_'}{name}.mp3"
+        assert file not in [t["file"] for t in tracks], f"two tracks would be saved as {file}"
         (ASSETS / "fallback").mkdir(parents=True, exist_ok=True)
         sf.write(ASSETS / file, audio, RATE, format="MP3", compression_level=0.35)
         tracks.append(dict(file=file, title=title, seconds=round(len(audio) / RATE, 2), genre=genre, bpm=bpm, key=key,

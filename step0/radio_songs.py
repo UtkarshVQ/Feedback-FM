@@ -8,11 +8,11 @@ import html
 import json
 import sys
 
-from benchmark import OUT, ROOT, Server, generate
+from benchmark import HERE, OUT, ROOT, Server, generate
 
 sys.path.insert(0, str(ROOT))
 from app.genres import GENRES  # noqa: E402
-from app.lyrics import fit, load  # noqa: E402
+from app.lyrics import fit, load, natural_length  # noqa: E402
 from app.models import StatePatch, StationState  # noqa: E402
 from app.prompts import style_prompt  # noqa: E402
 from app.state import apply_patch  # noqa: E402
@@ -31,14 +31,15 @@ SONGS = [
     ("leftovers_full", "r&b", "Who Ate My Leftovers", 120, 307, None),
 ]
 
-if __name__ == "__main__":
-    folder = OUT / "radio"
+def make(folder_name, songs):
+    folder = OUT / folder_name
     folder.mkdir(parents=True, exist_ok=True)
-    lyrics = {s.title: s.text for kind in ("radio", "comedy") for s in load(kind)}
+    lyrics = {s.title: s.text for where in (HERE / "lyrics" / "radio", "comedy") for s in load(where)}
     rows, cards = [], []
     server = Server("lm", "int8", "off")
     try:
-        for name, genre, title, seconds, seed, wording in SONGS:
+        for name, genre, title, seconds, seed, wording in songs:
+            seconds = seconds or natural_length(lyrics[title])
             state = apply_patch(StationState(), StatePatch(genre=genre))[0]
             clip = {"id": name, "seconds": seconds, "bpm": GENRES[genre].bpm, "key": GENRES[genre].key, "seed": seed,
                     "prompt": wording or style_prompt(state), "lyrics": fit(lyrics[title], seconds)}
@@ -58,3 +59,7 @@ section{border-top:1px solid #5a4636;padding:1rem 0}h2{margin:0;font-size:1.1rem
 </style><h1>Radio songs</h1>""" + "".join(cards) + """<script>
 document.addEventListener('play',e=>document.querySelectorAll('audio').forEach(a=>a!==e.target&&a.pause()),true)
 </script></html>""", encoding="utf-8")
+
+
+if __name__ == "__main__":
+    make("radio", SONGS)

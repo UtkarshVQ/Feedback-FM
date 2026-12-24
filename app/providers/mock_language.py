@@ -7,7 +7,7 @@ import random
 import re
 
 from .. import lyrics
-from ..models import DjEvent, Interpretation, Lyrics, StationState, StationType
+from ..models import DjEvent, Interpretation, Lyrics, StationState
 from ..rules_parser import parse
 
 DJ_LINES = {
@@ -28,7 +28,7 @@ class MockLanguage:
     name = "rules"
 
     def __init__(self):
-        self._saved = {kind: lyrics.load(kind) for kind in ("radio", "comedy", "topic")}
+        self._saved = {kind: lyrics.load(kind) for kind in ("comedy", "topic")}
 
     async def interpret(self, text: str, state: StationState) -> Interpretation:
         return parse(text, state)
@@ -37,7 +37,7 @@ class MockLanguage:
         """A saved song, or for a listener's topic, a template built around it."""
         rng = random.Random(seed)
         topic = rng.choice(state.topics) if state.topics else None
-        kind = "topic" if topic else "comedy" if state.station_type is StationType.unhinged else "radio"
+        kind = "topic" if topic else "comedy"
         pool = self._saved[kind]
         song = rng.choice([s for s in pool if state.genre in s.genres] or pool)
 

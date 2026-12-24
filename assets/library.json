@@ -119,6 +119,107 @@
     "percussion"
    ],
    "vocals": true
+  },
+  {
+   "file": "fallback/sung_pop_short.mp3",
+   "title": "Turn It Up for Me",
+   "seconds": 71.81,
+   "genre": "pop",
+   "bpm": 116,
+   "key": "C major",
+   "instruments": [
+    "synth",
+    "bass",
+    "drums"
+   ],
+   "vocals": true
+  },
+  {
+   "file": "fallback/sung_chill_rap.mp3",
+   "title": "Slow Elevator",
+   "seconds": 135.0,
+   "genre": "chill rap",
+   "bpm": 86,
+   "key": "D minor",
+   "instruments": [
+    "electric piano",
+    "bass",
+    "drums"
+   ],
+   "vocals": true
+  },
+  {
+   "file": "fallback/sung_dnb_a.mp3",
+   "title": "Carry Me Over",
+   "seconds": 134.81,
+   "genre": "drum and bass",
+   "bpm": 174,
+   "key": "F minor",
+   "instruments": [
+    "synth pads",
+    "piano",
+    "synth bass",
+    "drums"
+   ],
+   "vocals": true
+  },
+  {
+   "file": "fallback/sung_dnb_b.mp3",
+   "title": "Carry Me Over (Late Mix)",
+   "seconds": 133.49,
+   "genre": "drum and bass",
+   "bpm": 174,
+   "key": "F minor",
+   "instruments": [
+    "synth pads",
+    "electric piano",
+    "synth bass",
+    "drums"
+   ],
+   "vocals": true
+  },
+  {
+   "file": "fallback/sung_rock.mp3",
+   "title": "Last Exit Open",
+   "seconds": 146.29,
+   "genre": "rock",
+   "bpm": 128,
+   "key": "E major",
+   "instruments": [
+    "electric guitar",
+    "bass",
+    "drums"
+   ],
+   "vocals": true
+  },
+  {
+   "file": "fallback/sung_metal.mp3",
+   "title": "Teeth of the Storm",
+   "seconds": 146.21,
+   "genre": "metal",
+   "bpm": 138,
+   "key": "D minor",
+   "instruments": [
+    "electric guitar",
+    "bass",
+    "drums"
+   ],
+   "vocals": true
+  },
+  {
+   "file": "fallback/sung_afrobeats.mp3",
+   "title": "Sun on My Side",
+   "seconds": 134.81,
+   "genre": "afrobeats",
+   "bpm": 104,
+   "key": "F# minor",
+   "instruments": [
+    "percussion",
+    "synth bass",
+    "electric guitar",
+    "drums"
+   ],
+   "vocals": true
   }
  ]
 }

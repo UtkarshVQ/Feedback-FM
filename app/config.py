@@ -10,7 +10,7 @@ from .providers.mock_music import MockMusic
 from .providers.mock_speech import MockSpeech
 
 FIRST_SONG_S = 75  # the first song after a correction: short, so the change arrives sooner
-SONG_S = (120, 150)
+SONG_S = (60, 150)  # later songs are as long as their lyrics need: see lyrics.natural_length
 
 # Real providers are added here: ACE-Step in step 3, Gemini and Kokoro in step 4
 MUSIC = {"mock": MockMusic}

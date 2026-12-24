@@ -4,7 +4,7 @@ Run this with ACE-Step's own Python, never the radio app's:
 
     <ACE-Step-1.5>/.venv/Scripts/python music_server/launch.py --mode lm
 
-It leaves the ACE-Step checkout untouched and adjusts four things at runtime:
+It leaves the ACE-Step checkout untouched and adjusts five things at runtime:
 
 1. INT8. Their GUI turns INT8 on for 8GB cards, but their REST server has no
    setting for it, so we pass it in here.
@@ -12,11 +12,14 @@ It leaves the ACE-Step checkout untouched and adjusts four things at runtime:
    We drop it from the required list (saves 3.7GB of disk).
 3. The LM only runs for songs that ask for it (thinking=true).
 4. /radio/vram, a small endpoint that reports peak GPU memory.
+5. /radio/song, which says when each line of a finished song is sung (ACE-Step can
+   work this out, but only their GUI uses it) and how loud the singing is throughout.
 """
 
 import argparse
 import os
 import sys
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -66,6 +69,7 @@ if args.quant == "int8":
 
     AceStepHandler.initialize_service = _init_with_int8
 
+from vocals import vocal_levels  # noqa: E402
 from acestep.api_server import app  # noqa: E402
 from acestep.api import job_blocking_generation  # noqa: E402
 
@@ -84,6 +88,47 @@ def _setup_without_lm(**kw):
 
 job_blocking_generation.build_generation_setup = _setup_without_lm
 
+# Taken straight after each song, while its data is still in memory
+_song_details = {}
+_original_response = job_blocking_generation.build_generation_success_response
+
+
+def _lyric_lines(x: dict) -> list[dict]:
+    r = app.state.handler.get_lyric_timestamp(
+        pred_latent=x["pred_latents"][:1], encoder_hidden_states=x["encoder_hidden_states"][:1],
+        encoder_attention_mask=x["encoder_attention_mask"][:1], context_latents=x["context_latents"][:1],
+        lyric_token_ids=x["lyric_token_idss"][:1], total_duration_seconds=x["pred_latents"].shape[1] / 25.0)
+    if r.get("error"):
+        raise RuntimeError(r["error"])
+    return [{"text": s.text, "start": s.start, "end": s.end} for s in r["sentence_timestamps"]]
+
+
+def _response_with_details(*, result, params, **kw):
+    out = _original_response(result=result, params=params, **kw)
+    for path in (out.get("raw_audio_paths") or [])[:1]:
+        start, details, errors = time.time(), {"lines": []}, []
+        # These are extras: never lose a finished song over them
+        if "[instrumental]" != (params.lyrics or "").strip().lower():
+            try:
+                details["lines"] = _lyric_lines(result.extra_outputs)
+            except Exception as e:
+                errors.append(f"lyrics: {e}")
+        try:
+            details.update(vocal_levels(path))
+        except Exception as e:
+            errors.append(f"vocals: {e}")
+        _song_details[path] = {**details, "error": "; ".join(errors) or None, "took_s": round(time.time() - start, 2)}
+        while len(_song_details) > 20:
+            _song_details.pop(next(iter(_song_details)))
+    return out
+
+
+job_blocking_generation.build_generation_success_response = _response_with_details
+
+
+def song_details(path: str) -> dict:
+    return _song_details.get(path, {"lines": [], "error": "no details for this song"})
+
 
 def vram(reset: bool = False) -> dict:
     """Peak GPU memory since the last reset, as PyTorch sees it."""
@@ -101,6 +146,7 @@ def vram(reset: bool = False) -> dict:
 
 
 app.add_api_route("/radio/vram", vram, methods=["GET"])
+app.add_api_route("/radio/song", song_details, methods=["GET"])
 
 if __name__ == "__main__":
     uvicorn.run(app, host="127.0.0.1", port=args.port, workers=1)
