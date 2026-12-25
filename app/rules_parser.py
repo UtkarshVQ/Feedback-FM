@@ -90,6 +90,7 @@ ACTIONS = {
     "undo": r"(undo|go back|put it back|change it back|never ?mind)( that| it| the last (one|change))?",
     "more_like_this": r"((play |give me |do )?(some )?more (like this|of this|songs like this)( one)?|(i )?(love|like) this( one| song)?)",
     "keep_vibe": r"(keep|hold|stay (on|with)) (this|the) (vibe|sound|mood)|(keep it|stay) like this|don'?t change (a thing|anything)",
+    "previous": r"(play |go (back )?to )?(the )?(previous|last) (song|one|track)( again)?( please)?|(play (that|this|it) again|start (it |this )?(again|over)|from the (top|start))( please)?",
     "skip": r"(skip|next)( this| it)?( song| one| track)?( please)?|play (the )?next( song| one| track)?",
 }
 

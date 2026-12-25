@@ -1,11 +1,15 @@
-"""How one song becomes the next: a glide. All the rules are here, change the numbers freely.
+"""How one song becomes the next. All the rules are here, change the numbers freely.
 
-For a few bars the singer drops out and both bands play the same beat. It starts at
-the old song's tempo and key and arrives at the new one's. The new band rises, the bass
-hands over halfway, the old band leaves, and the new song carries on from there.
+A crossfade: the old song plays to its end while the new one starts.
+
+A blend (experimental): for a few bars the singer drops out and both bands play the same
+beat. It starts at the old song's tempo and key and arrives at the new one's, while the
+instruments hand over one by one.
+
+A talk segment: the old band carries on quietly under the RJs, then the new song starts.
 
 This file decides when to leave, where to arrive and how far to bend. app/glide.py
-makes the audio. Players just play: old song, glide, new song.
+makes the audio. Players just play: old song, join, new song.
 """
 
 import math
@@ -16,7 +20,8 @@ from .analysis import SongAnalysis
 from .genres import NOTE_NAMES
 from .models import StationState
 
-GLIDE_S = 16.0           # roughly how long a glide lasts, rounded to whole bars
+FADE_S = 4.0
+GLIDE_S = 16.0           # roughly how long a blend lasts, rounded to whole bars
 BAR_CHOICES = (4, 6, 8, 12)
 MIN_KEY_CONFIDENCE = 0.15  # below this, don't bend the pitch on a guess
 MAX_KEY_DISTANCE = 1     # steps around the circle of fifths that sound fine together
@@ -34,7 +39,7 @@ FLATS = {"Db": "C#", "Eb": "D#", "Gb": "F#", "Ab": "G#", "Bb": "A#", "Cb": "B", 
 class Transition(BaseModel):
     out_at: float            # the old song plays up to here
     in_at: float             # the new song carries on from here after the glide
-    bars: int                # length of the glide
+    bars: int                # length of the blend, 0 for anything else
     intro_from: float | None  # the new song's own intro starts here in the glide, or None to loop its opening bars
     old_bpm: float
     new_bpm: float           # half or double the new song's tempo if that is closer
@@ -104,15 +109,34 @@ def early_exit(old: SongAnalysis, after: float) -> tuple[float, str]:
     return (bars[0] if bars else min(after, old.end)), "left on the next bar"
 
 
+def _leave(old: SongAnalysis, finish: float, after: float | None) -> tuple[float, str]:
+    """When to go: at `finish`, or if a correction wants the old song gone from `after` on, before that."""
+    if after is None:
+        return finish, "song finished"
+    if after < finish:
+        early, note = early_exit(old, after)
+        return min(early, finish), note
+    return max(finish, min(after, old.end)), "song finished"
+
+
+def _plain(old: SongAnalysis, new: SongAnalysis, out_at: float, why: str) -> Transition:
+    return Transition(out_at=round(out_at, 3), in_at=round(new.start, 3), bars=0, intro_from=None, old_bpm=round(old.bpm, 2), new_bpm=round(new.bpm, 2), why=why)
+
+
+def plan_fade(old: SongAnalysis, new: SongAnalysis, leave_after: float | None = None) -> Transition:
+    out_at, note = _leave(old, max(old.start, old.end - FADE_S), leave_after)
+    return _plain(old, new, out_at, f"crossfade, {note}")
+
+
+def plan_talk(old: SongAnalysis, new: SongAnalysis, leave_after: float | None = None) -> Transition:
+    """The RJs come in on the outro, right after the last word."""
+    out_at, note = _leave(old, last_exit(old), leave_after)
+    return _plain(old, new, out_at, f"the RJ talks, {note}")
+
+
 def plan(old: SongAnalysis, new: SongAnalysis, leave_after: float | None = None) -> Transition:
     """`leave_after` is set when a correction wants the old song gone from that moment on."""
-    finish = last_exit(old)
-    out_at, note = finish, "song finished"
-    if leave_after is not None and leave_after < finish:
-        early, note = early_exit(old, leave_after)
-        out_at = min(early, finish)
-    elif leave_after is not None:
-        out_at = max(finish, min(leave_after, old.end))
+    out_at, note = _leave(old, last_exit(old), leave_after)
 
     target = meeting_tempo(old.bpm, new.bpm)
     bar_s = 240 * 2 / (old.bpm + target)

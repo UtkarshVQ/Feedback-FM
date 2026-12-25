@@ -1,6 +1,7 @@
 """The two RJs. A host is a name, a voice and a manner: edit them freely.
 
-Voices are Kokoro's: scripts/hear_voices.py makes samples to choose from.
+`voice` is a file in assets/voices/, `backup` is a Kokoro voice for when that one can't be used.
+scripts/hear_voices.py makes samples, and new voices.
 """
 
 import os
@@ -12,6 +13,7 @@ Style = Literal["dry", "lively"]
 class Host(NamedTuple):
     name: str
     voice: str
+    backup: str
     style: Style
     about: str
 
@@ -21,17 +23,17 @@ class Host(NamedTuple):
 
 
 HOSTS = {
-    "rakim": Host("Rakim", "am_michael", "dry",
+    "rakim": Host("Rakim", "rakim", "am_michael", "dry",
                   "a man who has worked nights at small radio stations for years. Thinks most songs are thirty seconds too long and says so. "
                   "Keeps a grudge against the station's coffee machine. Secretly proud of the good songs."),
-    "luna": Host("Luna", "af_heart", "lively",
+    "luna": Host("Luna", "luna", "bf_emma", "lively",
                  "a woman who treats every song like it is the first song anyone ever made. Has a theory about everything. "
                  "Gets the listener's requests half a second before they finish asking."),
 }
 
 MANNER = {
-    "dry": "Dry and deadpan. Understated, quick, a little weary, fond of the listener underneath. Never explains the joke, never uses exclamation marks.",
-    "lively": "High-energy, warm and fast. Delighted by small things. Teases kindly. Still talks like a person, not an advert.",
+    "dry": "Dry and deadpan. Understated, quick, a little weary, fond of the listener underneath. Never explains the joke, never uses exclamation marks. Lets a silence do the work.",
+    "lively": "High-energy, warm and fast. Delighted by small things. Teases kindly. Breaks off mid-sentence when something better turns up. Still talks like a person, not an advert.",
 }
 
 

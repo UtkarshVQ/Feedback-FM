@@ -35,6 +35,15 @@ class Title(BaseModel):
     title: str = Field(min_length=1, max_length=200)
 
 
+class Seek(BaseModel):
+    track_id: str
+    position: float = Field(ge=0, allow_inf_nan=False)
+
+
+class Between(BaseModel):
+    transition: Literal["crossfade", "blend"]
+
+
 class Hosts(BaseModel):
     names: list[Literal["rakim", "luna"]] = Field(min_length=1)
     styles: dict[Literal["rakim", "luna"], Literal["dry", "lively"]] = {}
@@ -111,6 +120,27 @@ def create_app(station: Station | None = None, ears: Ears | None = None) -> Fast
     @app.post("/api/resume")
     async def resume():
         app.state.station.resume()
+        return {"ok": True}
+
+    @app.post("/api/next")
+    async def next_song():
+        app.state.station.next()
+        return {"ok": True}
+
+    @app.post("/api/previous")
+    async def previous_song():
+        app.state.station.previous()
+        return {"ok": True}
+
+    @app.post("/api/seek")
+    async def seek(to: Seek):
+        if not app.state.station.seek(to.track_id, to.position):
+            raise HTTPException(409, "that song has finished")
+        return {"ok": True}
+
+    @app.post("/api/transition")
+    async def transition(want: Between):
+        app.state.station.set_transition(want.transition)
         return {"ok": True}
 
     @app.post("/api/remove")

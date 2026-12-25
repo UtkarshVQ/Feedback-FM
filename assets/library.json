@@ -3,7 +3,7 @@
  "fallbacks": [
   {
    "file": "fallback/lofi.mp3",
-   "band_file": null,
+   "band_file": "fallback/lofi.band.ogg",
    "title": "Dust on the Needle",
    "seconds": 36.53,
    "genre": "lo-fi hip hop",
@@ -19,7 +19,7 @@
   },
   {
    "file": "fallback/funk.mp3",
-   "band_file": null,
+   "band_file": "fallback/funk.band.ogg",
    "title": "Loose Change",
    "seconds": 84.65,
    "genre": "funk",
@@ -37,7 +37,7 @@
   },
   {
    "file": "fallback/house.mp3",
-   "band_file": null,
+   "band_file": "fallback/house.band.ogg",
    "title": "Basement Weather",
    "seconds": 84.65,
    "genre": "deep house",
@@ -53,7 +53,7 @@
   },
   {
    "file": "fallback/jazz_trio.mp3",
-   "band_file": null,
+   "band_file": "fallback/jazz_trio.band.ogg",
    "title": "Third Table From the Back",
    "seconds": 116.85,
    "genre": "jazz",
@@ -69,7 +69,7 @@
   },
   {
    "file": "fallback/synthwave.mp3",
-   "band_file": null,
+   "band_file": "fallback/synthwave.band.ogg",
    "title": "Chrome Sunset",
    "seconds": 40.44,
    "genre": "synthwave",
@@ -84,8 +84,8 @@
    "comedy": false
   },
   {
-   "file": "fallback/rock.mp3",
-   "band_file": null,
+   "file": "fallback/rock_instrumental.mp3",
+   "band_file": "fallback/rock_instrumental.band.ogg",
    "title": "Salt and Reverb",
    "seconds": 114.13,
    "genre": "rock",
@@ -101,7 +101,7 @@
   },
   {
    "file": "fallback/cinematic.mp3",
-   "band_file": null,
+   "band_file": "fallback/cinematic.band.ogg",
    "title": "The Long Hallway",
    "seconds": 78.13,
    "genre": "cinematic orchestral",
@@ -116,25 +116,9 @@
    "comedy": false
   },
   {
-   "file": "fallback/sung_leftovers_long.mp3",
-   "band_file": "fallback/sung_leftovers_long.band.mp3",
-   "title": "Who Ate My Leftovers",
-   "seconds": 77.36,
-   "genre": "r&b",
-   "bpm": 84,
-   "key": "D minor",
-   "instruments": [
-    "electric piano",
-    "bass",
-    "percussion"
-   ],
-   "vocals": true,
-   "comedy": true
-  },
-  {
    "file": "fallback/leftovers.mp3",
-   "band_file": "fallback/leftovers.band.mp3",
-   "title": "Who Ate My Leftovers (Short Version)",
+   "band_file": "fallback/leftovers.band.ogg",
+   "title": "Who Ate My Leftovers",
    "seconds": 41.09,
    "genre": "r&b",
    "bpm": 84,
@@ -148,8 +132,8 @@
    "comedy": true
   },
   {
-   "file": "fallback/sung_pop_short.mp3",
-   "band_file": "fallback/sung_pop_short.band.mp3",
+   "file": "fallback/pop_short.mp3",
+   "band_file": "fallback/pop_short.band.ogg",
    "title": "Turn It Up for Me",
    "seconds": 71.81,
    "genre": "pop",
@@ -164,8 +148,8 @@
    "comedy": false
   },
   {
-   "file": "fallback/sung_chill_rap.mp3",
-   "band_file": "fallback/sung_chill_rap.band.mp3",
+   "file": "fallback/chill_rap.mp3",
+   "band_file": "fallback/chill_rap.band.ogg",
    "title": "Slow Elevator",
    "seconds": 135.0,
    "genre": "chill rap",
@@ -180,8 +164,8 @@
    "comedy": false
   },
   {
-   "file": "fallback/sung_dnb_a.mp3",
-   "band_file": "fallback/sung_dnb_a.band.mp3",
+   "file": "fallback/dnb_a.mp3",
+   "band_file": "fallback/dnb_a.band.ogg",
    "title": "Carry Me Over",
    "seconds": 134.81,
    "genre": "drum and bass",
@@ -197,8 +181,8 @@
    "comedy": false
   },
   {
-   "file": "fallback/sung_dnb_b.mp3",
-   "band_file": "fallback/sung_dnb_b.band.mp3",
+   "file": "fallback/dnb_b.mp3",
+   "band_file": "fallback/dnb_b.band.ogg",
    "title": "Carry Me Over (Late Mix)",
    "seconds": 133.49,
    "genre": "drum and bass",
@@ -214,8 +198,8 @@
    "comedy": false
   },
   {
-   "file": "fallback/sung_rock.mp3",
-   "band_file": "fallback/sung_rock.band.mp3",
+   "file": "fallback/rock.mp3",
+   "band_file": "fallback/rock.band.ogg",
    "title": "Last Exit Open",
    "seconds": 146.29,
    "genre": "rock",
@@ -230,8 +214,8 @@
    "comedy": false
   },
   {
-   "file": "fallback/sung_metal.mp3",
-   "band_file": "fallback/sung_metal.band.mp3",
+   "file": "fallback/metal.mp3",
+   "band_file": "fallback/metal.band.ogg",
    "title": "Teeth of the Storm",
    "seconds": 146.21,
    "genre": "metal",
@@ -246,8 +230,8 @@
    "comedy": false
   },
   {
-   "file": "fallback/sung_afrobeats.mp3",
-   "band_file": "fallback/sung_afrobeats.band.mp3",
+   "file": "fallback/afrobeats.mp3",
+   "band_file": "fallback/afrobeats.band.ogg",
    "title": "Sun on My Side",
    "seconds": 134.81,
    "genre": "afrobeats",

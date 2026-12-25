@@ -27,7 +27,7 @@ def client(tmp_path):
 
 
 def test_page_state_audio_and_messages(client):
-    assert "Switch on" in client.get("/").text
+    assert 'id="play"' in client.get("/").text
     now = client.get("/api/state").json()["now"]["track"]
     assert client.get(now["url"]).content[:3] in (b"ID3", b"\xff\xfb\x94") or client.get(now["url"]).status_code == 200
     reply = client.post("/api/say", json={"text": "switch to metal"}).json()
@@ -42,9 +42,16 @@ def test_buttons(client):
     assert client.post("/api/pause").status_code == 200 and state()["paused"]
     assert client.post("/api/resume").status_code == 200 and not state()["paused"]
     assert client.post("/api/play", json={"title": "Who Ate My Leftovers"}).status_code == 200
-    asked = state()["queue"][0]
-    assert asked["requested"] and client.get(asked["url"]).status_code == 200
-    assert client.post("/api/remove", json={"track_id": asked["id"]}).status_code == 200 and state()["queue"] == []
+    now = state()["now"]["track"]
+    assert now["title"] == "Who Ate My Leftovers" and client.get(now["url"]).status_code == 200
+    assert client.post("/api/seek", json={"track_id": now["id"], "position": 20}).status_code == 200 and state()["now"]["in_at"] == 20
+    assert client.post("/api/seek", json={"track_id": "gone", "position": 20}).status_code == 409
+    assert client.post("/api/seek", json={"track_id": now["id"], "position": -1}).status_code == 422
+    assert client.post("/api/previous").status_code == 200 and state()["now"]["in_at"] < 1
+    assert client.post("/api/next").status_code == 200 and state()["now"]["track"]["id"] != now["id"]
+    assert client.post("/api/transition", json={"transition": "blend"}).status_code == 200 and state()["transition"] == "blend"
+    assert client.post("/api/transition", json={"transition": "ding"}).status_code == 422
+    assert client.post("/api/remove", json={"track_id": "gone"}).status_code == 404
     title = client.post("/api/save", json={"track_id": state()["now"]["track"]["id"]}).json()["title"]
     assert {"title": title, "kept": True}.items() <= state()["saved"][0].items()
     assert client.post("/api/unsave", json={"title": title}).status_code == 200 and client.post("/api/unsave", json={"title": title}).status_code == 404

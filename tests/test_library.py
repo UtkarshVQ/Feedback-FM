@@ -17,9 +17,9 @@ def test_saved_files_play_and_match_the_manifest():
     assert set(lib.analysis) == {t.file for t in lib.fallbacks}
 
 
-def test_sung_tracks_have_a_band_version_of_the_same_length():
+def test_saved_songs_have_a_band_version_of_the_same_length():
     for t in lib.fallbacks:
-        assert bool(t.band) == t.vocals
+        assert t.band
         if t.band:
             assert abs(sf.info(t.band).duration - t.seconds) < 0.2, t.file
 

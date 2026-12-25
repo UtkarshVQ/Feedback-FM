@@ -4,6 +4,7 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Protocol
 
+from ..hosts import Host
 from ..models import Context, DjEvent, GeneratedSong, Interpretation, Line, Lyrics, SongRequest, Speech, StationState
 
 
@@ -42,4 +43,6 @@ class LanguageProvider(Protocol):
 class SpeechProvider(Protocol):
     name: str
 
-    async def speak(self, text: str, folder: Path, voice: str = "", speed: float = 1.0) -> Speech: ...
+    async def speak(self, text: str, folder: Path, host: Host | None = None, urgent: bool = True) -> Speech:
+        """`urgent` is for something said right now, ahead of anything being prepared."""
+        ...

@@ -3,7 +3,7 @@ import { Talk } from "./talk.js";
 
 const $ = id => document.getElementById(id);
 const player = new Player(), talk = new Talk();
-let snap = null, on = false, greeted = false, holding = false, playing = null, retry = 1000, versionsShown = "";
+let snap = null, on = false, greeted = false, holding = false, agreed = "", cue = null, dragging = false, retry = 1000, versionsShown = "";
 window.radio = player;  // handy in the browser's console
 
 function connect() {
@@ -25,17 +25,20 @@ function handle(e) {
 }
 
 const said = lines => lines.length > 1 ? lines.map(l => `${l.host}: ${l.text}`).join("\n") : lines[0]?.text ?? "";
-player.onspeak = line => { if (line) { $("rj").textContent = line.text; $("who").textContent = line.host; } $("rj").classList.toggle("talking", !!line); };
+player.onspeak = line => { if (line?.text) { $("rj").textContent = line.text; $("who").textContent = line.host; } $("rj").classList.toggle("talking", !!line?.text); };
 
 // Bring the sound in line with the station's latest word
 function follow() {
   if (!on) return;
   const { now, next } = snap, ids = [now.track.id, now.glide?.id, next?.track.id, next?.glide?.id].filter(Boolean);
-  player.keepOnly(ids);
+  const jumped = cue !== null && cue !== now.cue;
+  cue = now.cue;
+  if (!jumped) player.keepOnly(ids);
   player.setPaused(snap.paused);
-  const ready = player.play(now);
-  if (next && playing !== next.track.id) {
-    playing = next.track.id;
+  const ready = jumped ? player.jump(now) : player.play(now);
+  const plan = next ? `${next.track.id} ${now.cue}` : "";
+  if (next && agreed !== plan) {
+    agreed = plan;
     ready.then(() => player.change(now.track, next)).catch(problem);
   }
   ready.catch(problem);
@@ -45,7 +48,7 @@ function follow() {
   if (!greeted && snap.hello.length) { greeted = true; snap.hello.forEach(v => player.say(v)); }
 }
 
-function problem(e) { $("next").textContent = e.message; playing = null; }
+function problem(e) { $("next").textContent = e.message; agreed = ""; }
 
 function show() {
   const t = snap.now.track, s = snap.state;
@@ -53,8 +56,11 @@ function show() {
   $("about").textContent = `${t.genre}, measured ${Math.round(t.bpm)} BPM in ${t.key}` + (t.source === "saved" ? " (from the shelf)" : "");
   $("save").textContent = t.saved ? "Saved" : "Save this song";
   $("save").disabled = t.saved;
-  $("pause").textContent = snap.paused ? "Play" : "Pause";
-  $("next").textContent = snap.paused ? "Paused. New songs are still being made." : snap.next ? `Gliding into ${snap.next.track.title}: ${snap.next.change.why}`
+  showPlay();
+  $("transition").value = snap.transition;
+  $("seek").max = t.seconds;
+  $("length").textContent = clock(t.seconds);
+  $("next").textContent = snap.paused ? "Paused. New songs are still being made." : snap.next ? `Next: ${snap.next.track.title} (${snap.next.change.why})`
     : !snap.music_ready ? "The band is still setting up (about a minute and a half)" : "";
   $("who").textContent = player.speaking?.host ?? snap.hosts.map(h => h.name).join(" and ");
   showQueue();
@@ -69,6 +75,14 @@ function show() {
   $("numbers").textContent = `Songs ready ${m.buffer}, played ${m.songs_played} (${m.saved_played} from the shelf), failures ${m.failures}, rejected ${m.rejected}, `
     + `dead air ${m.dead_air_s}s, usually ${m.making_s ?? "?"}s to make a song, RJ understands in ${m.rj_reply_s ?? "?"}s and speaks after ${m.rj_voice_s ?? "?"}s, changes heard after ${m.change_audible_s ?? "?"}s`;
   showVersions();
+}
+
+const clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+
+function showPlay() {
+  const going = on && !snap?.paused;
+  $("playicon").setAttribute("d", going ? "M6 4h4.5v16H6zM13.5 4H18v16h-4.5z" : "M7 4v16l13-8z");
+  $("play").setAttribute("aria-label", $("play").title = going ? "Pause" : "Play");
 }
 
 function button(text, label, action) {
@@ -185,16 +199,27 @@ addEventListener("keydown", e => { if (isSpace(e)) { e.preventDefault(); if (!e.
 addEventListener("keyup", e => { if (isSpace(e)) { e.preventDefault(); stopTalking(); } });
 addEventListener("blur", () => stopTalking());
 
-$("on").onclick = async () => {
-  if (on) return;
+// Browsers only allow sound after a click, so the first press of any of these switches the radio on
+async function switchOn() {
+  if (on) return false;
+  on = true;
   await player.switchOn();
   player.setVolume(+$("volume").value);
-  on = true;
-  $("on").textContent = "On air";
-  $("on").disabled = true;
-  if (snap) follow();
+  if (snap) { follow(); showPlay(); }
+  return true;
+}
+$("play").onclick = async () => {
+  const first = await switchOn();
+  if (snap?.paused) post("/api/resume", {}).catch(oops);
+  else if (!first) post("/api/pause", {}).catch(oops);
 };
-$("pause").onclick = () => post(snap?.paused ? "/api/resume" : "/api/pause", {}).catch(oops);
+$("skip").onclick = async () => { await switchOn(); post("/api/next", {}).catch(oops); };
+$("previous").onclick = async () => { await switchOn(); post("/api/previous", {}).catch(oops); };
+$("seek").oninput = e => { dragging = true; $("at").textContent = clock(+e.target.value); };
+$("seek").onchange = e => {
+  post("/api/seek", { track_id: snap.now.track.id, position: +e.target.value }).catch(oops).finally(() => { dragging = false; });
+};
+$("transition").onchange = e => post("/api/transition", { transition: e.target.value }).catch(oops);
 $("save").onclick = () => post("/api/save", { track_id: snap.now.track.id }).catch(oops);
 $("host").onchange = e => post("/api/hosts", { names: e.target.value === "both" ? ["rakim", "luna"] : [e.target.value] }).catch(oops);
 $("volume").oninput = e => player.setVolume(+e.target.value);
@@ -203,10 +228,9 @@ document.querySelectorAll("[data-say]").forEach(b => { b.onclick = () => say(b.d
 
 setInterval(() => {
   if (!snap) return;
-  const { track, began, in_at } = snap.now;
-  if (snap.paused) return;
-  const at = in_at + Math.max(0, Date.now() / 1000 + player.skew - began);
-  $("progress").value = Math.min(1, at / track.seconds);
+  const { track, began, in_at } = snap.now, now = (snap.paused ? snap.time : Date.now() / 1000 + player.skew);
+  const at = Math.min(track.seconds, in_at + Math.max(0, now - began));
+  if (!dragging) { $("seek").value = at; $("at").textContent = clock(at); }
   $("line").textContent = track.lines.find(l => at >= l.start && at < l.end + 0.5)?.text ?? "";
 }, 200);
 connect();

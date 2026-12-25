@@ -45,7 +45,7 @@ After listening:
 ### Step 1b: changes after listening
 - Vocal by default, longer songs, 30 genres. Each genre has its own style wording in `app/genres.py`, turned into the music model's prompt by `app/prompts.py`.
 - Second listen: the new Leftovers was worse than the first. Short, vivid style wording won over longer versions.
-- Third listen: comedy moved to its own station. Radio lyrics were rewritten to sound less machine-made. The original Leftovers is still the favourite, so `step0/new_songs.py` continues that recording instead of remaking it. Drum and bass gets its harsh highs turned down (`soften` in `app/audio.py`), and every song loses a faint 15kHz whistle the model adds.
+- Third listen: comedy moved to its own station. Radio lyrics were rewritten to sound less machine-made. The original Leftovers is still the favourite, so it is the one the station plays. Longer versions that continued the recording sounded spliced and were dropped. Drum and bass gets its harsh highs turned down (`soften` in `app/audio.py`), and every song loses a faint 15kHz whistle the model adds.
 - `step0/radio_songs.py` makes a full-length listening set with those prompts. The favourites become the fallback tracks, which are mostly instrumental today.
 - Measured with the 0.6B LM: 75 seconds of music takes about 36 seconds to make, 120-150 seconds takes 43-51. Suggested timeouts: 100 and 150 seconds.
 
@@ -73,11 +73,17 @@ Done:
 - `app/providers/gemini.py`: one call turns a message into station changes, an action and the spoken reply. After a rate limit it rests for a minute and the parser takes over. It also writes the lyrics, which get one retry if they fail the checks, then a saved song is used.
 - `app/safety.py` and `app/artists.py` check topics, lyrics and style descriptions whoever wrote them. "Something like X" becomes a genre and a sound; the name goes no further.
 - `app/hosts.py`: Rakim and Luna. `app/providers/kokoro.py` speaks, `app/ears.py` listens, both on the CPU. Hold the button or the space bar to talk; talking interrupts the RJ.
-- Between songs the RJ speaks over the glide, which never has vocals, and only if the words fit.
 - Pause, a visible line-up with remove, saved songs (`data/saved/`, never deleted automatically), and requests by name.
 - Without Gemini the parser now also knows "keep tempo at 75", "keep it slow", vocoders, about 60 artists and wishes about the lyrics (which need Gemini to take effect).
 - With no page open for a minute the station pauses itself, so it doesn't keep the GPU busy for nobody.
-- Not yet tried with a real Gemini key: tests use a stand-in for Google's server.
+
+### After the first listen
+- An ordinary player: play/pause, previous, next and a position bar. The listener's own moves are immediate with a short crossfade; asking for a song by name plays it at once.
+- Between songs: a crossfade (default) or the AI blend. The blend was rebuilt on separated instruments: one drummer and one bass at a time, handed over halfway, while the other instruments overlap. **It may be removed** if it doesn't earn its place: `render` in `app/glide.py`, `plan` in `app/transitions.py`, `render_blend` in `app/station.py` and the page's menu.
+- The RJs' voices moved from Kokoro (now the backup) to Chatterbox Turbo, on the CPU, which laughs, sighs and hesitates. `app/providers/voices.py` adds radio polish and pacing. A ready-made "mm-hm" covers the seconds before an answer; answers overtake talk segments being prepared.
+- Every two or three songs there is a talk segment of 15 to 45 seconds over the outgoing band, written by Gemini as one small story, or a chat if both are on air.
+- Google's own voices were tried: the free tier allows about 10 clips a day, so they can't carry a station.
+- When Gemini is overloaded (503), a sister model is asked before falling back to the rules.
 
 ## Step 5: player and radio interface
 A proper retro look for what step 4 made plainly, tuning dial with static (only while turning the dial, never between songs), now playing, lyrics, how each correction was understood, topic box, station type switch, clean mode, version A/B rating.

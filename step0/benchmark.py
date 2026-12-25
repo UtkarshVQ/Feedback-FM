@@ -23,7 +23,7 @@ import soundfile as sf
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
-OUT = HERE / "output"
+OUT = HERE / "output" / "benchmark"
 PORT = 8011
 BASE = f"http://127.0.0.1:{PORT}"
 JOB_LIMIT_S = 600  # generous on purpose: this run is what sets the real timeouts
@@ -241,7 +241,7 @@ if __name__ == "__main__":
     ap.add_argument("--quant", default="int8", choices=["int8", "none"])
     ap.add_argument("--dit-offload", default="off", choices=["on", "off"])
     a = ap.parse_args()
-    OUT.mkdir(exist_ok=True)
+    OUT.mkdir(parents=True, exist_ok=True)
     prompts = json.loads((HERE / "prompts.json").read_text(encoding="utf-8"))
     if a.probe:
         run([("lm", "int8", "on"), ("lm", "none", "on"), ("lm", "int8", "off"), ("lm", "none", "off")],

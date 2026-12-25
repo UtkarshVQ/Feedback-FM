@@ -1,6 +1,6 @@
 """Full-length radio songs in the newer genres, using the app's own prompts and lyrics.
 
-Run with ACE-Step's Python, then open step0/output/radio/listen.html:
+Run with ACE-Step's Python, then open step0/output/benchmark/radio/listen.html:
 
     ..\\ACE-Step-1.5\\.venv\\Scripts\\python step0\\radio_songs.py
 """

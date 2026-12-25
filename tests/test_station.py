@@ -2,6 +2,7 @@
 
 import asyncio
 import time
+import uuid
 
 import numpy as np
 import pytest
@@ -12,7 +13,7 @@ from app.analysis import SongAnalysis
 from app.audio import RATE
 from app import config
 from app.config import Providers
-from app.models import GeneratedSong, Interpretation, Line, StatePatch, StationState, StationType
+from app.models import GeneratedSong, Interpretation, Line, Speech, StatePatch, StationState, StationType
 from app.providers.base import NotReady, ProviderError, RateLimited
 from app.providers.mock_language import MockLanguage
 from app.providers.mock_speech import MockSpeech
@@ -45,6 +46,17 @@ class FakeMusic:
             self.busy = False
 
 
+class QuickTalker:
+    """The mock voice takes a while to babble, which is 20 times longer on this clock."""
+    name = "instant"
+
+    async def speak(self, text, folder, host=None, urgent=True):
+        path = folder / f"{uuid.uuid4().hex}.wav"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        sf.write(path, np.zeros(100), 24000)
+        return Speech(path=path, seconds=0.35 * len(text.split()), text=text)
+
+
 def fake_finish(song, state, asked, words, made_in):
     end, bar = song.seconds, 240 / asked.bpm
     a = SongAnalysis(seconds=end, start=0, end=end, loudness_lufs=-18, gain=1, bpm=asked.bpm, bpm_confidence=0.9, key=asked.key,
@@ -53,23 +65,25 @@ def fake_finish(song, state, asked, words, made_in):
     return station_module.Track(id=song.path.stem, title=words.title, path=song.path, analysis=a, state=state, played_as=asked, lyrics=words.text)
 
 
-def fake_glide(old, new, change, folder):
-    path = folder / f"glide_{new.id}.flac"
+def fake_join(folder, seconds):
+    path = folder / f"join_{uuid.uuid4().hex}.flac"
     sf.write(path, np.zeros((RATE // 10, 2)), RATE)
-    return station_module.Glide(path.stem, path, change.seconds)
+    return station_module.Join(path.stem, path, seconds)
 
 
 @pytest.fixture
 def make(tmp_path, monkeypatch):
     monkeypatch.setattr(station_module, "finish", fake_finish)
-    monkeypatch.setattr(station_module, "render_glide", fake_glide)
+    monkeypatch.setattr(station_module, "render_blend", lambda old, new, change, folder: fake_join(folder, change.seconds))
+    monkeypatch.setattr(station_module, "render_bed", lambda old, change, seconds, folder: fake_join(folder, seconds))
     monkeypatch.setattr(config, "BUFFER", 2)
     monkeypatch.setattr(config, "PAUSED_BUFFER", 4)
     made = []
 
     async def build(music=None, language=None, speech=None, **kw):
-        s = Station(Providers(music or FakeMusic(), language or MockLanguage(), speech or MockSpeech()), folder=tmp_path, clock=Clock(SPEED), seed=1, **kw)
+        s = Station(Providers(music or FakeMusic(), language or MockLanguage(), speech or QuickTalker()), folder=tmp_path, clock=Clock(SPEED), seed=1, **kw)
         s.events = s.subscribe()
+        s.events._maxsize = 0  # nobody reads it until the end
         await s.start()
         made.append(s)
         return s
@@ -106,7 +120,18 @@ async def test_plays_on_without_dead_air(make):
     await until(lambda: s.metrics.songs_played >= 5, 600)
     assert s.metrics.dead_air_s == 0 and s.metrics.saved_played == 1
     changes = events(s, "next")
-    assert len(changes) >= 4 and all(e["glide"] and 10 < e["glide"]["seconds"] < 22 for e in changes)
+    assert len(changes) >= 4 and any(e["voices"] for e in changes) and any(e["glide"] is None for e in changes)
+
+
+async def test_blends_when_asked_to(make, tmp_path):
+    s = await make(second_versions=False)
+    assert s.transition == "crossfade"
+    s.set_transition("blend")
+    await until(lambda: s.metrics.songs_played >= 4, 600)
+    assert s.metrics.dead_air_s == 0
+    blends = [e["glide"]["seconds"] for e in events(s, "next")[1:] if not e["voices"]]  # the first change was planned before the switch
+    assert blends and all(10 < x < 22 for x in blends)
+    assert Station(s.providers, folder=tmp_path).transition == "blend"  # remembered
 
 
 async def test_correction_drops_old_songs_and_is_heard_in_the_next_one(make):
@@ -177,21 +202,64 @@ async def test_more_like_this_and_keep_vibe_stop_the_wandering(make):
 async def test_a_song_that_just_started_gets_a_fair_go(make):
     s = await make(second_versions=False)
     await until(lambda: len(s.queue) == 2)
-    song = s.now.track.id
-    await until(lambda: s.now.track.id != song)
+    s.next()
     began = s.now.began
-    await s.say("skip")
-    await until(lambda: s.coming)
+    await s.say("switch to metal")
+    await until(lambda: s.coming, 300)
     assert s.coming["at"] - began >= station_module.MIN_PLAY_S - 0.5
 
 
-async def test_skip_leaves_early(make):
+# ---- the listener at the controls ----
+
+async def test_next_is_immediate_and_previous_goes_back(make):
     s = await make(second_versions=False)
     await until(lambda: len(s.queue) == 2)
-    playing, at = s.now.track.id, s.clock.now()
-    await s.say("skip")
-    await until(lambda: s.now.track.id != playing)
-    assert s.clock.now() - at < 40
+    first, (second, third) = s.now.track, s.queue
+    cue = s.now.cue
+    s.next()
+    assert s.now.track is second and s.queue == [third] and s.now.cue != cue and s.snapshot()["now"]["fade_s"] > 0.5
+    s.previous()  # it has only just begun
+    assert s.now.track is first and s.queue[0] is second and first not in s.played
+    s.seek(first.id, 20)
+    s.previous()  # further in: from the top
+    assert s.now.track is first and s.now.in_at == first.analysis.start
+    s.next()
+    assert s.now.track is second
+    assert (await s.say("skip"))["lines"] and s.now.track is third
+    assert (await s.say("previous song"))["lines"] and s.now.track is second
+    await until(lambda: s.metrics.songs_played >= 7, 600)
+    assert s.metrics.dead_air_s == 0
+
+
+async def test_seeking_forwards_and_back(make):
+    s = await make(second_versions=False)
+    await until(lambda: s.now.track.source == "new")
+    song = s.now.track
+    assert s.seek(song.id, 30) and 29.9 < s.now.position(s.air()) < 31
+    assert not s.seek("another", 5)
+    s.pause()
+    assert s.paused and s.seek(song.id, 12) and s.paused and s.now.position(s.air()) == 12
+    s.resume()
+    s.seek(song.id, 9999)
+    await until(lambda: s.now.track is not song, 30)
+    assert s.metrics.dead_air_s < 0.5
+
+
+async def test_seeking_back_keeps_the_song_that_was_promised_next(make):
+    s = await make(second_versions=False)
+    await until(lambda: s.queue and s.coming and s.coming["track"].source == "new", 400)
+    promised = s.coming["track"]
+    s.seek(s.now.track.id, 5)
+    assert s.coming is None and s.queue[0] is promised
+    await until(lambda: s.now.track is promised, 200)
+
+
+async def test_next_during_a_talk_segment_starts_the_song(make):
+    s = await make(second_versions=False)
+    await until(lambda: s.now.glide and s.now.glide.voices and s.now.began - s.air() > 2, 900)
+    song = s.now.track
+    s.next()
+    assert s.now.track is song and s.now.began - s.air() < 1
 
 
 @pytest.mark.parametrize("fail", [lambda n: ProviderError("out of memory"), lambda n: NotReady("loading"), lambda n: RuntimeError("a bug")])
@@ -319,28 +387,26 @@ async def test_play_leftovers(make):
     await until(lambda: len(s.queue) == 2)
     waiting = list(s.queue)
     reply = await s.say("play leftovers")
-    assert "Who Ate My Leftovers" in reply["lines"][0]["text"] and s.queue[0].requested and s.queue[1:] == waiting
-    await s.say("switch to metal")  # a correction leaves the request alone
-    assert [t.title for t in s.queue] == ["Who Ate My Leftovers"]
-    await until(lambda: s.now.track.title == "Who Ate My Leftovers", 80)
+    assert "Who Ate My Leftovers" in reply["lines"][0]["text"] and s.now.track.title == "Who Ate My Leftovers" and s.queue == waiting
+    await s.say("switch to metal")
     await until(lambda: s.now.track.state.genre == "metal", 200)
     assert s.metrics.dead_air_s == 0
     assert "don't have" in s.request("Bohemian Something Else")[0]
 
 
-async def test_a_request_does_not_wait_behind_another_song(make):
+async def test_a_request_plays_now_and_keeps_the_song_that_was_next(make):
     s = await make(second_versions=False)
-    await until(lambda: s.coming)  # the next song is already agreed
+    await until(lambda: s.coming and s.coming["track"].source == "new", 400)
+    promised = s.coming["track"]
     s.request("leftovers")
-    await until(lambda: s.now.track.title == "Who Ate My Leftovers", 90)
-    assert s.metrics.dead_air_s == 0
+    assert s.now.track.title == "Who Ate My Leftovers" and s.queue[0] is promised
 
 
 async def test_a_requested_song_does_not_come_straight_back(make):
     s = await make(FakeMusic(1, lambda n: ProviderError("out of memory")))
     s.request("last exit open")
     await until(lambda: s.metrics.songs_played >= 4, 700)
-    assert [e["track"]["title"] for e in events(s, "next")].count("Last Exit Open") == 1
+    assert [e["track"]["title"] for e in events(s, "next")].count("Last Exit Open") == 0
 
 
 # ---- the RJ ----
@@ -356,13 +422,32 @@ async def test_replies_are_spoken_and_stop_when_interrupted(make):
     assert events(s, "hush") and s.voice_s
 
 
-async def test_words_between_songs_fit_in_the_glide(make):
+async def test_talk_segments_every_two_or_three_songs_fit_over_the_music(make):
     s = await make(second_versions=False)
-    await until(lambda: any(e["voices"] for e in events(s, "next")), 900)
+    s.set_hosts(["rakim", "luna"])
+    await until(lambda: s.metrics.songs_played >= 9, 1500)
+    talks = [bool(e["voices"]) for e in events(s, "next")]
+    gaps = [b - a for a, b in zip([i for i, t in enumerate(talks) if t], [i for i, t in enumerate(talks) if t][1:])]
+    assert gaps and set(gaps) <= {2, 3} and s.metrics.dead_air_s == 0
     for e in events(s, "next"):
         if e["voices"]:
-            last = e["voices"][-1]
-            assert last["after"] + last["seconds"] <= e["glide"]["seconds"]
+            first, last = e["voices"][0], e["voices"][-1]
+            assert first["after"] > 0.5 and last["after"] + last["seconds"] < e["glide"]["seconds"]
+            assert {v["host"] for v in e["voices"]} == {"Rakim", "Luna"}
+
+
+async def test_a_quick_sound_comes_before_the_answer(make, tmp_path):
+    class Quick(MockSpeech):
+        def quick(self, host, rng):
+            path = tmp_path / "mm.wav"
+            sf.write(path, np.zeros(100), 24000)
+            return Speech(path=path, seconds=0.1, text="")
+
+    s = await make(speech=Quick(), second_versions=False)
+    await s.say("switch to metal")
+    await until(lambda: len(events(s, "voice")) >= 2)
+    first = events(s, "voice")[0]
+    assert first["quick"] and s.audio_file(first["id"]).exists()
 
 
 async def test_the_ai_can_change_the_station_and_answer_in_one_go(make):
@@ -391,11 +476,13 @@ async def test_the_radio_goes_on_without_a_voice(make):
     assert s.metrics.dead_air_s == 0
 
 
-async def test_a_failed_glide_becomes_a_crossfade(make, monkeypatch):
+async def test_a_failed_join_becomes_a_crossfade(make, monkeypatch):
     s = await make(second_versions=False)
+    s.set_transition("blend")
 
     def broken(*a):
-        raise RuntimeError("no glide")
-    monkeypatch.setattr(station_module, "render_glide", broken)
-    await until(lambda: s.metrics.songs_played >= 3, 500)
-    assert s.metrics.dead_air_s == 0 and all(e["glide"] is None for e in events(s, "next"))
+        raise RuntimeError("no join")
+    monkeypatch.setattr(station_module, "render_blend", broken)
+    monkeypatch.setattr(station_module, "render_bed", broken)
+    await until(lambda: s.metrics.songs_played >= 4, 700)
+    assert s.metrics.dead_air_s == 0 and all(e["glide"] is None and e["change"]["bars"] == 0 for e in events(s, "next"))

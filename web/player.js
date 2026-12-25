@@ -1,13 +1,15 @@
-// Plays what the station says, when it says. The station owns the clock and makes the
-// glides between songs, so this only has to join: old song, glide, new song.
+// Plays what the station says, when it says. The station owns the clock and makes whatever goes
+// between songs (a blend, or music to talk over), so this only has to join the pieces or crossfade.
 
-const JOIN_S = 0.03, DUCK_REPLY = 0.22, DUCK_LINK = 0.5;
+const JOIN_S = 0.03, DUCK_REPLY = 0.22;
+const THINKING_S = 9;  // after an "mm-hm", keep the music down this long for the answer
+const curve = up => Float32Array.from({ length: 33 }, (_, i) => Math.sin((up ? i : 32 - i) / 32 * Math.PI / 2));
 
 export class Player {
   constructor() {
     this.ctx = null;
     this.audio = new Map();   // id -> promise of decoded audio
-    this.voices = new Map();  // id -> song or glide that is playing or waiting to
+    this.voices = new Map();  // id -> song or join that is playing or waiting to
     this.skew = 0;            // station clock minus this browser's clock
     this.paused = false;
     this.lines = [];          // what the RJ still has to say
@@ -66,46 +68,68 @@ export class Player {
     if (offset >= buffer.duration) return null;
     const source = new AudioBufferSourceNode(ctx, { buffer }), level = new GainNode(ctx, { gain: 0 });
     source.connect(level).connect(this.duck);
-    level.gain.setValueAtTime(0, when);
-    level.gain.linearRampToValueAtTime(gain, when + fadeIn);
+    level.gain.setValueAtTime(0, 0);
+    level.gain.setValueCurveAtTime(curve(true).map(x => x * gain), when, fadeIn);
     source.start(when, offset);
-    const voice = { source, level, gain, when, offset };
-    source.onended = () => { level.disconnect(); if (this.voices.get(id) === voice) { this.voices.delete(id); this.audio.delete(id); } };
+    const voice = { source, level, gain, when, offset, full: when + fadeIn };
+    source.onended = () => { level.disconnect(); if (this.voices.get(id) === voice) { this.voices.delete(id); } };
     return voice;
   }
 
   #end(voice, when, fade) {
     const at = Math.max(when, this.ctx.currentTime + 0.02);
     voice.leaving = true;
-    voice.level.gain.setValueAtTime(voice.gain, at);
-    voice.level.gain.linearRampToValueAtTime(0, at + fade);
+    const g = voice.level.gain;
+    if (at < voice.full || voice.ends) {  // in the middle of another fade: carry on from there
+      const level = this.ctx.currentTime < voice.when ? 0 : g.value;
+      g.cancelScheduledValues(0);
+      g.setValueAtTime(level, 0);
+      g.setTargetAtTime(0, at, fade / 4);
+    } else g.setValueCurveAtTime(curve(false).map(x => x * voice.gain), at, fade);
+    voice.ends = at + fade;
     voice.source.stop(at + fade + 0.02);
   }
 
   // Tune in to whatever is on now, part-way through if need be
-  async play({ track, began, in_at, glide }) {
+  async play({ track, began, in_at, glide, fade_s }) {
     if (this.voices.has(track.id)) return;
+    const jumps = this.jumps;
     this.voices.set(track.id, {});
     try {
       const [song, bridge] = await Promise.all([this.load(track), glide && this.load(glide).catch(() => null)]);
-      if (!this.voices.has(track.id)) return;
+      if (!this.voices.has(track.id) || jumps !== this.jumps) return;  // no longer wanted
       let when = this.#at(began);
       if (bridge && when > this.ctx.currentTime + 0.3) {
         const v = this.#start(glide.id, bridge, 1, when - bridge.duration, 0, JOIN_S);
         if (v) { this.voices.set(glide.id, v); this.#end(v, when, JOIN_S); }
       }
-      const voice = this.#start(track.id, song, track.gain, when, in_at, bridge ? JOIN_S : 0.3);
+      const voice = this.#start(track.id, song, track.gain, when, in_at, bridge ? JOIN_S : fade_s);
       voice ? this.voices.set(track.id, voice) : this.voices.delete(track.id);
     } catch (e) { this.voices.delete(track.id); throw e; }
+  }
+
+  // The listener skipped or moved within the song: everything else stops
+  async jump(now) {
+    const mine = this.jumps = (this.jumps ?? 0) + 1;
+    clearTimeout(this.linkTimer);
+    this.lines = this.lines.filter(l => !l.link);
+    if (this.speaking?.link) this.hush();
+    await this.load(now.track).catch(() => {});  // the old song plays until the new one can
+    if (mine !== this.jumps) return;
+    const start = Math.max(this.#at(now.began), this.ctx.currentTime + 0.03);
+    for (const voice of this.voices.values()) if (voice.source) this.#end(voice, start, now.fade_s);
+    this.voices.clear();
+    return this.play({ ...now, glide: null });
   }
 
   // Leave `old` at exactly change.out_at, play the glide, and carry on with the next song
   async change(old, { track, change, at, glide, crossfade_s, voices }) {
     if (this.voices.has(track.id)) return;
+    const jumps = this.jumps;
     this.voices.set(track.id, {});
     try {
       const [song, bridge] = await Promise.all([this.load(track), glide && this.load(glide).catch(() => null)]);
-      if (!this.voices.has(track.id)) return;
+      if (!this.voices.has(track.id) || jumps !== this.jumps) return;  // no longer wanted
       const playing = this.voices.get(old.id);
       let when = this.#at(at);
       if (playing?.source) {  // count from the song itself: far more exact than two computers' clocks
@@ -143,7 +167,8 @@ export class Player {
 
   #setDuck() {
     if (this.paused) return;
-    const level = this.speaking || this.listening ? (this.speaking?.link ? DUCK_LINK : DUCK_REPLY) : 1;
+    // The music under a talk segment is already quiet
+    const level = this.listening || this.thinking || this.speaking && !this.speaking.link ? DUCK_REPLY : 1;
     this.duck.gain.setTargetAtTime(level, this.ctx.currentTime, level < 1 ? 0.08 : 0.35);
   }
 
@@ -153,9 +178,9 @@ export class Player {
     if (!this.speaking) this.#nextLine();
   }
 
-  // Words between songs start a moment into the glide
+  // A talk segment starts once the band has stepped back
   #link(voices, glideStarts) {
-    const wait = Math.max(0, glideStarts - this.ctx.currentTime) * 1000 + 400, ctx = this.ctx, due = glideStarts + 0.4;
+    const wait = Math.max(0, glideStarts - this.ctx.currentTime) * 1000 + voices[0].after * 1000, ctx = this.ctx, due = glideStarts + voices[0].after;
     const go = () => {
       if (this.paused || ctx.currentTime < due - 0.3) { this.linkTimer = setTimeout(go, 200); return; }  // paused in the meantime
       if (!this.speaking && !this.listening) voices.forEach(v => this.say({ ...v, link: true }));
@@ -165,8 +190,11 @@ export class Player {
   }
 
   async #nextLine() {
-    const line = this.lines.shift();
+    const last = this.speaking, line = this.lines.shift();
     this.speaking = line ?? null;
+    clearTimeout(this.thinkTimer);
+    this.thinking = !line && !!last?.quick;
+    if (this.thinking) this.thinkTimer = setTimeout(() => { this.thinking = false; this.#setDuck(); }, THINKING_S * 1000);
     this.#setDuck();
     this.onspeak(line ?? null);
     if (!line) return;
@@ -185,6 +213,7 @@ export class Player {
   hush() {
     clearTimeout(this.linkTimer);
     this.lines = [];
+    this.thinking = false;
     const line = this.speaking;
     this.speaking = null;
     try { line?.source?.stop(); } catch { /* hadn't started */ }

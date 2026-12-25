@@ -20,10 +20,13 @@ from ..genres import GENRES, INSTRUMENTS, MOODS
 from ..models import Context, DjEvent, Interpretation, Line, Lyrics, StatePatch, StationState, StationType
 from ..safety import problem
 from .base import ProviderError, RateLimited
+from .mock_language import BREAKS as STORIES
+from .mock_language import CHATS
 
 URL = "https://generativelanguage.googleapis.com/v1beta/interactions"
 REST_S = 60          # after a rate limit, use the rule parser for this long before asking again
 REPLY_LIMIT_S = 8.0  # nobody waits longer than this for a radio host
+BACKUP_MODEL = "gemini-3.1-flash-lite"
 MAX_CLICHES = 2
 
 TEXT, FLAG, WORDS = {"type": "string"}, {"type": "boolean"}, {"type": "array", "items": {"type": "string"}}
@@ -33,14 +36,16 @@ CHANGES = {
     "add_instruments": WORDS, "remove_instruments": WORDS, "exclude": WORDS, "station_type": {"type": "string", "enum": [t.value for t in StationType]},
     "add_topics": WORDS, "clean_mode": FLAG, "sound": TEXT, "add_lyric_style": WORDS}
 MESSAGE = {"type": "object", "required": ["reply"], "properties": {
-    **CHANGES, "action": {"type": "string", "enum": ["none", "undo", "more_like_this", "keep_vibe", "skip", "pause", "resume", "save", "play", "remove", "host"]},
+    **CHANGES, "action": {"type": "string", "enum": ["none", "undo", "more_like_this", "keep_vibe", "skip", "previous", "pause", "resume", "save", "play", "remove", "host"]},
     "target": TEXT, "unclear": TEXT, "reply": LINES}}
 TALK = {"type": "object", "required": ["reply"], "properties": {"reply": LINES}}
 SONG = {"type": "object", "required": ["title", "lyrics", "names_real_people"], "properties": {"title": TEXT, "lyrics": TEXT, "names_real_people": FLAG}}
 
 VOICE = """You write for the RJ of a small internet radio station that makes its own songs. {cast}
 How the RJ talks:
-- Like a person on the radio at night: short, specific, spoken aloud. Contractions. One or two sentences, under 35 words in total.
+- Like a person on the radio, thinking out loud to one listener they like. Contractions, half-finished thoughts, an "um", "well" or "I mean" now and then, a change of mind. Uneven sentences: some very short. Written to be spoken: no semicolons, dashes, abbreviations or digits.
+- {length}
+- At most one of these sounds, only where a person really would make it, written exactly like this: [chuckle] [laugh] [sigh] [gasp].
 - React to what the listener actually said. Have opinions. Remember the conversation and call back to it when it fits, but never repeat a joke.
 - If they only chat, chat back and change nothing. If they are upset or hurting, drop the act and be kind.
 - Never sound like an assistant: no "great choice", "absolutely", "I'd be happy to", "let's dive in", "buckle up", "vibes" or "sonic journey". No lists, emoji, stage directions or hashtags.
@@ -60,7 +65,7 @@ The station has: genre, bpm (50-200), key, moods, instruments, exclusions, topic
 - moods: such as {moods}.
 - topics: what songs should be about, in a few words. lyric_style: wishes about the writing, such as "intricate internal rhymes".
 - Refuse topics that are hateful, sexual about minors, or that mock a real private person: leave the topic out and say no in your own way.
-- action: undo, skip (next song now), pause ("stop", "hold on"), resume, save (keep the song that's playing), more_like_this, keep_vibe, play (target = a title from the known songs, even if they only say part of it), remove (target = a waiting title), host (target = rakim, luna or both). A song that isn't in the known songs can't be played: say so and offer to make something like it.
+- action: undo, skip (next song now), previous (the last song again, or this one from the top), pause ("stop", "hold on"), resume, save (keep the song that's playing), more_like_this, keep_vibe, play (target = a title from the known songs, even if they only say part of it), remove (target = a waiting title), host (target = rakim, luna or both). A song that isn't in the known songs can't be played: say so and offer to make something like it.
 - An action and changes can go together: "more of this but slower".
 - If they contradict themselves or you truly can't tell, put the reason in `unclear`, change nothing that is in doubt, and ask one short question.
 - reply: what the RJ says back. Say in passing what is about to change, in words a person would use, never settings or numbers off a form."""
@@ -101,16 +106,21 @@ class Gemini:
         self._rest_until = 0.0
         self.calls, self.tokens = 0, 0
 
-    async def _ask(self, system: str, message: str, schema: dict, max_tokens: int, limit_s: float, thinking: str = "minimal") -> dict:
-        if time.monotonic() < self._rest_until:
-            raise RateLimited("Gemini is resting after a rate limit")
+    async def _post(self, model: str, system: str, message: str, schema: dict, max_tokens: int, limit_s: float, thinking: str) -> httpx.Response:
         try:
-            r = await self._http.post(URL, timeout=limit_s, headers={"x-goog-api-key": self._key, "Api-Revision": "2026-05-20"}, json={
-                "model": self.model, "input": message, "system_instruction": system, "store": False,
+            return await self._http.post(URL, timeout=limit_s, headers={"x-goog-api-key": self._key, "Api-Revision": "2026-05-20"}, json={
+                "model": model, "input": message, "system_instruction": system, "store": False,
                 "generation_config": {"thinking_level": thinking, "max_output_tokens": max_tokens},
                 "response_format": {"type": "text", "mime_type": "application/json", "schema": schema}})
         except httpx.HTTPError as e:
             raise ProviderError(f"Gemini: {type(e).__name__}") from e  # never the request itself: it holds the key
+
+    async def _ask(self, system: str, message: str, schema: dict, max_tokens: int, limit_s: float, thinking: str = "minimal") -> dict:
+        if time.monotonic() < self._rest_until:
+            raise RateLimited("Gemini is resting after a rate limit")
+        r = await self._post(self.model, system, message, schema, max_tokens, limit_s, thinking)
+        if r.status_code in (500, 503):  # "overloaded" happens daily on the free tier, but rarely to both models
+            r = await self._post(BACKUP_MODEL, system, message, schema, max_tokens, limit_s, thinking)
         self.calls += 1
         if r.status_code == 429:
             self._rest_until = time.monotonic() + REST_S
@@ -134,7 +144,7 @@ class Gemini:
     # ---- the RJ ----
 
     async def interpret(self, text: str, state: StationState, context: Context) -> Interpretation:
-        system = _voice(context) + UNDERSTAND.format(genres=", ".join(GENRES), instruments=", ".join(INSTRUMENTS), moods=", ".join(MOODS))
+        system = _voice(context, REPLY) + UNDERSTAND.format(genres=", ".join(GENRES), instruments=", ".join(INSTRUMENTS), moods=", ".join(MOODS))
         out = await self._ask(system, f"{_situation(state, context)}\n\nThe listener just said: {json.dumps(text)}", MESSAGE, 700, REPLY_LIMIT_S)
         lines = _lines(out, context)
         given = {k: out[k] for k in CHANGES if out.get(k) not in (None, "", [], 0)}
@@ -162,14 +172,30 @@ class Gemini:
                               notes=[out["unclear"]] if out.get("unclear") else [], replies=lines, source="gemini")
 
     async def talk(self, event: DjEvent, state: StationState, details: list[str], seed: int, context: Context) -> list[Line]:
-        what = {"next_song": "The music is changing from one song to the next. Say something over the join: a reaction to the last one, a thought, or a way into the next. "
-                             "Not every link needs both titles.",
-                "welcome": "The station has just been switched on. Say hello.", "change": "The station is changing. Say so.",
+        if event == "break":
+            return await self._break(state, details, random.Random(seed), context)
+        what = {"welcome": "The station has just been switched on. Say hello.", "change": "The station is changing. Say so.",
                 "unclear": "You didn't understand the listener. Ask one short question.", "trouble": "The band is having trouble, so an old song is playing. Cover for them."}[event]
         extra = " Both hosts speak, one line each, the second reacting to the first." if len(context.hosts) > 1 else ""
-        out = await self._ask(_voice(context), f"{_situation(state, context)}\n\n{what}{extra}\n" + "\n".join(details), TALK, 300, 12)
+        out = await self._ask(_voice(context, REPLY), f"{_situation(state, context)}\n\n{what}{extra}\n" + "\n".join(details), TALK, 300, 12)
         lines = _lines(out, context)
         if not lines:
+            raise ProviderError("Gemini had nothing to say")
+        return lines
+
+    async def _break(self, state: StationState, details: list[str], rng: random.Random, context: Context) -> list[Line]:
+        """The talk segment every few songs."""
+        spoke = any(x.startswith("Listener:") for x in context.talk)
+        idea = rng.choice([x for x in BREAKS if spoke or "listener said" not in x])
+        two = len(context.hosts) > 1
+        shape = ("A real back and forth between the two hosts: five to seven turns, seventy to a hundred words in all. One of them has something to tell, the other reacts, asks, teases, and it builds. "
+                 "Each turn answers the one before. Short turns, some only two or three words." if two else "One host, fifty-five to eighty words, as one item in `reply`.")
+        examples = ("\n\n".join("\n".join(f"{context.hosts[i % 2][0]}: {x}" for i, x in enumerate(chat)) for chat in rng.sample(CHATS, 2)) if two
+                    else "\n".join(rng.sample(STORIES[context.hosts[0][1]], 2))).replace("{next}", "(the next title)")
+        out = await self._ask(_voice(context, shape), f"{_situation(state, context)}\n\n{BREAK.format(examples=examples)}\n\nThis time: {idea}\nIt is {time.strftime('%A, %H:%M')} where the listener is.\n"
+                              + "\n".join(details), TALK, 700, 20, "low")
+        lines = _lines(out, context, 6, 700)
+        if sum(len(x.text.split()) for x in lines) < 12:
             raise ProviderError("Gemini had nothing to say")
         return lines
 
@@ -225,12 +251,30 @@ STARTS = ["a lift home in somebody else's car", "the last night in a flat", "a p
           "teaching your dad to text", "a coat in a second-hand shop", "being the last one dancing", "money you owe a friend", "a door that sticks"]
 
 
-def _voice(context: Context) -> str:
+REPLY = "One or two sentences, under thirty-five words in total."
+
+BREAK = """The song is ending and the music dips: this is your talk break, a proper little chat before the next song. How a good one goes:
+1. Say what you're talking about in the first sentence, plainly, in a full sentence: "So I got on the wrong bus this morning." Somebody who has just tuned in must follow every word.
+2. Tell it. Real detail, one step at a time, as it occurs to you: what happened, what you did, what somebody said.
+3. A turn at the end: an admission, a daft conclusion, a small truth.
+4. Then into the next song by its title, in a last full sentence. Link it to what you said if there's an honest link, and if not, don't force one.
+One story only. Talk to one person, "you", never "listeners" or "folks". Everything follows from the line before it: no random images, no riddles, no poetry. Don't pretend the song title is a real object in the room.
+Don't describe music you can't hear, and make up nothing about real people, news or weather. Normal capital letters.
+The sound of it (never reuse these stories):
+{examples}"""
+
+BREAKS = ["something small that happened to you this week, which you're still thinking about", "a tiny thing in everyday life you have a strong and slightly wrong opinion about",
+          "something going on in the studio right now that you probably shouldn't admit", "a question for the listener they'd enjoy answering: they can hold the button and tell you, so say you want to hear it",
+          "something from your own life that the title of the last song reminds you of", "a theory about the kind of person who's awake and listening at this time of day",
+          "pick up something the listener said earlier and take it one step further", "something you said earlier that you now take back", "a very short story about a former job, with a bad ending"]
+
+
+def _voice(context: Context, length: str) -> str:
     from ..hosts import MANNER
     cast = " ".join(f"{name} is {about} Manner: {MANNER[style]}" for name, style, about in context.hosts)
     if len(context.hosts) > 1:
         cast += " Both are on air. In a reply, usually one answers and the other adds a short dig or a comeback: they have worked together for years and never agree."
-    return VOICE.format(cast=cast)
+    return VOICE.format(cast=cast, length=length)
 
 
 def _situation(state: StationState, context: Context) -> str:
@@ -240,7 +284,7 @@ def _situation(state: StationState, context: Context) -> str:
                       f"On air: {', '.join(h[0] for h in context.hosts)}", "Conversation so far:", *(context.talk or ["(nothing yet)"])])
 
 
-def _lines(out: dict, context: Context) -> list[Line]:
+def _lines(out: dict, context: Context, most: int = 3, longest: int = 400) -> list[Line]:
     names = {h[0].lower(): h[0] for h in context.hosts}
     lines = []
     for x in out.get("reply") or []:
@@ -248,8 +292,8 @@ def _lines(out: dict, context: Context) -> list[Line]:
             continue
         text = re.sub(r"\([^)]*\)|\*[^*]*\*|[\U0001F000-\U0001FFFF☀-➿]", "", str(x.get("text", ""))).strip()
         if text and not problem(text, lyrics=True):
-            lines.append(Line(host=names.get(str(x.get("host", "")).lower(), context.hosts[0][0]), text=text[:400]))
-    return lines[:3]
+            lines.append(Line(host=names.get(str(x.get("host", "")).lower(), context.hosts[0][0]), text=text[:longest]))
+    return lines[:most]
 
 
 def _known(name: str | None, table: dict) -> str | None:

@@ -81,7 +81,7 @@ class StatePatch(BaseModel):
     add_lyric_style: list[str] = []
 
 
-Action = Literal["undo", "more_like_this", "keep_vibe", "skip", "pause", "resume", "save", "play", "remove", "host"]
+Action = Literal["undo", "more_like_this", "keep_vibe", "skip", "previous", "pause", "resume", "save", "play", "remove", "host"]
 
 
 class Line(BaseModel):
@@ -139,7 +139,7 @@ class Speech(BaseModel):
     cost_usd: float = 0.0
 
 
-DjEvent = Literal["welcome", "change", "unclear", "next_song", "trouble"]
+DjEvent = Literal["welcome", "change", "unclear", "break", "trouble"]
 
 
 class Context(BaseModel):

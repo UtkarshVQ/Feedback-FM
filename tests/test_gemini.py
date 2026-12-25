@@ -96,7 +96,7 @@ async def test_the_songwriter_hears_the_listeners_wishes():
 async def test_two_hosts():
     cast = Context(hosts=[("Rakim", "dry", "a man"), ("Luna", "lively", "a woman")])
     seen = []
-    lines = await gemini({"reply": [{"host": "luna", "text": "Hi!"}, {"host": "Rakim", "text": "No."}]}, seen=seen).talk("next_song", StationState(), ["next: X"], 1, cast)
+    lines = await gemini({"reply": [{"host": "luna", "text": "Hi!"}, {"host": "Rakim", "text": "No."}]}, seen=seen).talk("change", StationState(), ["next: X"], 1, cast)
     assert [x.host for x in lines] == ["Luna", "Rakim"] and "Both are on air" in json.loads(seen[0].content)["system_instruction"]
 
 
@@ -114,3 +114,18 @@ def test_settings_file(tmp_path, monkeypatch):
     os.environ.clear()
     config.best_available()
     assert os.environ["LANGUAGE_PROVIDER"] == "rules"
+
+
+async def test_an_overloaded_model_is_covered_by_its_sister():
+    asked = []
+
+    def server(request):
+        model = json.loads(request.content)["model"]
+        asked.append(model)
+        if len(asked) == 1:
+            return httpx.Response(503)
+        text = json.dumps({"reply": [{"host": "Rakim", "text": "So I moved a chair. [sigh] It took all day, and honestly, it looked better before I did it. This is X."}]})
+        return httpx.Response(200, json={"steps": [{"type": "model_output", "content": [{"type": "text", "text": text}]}]})
+
+    lines = await Gemini("key", httpx.MockTransport(server)).talk("break", StationState(), ["next: X (pop)"], 1, Context())
+    assert len(set(asked)) == 2 and "[sigh]" in lines[0].text

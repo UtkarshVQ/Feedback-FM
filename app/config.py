@@ -8,10 +8,10 @@ from .providers.acestep import AceStep
 from .providers.base import LanguageProvider, MusicProvider, SpeechProvider
 from .providers.faulty import Faulty
 from .providers.gemini import Gemini
-from .providers.kokoro import FILES, Kokoro
 from .providers.mock_language import MockLanguage
 from .providers.mock_music import MockMusic
 from .providers.mock_speech import MockSpeech
+from .providers.voices import Voices
 
 FIRST_SONG_S = 75     # the first song after a correction: short, so the change arrives sooner
 BUFFER = 3            # songs kept ready, so there is something to choose from
@@ -22,7 +22,7 @@ SONG_S = (60, 150)  # later songs are as long as their lyrics need: see lyrics.n
 
 MUSIC = {"mock": MockMusic, "acestep": AceStep}
 LANGUAGE = {"rules": MockLanguage, "gemini": Gemini}
-SPEECH = {"mock": MockSpeech, "kokoro": Kokoro}
+SPEECH = {"mock": MockSpeech, "voices": Voices}
 
 
 def load_env(path: Path = DATA.parent / ".env") -> None:
@@ -37,9 +37,9 @@ def load_env(path: Path = DATA.parent / ".env") -> None:
 
 
 def best_available() -> None:
-    """Use Gemini if there is a key and Kokoro if its files are here, unless told otherwise."""
+    """Use Gemini if there is a key and the real voices if their files are here, unless told otherwise."""
     os.environ.setdefault("LANGUAGE_PROVIDER", "gemini" if os.getenv("GEMINI_API_KEY", "").strip() else "rules")
-    os.environ.setdefault("SPEECH_PROVIDER", "kokoro" if all(f.exists() for f in FILES) else "mock")
+    os.environ.setdefault("SPEECH_PROVIDER", "voices" if Voices.available() else "mock")
 
 
 @dataclass

@@ -1,4 +1,6 @@
-"""Makes the audio of a glide between two songs. See app/transitions.py for the idea.
+"""Makes the audio that goes between two songs. See app/transitions.py for the ideas.
+
+A band can come in three parts (drums, the rest, bass: six channels) or as one.
 
 Tempo and pitch changes use Rubber Band through Spotify's pedalboard (GPL licensed).
 """
@@ -9,11 +11,13 @@ from scipy.signal import butter, sosfiltfilt
 
 from .analysis import SongAnalysis
 from .audio import RATE
-from .transitions import Transition
+from .transitions import MAX_KEY_DISTANCE, MIN_KEY_CONFIDENCE, Transition, key_distance
 
 BASS_HZ = 180
 JOIN_S = 0.03          # tiny crossfades where audio is joined on a bar line
 SING_OUT_S = 0.6       # how fast the singer fades when the glide begins
+BED_DB = -15           # the band under the RJs
+CALM_S = 1.5           # how long it takes to step back
 MAX_LIFT_DB = 5
 WEAK_DB = 9            # a bar this much quieter than usual is the song dying away: don't use it
 
@@ -129,41 +133,76 @@ def _follow(audio: np.ndarray, beats: np.ndarray, lengths: np.ndarray, bend: np.
     return np.pad(out[:n], ((0, max(0, n - len(out))), (0, 0)))
 
 
+def _whole(band: np.ndarray) -> np.ndarray:
+    return band if band.shape[1] == 2 else band[:, 0:2] + band[:, 2:4] + band[:, 4:6]
+
+
+def _parts(band: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Drums, everything else, bass. A band in one piece is split at the bass."""
+    if band.shape[1] == 6:
+        return band[:, 0:2], band[:, 2:4], band[:, 4:6]
+    low = sosfiltfilt(butter(2, BASS_HZ, "low", fs=RATE, output="sos"), band, axis=0)
+    return np.zeros_like(low), band - low, low
+
+
+def _smooth(p: np.ndarray, start: float, end: float) -> np.ndarray:
+    """0 before `start`, 1 after `end`, eased in between."""
+    x = np.clip((p - start) / (end - start), 0, 1)
+    return x * x * (3 - 2 * x)
+
+
 def render(old: np.ndarray, old_band: np.ndarray, old_a: SongAnalysis, new: np.ndarray, new_band: np.ndarray, new_a: SongAnalysis,
            t: Transition) -> np.ndarray:
-    """The glide. `*_band` is the song without its singer (the song itself for instrumentals)."""
+    """The blend. `*_band` is the song without its singer (the song itself for instrumentals).
+
+    One drummer and one bass player at a time: they swap halfway, on a bar line. Everything
+    else overlaps for longer, the old song's instruments thinning out as the new ones build."""
     beats = t.bars * 4
     lengths = tempo_curve(beats, t.old_bpm, t.new_bpm)
-    x = np.clip((np.arange(beats) - beats * 0.25) / (beats * 0.5), 0, 1)
-    ease = x * x * (3 - 2 * x)
+    ease = _smooth(np.arange(beats) / beats, 0.25, 0.75)
 
     old_part, old_beats = _band_bars(old_band, old_a, t.out_at, t.bars, backwards=True)
     n = min(int(SING_OUT_S * RATE), len(old_part))
     sung = _cut(old, t.out_at, t.out_at + n / RATE)[:n]
-    band = _cut(old_band, t.out_at, t.out_at + n / RATE)[:n]
-    old_part[:n] += (sung - band) * np.linspace(1, 0, n)[:, None] ** 2  # let the last word ring
+    band = _whole(_cut(old_band, t.out_at, t.out_at + n / RATE)[:n])
+    rest = old_part[:n, 2:4] if old_part.shape[1] == 6 else old_part[:n]
+    rest += (sung - band) * np.linspace(1, 0, n)[:, None] ** 2  # let the last word ring
 
     new_bars = max(1, round(t.bars * new_a.bpm / t.new_bpm))
-    if t.intro_from is not None:
-        new_part, new_beats = _band_bars(new, new_a, t.intro_from, new_bars, backwards=False)
-    else:
-        first = new_a.bars[0] if new_a.bars else new_a.start
-        new_part, new_beats = _band_bars(new_band, new_a, first, new_bars, backwards=False)
-    # Count the new song's beats in the glide's time: every other one, or halfway points, for double and half time
+    first = t.intro_from if t.intro_from is not None else new_a.bars[0] if new_a.bars else new_a.start
+    new_part, new_beats = _band_bars(new_band, new_a, first, new_bars, backwards=False)
+    # Count the new song's beats in the blend's time: every other one, or halfway points, for double and half time
     new_beats = np.interp(np.linspace(0, len(new_beats) - 1, beats + 1), np.arange(len(new_beats)), new_beats)
 
     a = _follow(old_part, old_beats, lengths, t.bend * ease) * old_a.gain
     b = _follow(new_part, new_beats, lengths, t.bend * (ease - 1)) * new_a.gain
     n = min(len(a), len(b))
-    a, b, p = a[:n], b[:n], np.linspace(0, 1, n)[:, None]
-
-    low = butter(2, BASS_HZ, "low", fs=RATE, output="sos")
-    a_low, b_low = sosfiltfilt(low, a, axis=0), sosfiltfilt(low, b, axis=0)
-    leave = np.cos(np.clip((p - 0.35) / 0.65, 0, 1) * np.pi / 2)
-    arrive = np.sin(np.clip(p / 0.65, 0, 1) * np.pi / 2)
-    swap = np.clip((p - 0.5) / 0.06 + 0.5, 0, 1)  # one bass at a time, handed over halfway
-    mix = (a - a_low) * leave + (b - b_low) * arrive + a_low * np.cos(swap * np.pi / 2) + b_low * np.sin(swap * np.pi / 2)
+    a, b, p = _parts(a[:n]), _parts(b[:n]), np.linspace(0, 1, n)[:, None]
+    half = lengths[:beats // 2].sum() / lengths.sum()
+    swap = _smooth(p, half - 0.25 / t.bars, half) * np.pi / 2  # over one beat, landing on the bar line
+    friends = min(old_a.key_confidence, new_a.key_confidence) >= MIN_KEY_CONFIDENCE and key_distance(old_a.key, new_a.key, t.bend) <= MAX_KEY_DISTANCE
+    # Keys that might clash get much less time together
+    leave = np.cos((_smooth(p, 0.2, 0.9) if friends else _smooth(p, 0.15, 0.55)) * np.pi / 2)
+    arrive = np.sin((_smooth(p, 0.1, 0.8) if friends else _smooth(p, 0.45, 0.85)) * np.pi / 2)
+    mix = (a[0] + a[2]) * np.cos(swap) + (b[0] + b[2]) * np.sin(swap) + a[1] * leave + b[1] * arrive
     return _steady(mix, _cut(old, t.out_at - 8, t.out_at) * old_a.gain, _cut(new, t.in_at, t.in_at + 8) * new_a.gain)
+
+
+def bed(song: np.ndarray, band: np.ndarray | None, a: SongAnalysis, out_at: float, seconds: float) -> np.ndarray:
+    """The song carrying on without its singer, quietly, while the RJs talk. Its last bars go round if it runs out."""
+    n = int(seconds * RATE)
+    if band is None:  # its own ending, then nothing: better than singing under the talking
+        out = _cut(song, out_at, min(out_at + seconds, a.end))
+    else:
+        bar = float(np.median(np.diff(a.bars))) if len(a.bars) > 1 else 240 / a.bpm
+        out = _whole(_band_bars(band, a, out_at, int(np.ceil(seconds / bar)) + 1, backwards=True)[0])
+        k = min(int(SING_OUT_S * RATE), len(out))
+        out[:k] += (_cut(song, out_at, out_at + k / RATE)[:k] - _whole(_cut(band, out_at, out_at + k / RATE)[:k])) * np.linspace(1, 0, k)[:, None] ** 2
+    out = np.pad(out[:n], ((0, max(0, n - len(out))), (0, 0)))
+    at = np.arange(n) / RATE
+    down = _smooth(at, 0, CALM_S)
+    gone = _smooth(at, seconds - 2.5, seconds)  # makes room for the next song
+    return out * a.gain * (10 ** ((BED_DB * down - 14 * gone) / 20))[:, None]
 
 
 def _steady(mix: np.ndarray, before: np.ndarray, after: np.ndarray) -> np.ndarray:

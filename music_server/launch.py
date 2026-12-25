@@ -121,8 +121,8 @@ def _response_with_details(*, result, params, **kw):
             except Exception as e:
                 errors.append(f"lyrics: {e}")
         try:
-            details.update(separate(path, band_file(path) if sung else None))
-            details["band"] = band_file(path) if sung else None
+            details.update(separate(path, band_file(path)))
+            details["band"] = band_file(path)
         except Exception as e:
             errors.append(f"vocals: {e}")
         _song_details[path] = {**details, "error": "; ".join(errors) or None, "took_s": round(time.time() - start, 2)}

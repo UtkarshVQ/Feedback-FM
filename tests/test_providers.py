@@ -88,7 +88,7 @@ async def test_dj_always_has_something_to_say(event):
             for seed in range(4):
                 lines = await MockLanguage().talk(event, StationState(), details, seed, Context(hosts=cast))
                 assert lines and not any("{" in x.text or "→" in x.text for x in lines)
-                assert len({x.host for x in lines}) == (len(cast) if event in ANSWERS["dry"] else 1)
+                assert len({x.host for x in lines}) == (len(cast) if event in ANSWERS["dry"] or event == "break" else 1)
 
 
 async def test_speech_makes_audio(tmp_path):

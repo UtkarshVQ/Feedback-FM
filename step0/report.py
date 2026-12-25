@@ -8,7 +8,7 @@ import json
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-OUT = HERE / "output"
+OUT = HERE / "output" / "benchmark"
 LABEL = {"lm": "0.6B LM + DiT", "dit": "DiT only"}
 
 

@@ -14,10 +14,14 @@
   button, input { font: inherit; color: inherit; background: #2b211a; border: 1px solid var(--edge); border-radius: 6px; padding: .55rem .9rem }
   button { cursor: pointer } button:hover { border-color: var(--lamp) } button:disabled { opacity: .45; cursor: default }
   :focus-visible { outline: 2px solid var(--lamp); outline-offset: 2px }
-  #on { background: var(--lamp); color: #1c1612; font-weight: 600; border-color: var(--lamp) }
+  .deck { display: flex; align-items: center; justify-content: center; gap: .8rem; margin-top: .4rem }
+  .deck button { display: grid; place-items: center; width: 2.9rem; height: 2.9rem; padding: 0; border-radius: 50% }
+  .deck svg { width: 1.3rem; height: 1.3rem; fill: currentColor }
+  #play { width: 3.8rem; height: 3.8rem; background: var(--lamp); color: #1c1612; border-color: var(--lamp) } #play svg { width: 1.7rem; height: 1.7rem }
+  .bar { display: flex; align-items: center; gap: .7rem; margin-top: .8rem; font-variant-numeric: tabular-nums } .bar input { flex: 1; min-width: 0 }
+  input[type=range] { accent-color: var(--lamp); padding: 0; background: none; border: 0; height: 1.5rem }
   form { display: flex; gap: .5rem } #text { flex: 1; min-width: 0 }
   .row { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; margin-top: .6rem }
-  progress { width: 100%; height: 6px; accent-color: var(--lamp) }
   #line { min-height: 1.5em; font-size: 1.15rem } #rj { font-size: 1.1rem }
   #talk { list-style: none; padding: 0; margin: .5rem 0; max-height: 16rem; overflow: auto } #talk li { padding: .4rem 0; border-bottom: 1px solid #33271f }
   .small { padding: .2rem .6rem; font-size: .9rem } .songs { list-style: none; padding: 0; margin: .5rem 0 }
@@ -28,13 +32,18 @@
   audio { height: 32px; max-width: 100% }
 </style>
 <h1>AI radio (early version)</h1>
-<div class="row"><button id="on">Switch on</button>
-  <button id="pause">Pause</button> <button id="save">Save this song</button>
-  <label class="dim">Volume <input id="volume" type="range" min="0" max="1" step="0.01" value="0.9"></label></div>
 <section>
-  <h2 id="title">Off air</h2>
+  <h2 id="title">Connecting</h2>
   <p class="dim" id="about"></p>
-  <progress id="progress" value="0" max="1" aria-label="Song position"></progress>
+  <div class="bar"><span id="at" class="dim">0:00</span><input id="seek" type="range" min="0" max="1" step="0.1" value="0" aria-label="Song position"><span id="length" class="dim">0:00</span></div>
+  <div class="deck">
+    <button id="previous" aria-label="Previous song" title="Previous song"><svg viewBox="0 0 24 24"><path d="M5 5h2.5v14H5zM20 5v14L9 12z"/></svg></button>
+    <button id="play" aria-label="Play" title="Play"><svg viewBox="0 0 24 24"><path id="playicon" d="M7 4v16l13-8z"/></svg></button>
+    <button id="skip" aria-label="Next song" title="Next song"><svg viewBox="0 0 24 24"><path d="M16.5 5H19v14h-2.5zM4 5v14l11-7z"/></svg></button>
+  </div>
+  <div class="row"><button id="save" class="small">Save this song</button>
+    <label class="dim">Between songs <select id="transition"><option value="crossfade">Crossfade</option><option value="blend">AI blend (experimental)</option></select></label>
+    <label class="dim" style="margin-left:auto">Volume <input id="volume" type="range" min="0" max="1" step="0.01" value="0.9"></label></div>
   <p id="line" aria-live="off"></p>
   <p class="dim" id="next"></p>
 </section>
@@ -45,7 +54,7 @@
   <p class="dim">Or hold the space bar. Interrupt whenever you like.</p>
   <form id="say"><input id="text" maxlength="500" placeholder="Tell the RJ: switch to rock, a bit slower, sing about my cat" aria-label="Message to the RJ" autocomplete="off"><button>Send</button></form>
   <div class="row"><button data-say="more like this">More like this</button><button data-say="keep this vibe">Keep this vibe</button>
-    <button data-say="undo" id="undo">Undo</button><button data-say="skip">Skip</button></div>
+    <button data-say="undo" id="undo">Undo</button></div>
   <ul id="talk"></ul>
 </section>
 <section><h3>Coming up</h3><ul id="queue" class="songs"></ul></section>
