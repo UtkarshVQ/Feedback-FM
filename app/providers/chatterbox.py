@@ -1,4 +1,4 @@
-"""The RJs' own voices: Chatterbox Turbo, a free speech model that laughs, sighs and hesitates.
+"""The RJs' backup voices, for when the live one (live.py) isn't available: Chatterbox Turbo, a free speech model that laughs, sighs and hesitates.
 
 Runs on the CPU, so it never competes with the music for the graphics card. Needs the
 files in models/chatterbox/, which scripts/get_models.py downloads. The voices in
@@ -17,14 +17,12 @@ from .base import ProviderError
 ROOT = Path(__file__).resolve().parent.parent.parent
 MODELS, VOICES = ROOT / "models" / "chatterbox", ROOT / "assets" / "voices"
 PARTS = {"embed": "embed_tokens_fp16", "think": "language_model_q4", "sound": "conditional_decoder_q4"}
-LISTEN = "speech_encoder_fp16"  # only needed to make a new voice: scripts/hear_voices.py
 FILES = [MODELS / "tokenizer.json", *(MODELS / "onnx" / f"{p}{x}" for p in PARTS.values() for x in (".onnx", ".onnx_data"))]
 RATE = 24000
 START, STOP, SILENCE = 6561, 6562, 4299
 HEADS, HEAD_DIM = 16, 64
 TEMPERATURE, TOP_K, TOP_P, REPEAT_PENALTY = 0.8, 1000, 0.95, 1.2
 TOKENS_A_SECOND = 25
-SAMPLE = 6 * TOKENS_A_SECOND
 SOUNDS = {"laugh", "chuckle", "sigh", "gasp", "cough", "sniff", "groan", "clear throat", "shush"}
 
 
@@ -34,15 +32,6 @@ def session(name: str, threads: int = 6, spin: bool = False):
     options.intra_op_num_threads = threads
     options.add_session_config_entry("session.intra_op.allow_spinning", str(int(spin)))
     return onnxruntime.InferenceSession(str(MODELS / "onnx" / f"{name}.onnx"), options, providers=["CPUExecutionProvider"])
-
-
-def learn_voice(audio: np.ndarray) -> dict[str, np.ndarray]:
-    """Boil a recording (about ten seconds, 24kHz) down to what the model needs to speak like it."""
-    names = ("cond_emb", "prompt_token", "speaker_embeddings", "speaker_features")
-    v = dict(zip(names, session(LISTEN).run(None, {"audio_values": audio[None].astype(np.float32)})))
-    # Every sentence is spoken with the sample in front of it, so a shorter sample is a quicker voice
-    v["prompt_token"], v["speaker_features"] = v["prompt_token"][:, :SAMPLE], v["speaker_features"][:, :2 * SAMPLE]
-    return v
 
 
 class Chatterbox:

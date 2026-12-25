@@ -76,6 +76,7 @@ class StatePatch(BaseModel):
     exclude: list[str] = Field([], description="must not be heard at all")
     station_type: StationType | None = None
     add_topics: list[str] = []
+    remove_topics: list[str] = []
     clean_mode: bool | None = None
     sound: str | None = None
     add_lyric_style: list[str] = []
@@ -139,7 +140,7 @@ class Speech(BaseModel):
     cost_usd: float = 0.0
 
 
-DjEvent = Literal["welcome", "change", "unclear", "break", "trouble"]
+DjEvent = Literal["welcome", "change", "unclear", "break", "arrival", "trouble"]
 
 
 class Context(BaseModel):

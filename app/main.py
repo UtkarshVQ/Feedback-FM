@@ -6,7 +6,7 @@ Only this computer can reach it. Start it with scripts/start.py.
 import asyncio
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 from urllib.parse import urlparse
 
 from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
@@ -16,10 +16,14 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from . import config
-from .ears import MAX_S, RATE, Ears
-from .station import Station
+from . import hosts as cast
+from .ears import MAX_S, RATE, Ears, is_silent
+from .models import StatePatch, StationType
+from .station import GENRE_NAMES, Station
+from .transitions import LONGEST_FADE_S
 
-WEB = Path(__file__).resolve().parent.parent / "web"
+ROOT = Path(__file__).resolve().parent.parent
+WEB, ASSETS = ROOT / "web", ROOT / "assets"
 LOCAL = {"127.0.0.1", "localhost"}
 
 
@@ -40,8 +44,22 @@ class Seek(BaseModel):
     position: float = Field(ge=0, allow_inf_nan=False)
 
 
-class Between(BaseModel):
-    transition: Literal["crossfade", "blend"]
+class Crossfade(BaseModel):
+    seconds: float = Field(ge=0, le=LONGEST_FADE_S, allow_inf_nan=False)
+
+
+class Voice(BaseModel):
+    host: Literal["rakim", "luna"]
+    voice: str = Field(max_length=60)
+
+
+class Tuning(BaseModel):
+    """What the page's own controls can change."""
+    genre: str | None = Field(None, max_length=40)
+    station_type: StationType | None = None
+    clean_mode: bool | None = None
+    add_topics: list[Annotated[str, Field(min_length=1, max_length=80)]] = Field([], max_length=5)
+    remove_topics: list[str] = Field([], max_length=10)
 
 
 class Hosts(BaseModel):
@@ -99,6 +117,10 @@ def create_app(station: Station | None = None, ears: Ears | None = None) -> Fast
             sound += piece
             if len(sound) > MAX_S * RATE * 2 + 4096:
                 raise HTTPException(413, "that was a long one: keep it under 30 seconds")
+        if is_silent(bytes(sound)):
+            raise HTTPException(422, "I didn't catch that")
+        if reply := await app.state.station.converse(bytes(sound)):
+            return reply
         try:
             text = await app.state.ears.hear(bytes(sound))
         except Exception as e:
@@ -110,6 +132,12 @@ def create_app(station: Station | None = None, ears: Ears | None = None) -> Fast
     @app.post("/api/hush")
     async def hush():
         app.state.station.hush()
+        return {"ok": True}
+
+    @app.post("/api/talking")
+    async def talking():
+        """The listener has pressed the button."""
+        app.state.station.listen()
         return {"ok": True}
 
     @app.post("/api/pause")
@@ -138,10 +166,22 @@ def create_app(station: Station | None = None, ears: Ears | None = None) -> Fast
             raise HTTPException(409, "that song has finished")
         return {"ok": True}
 
-    @app.post("/api/transition")
-    async def transition(want: Between):
-        app.state.station.set_transition(want.transition)
+    @app.post("/api/crossfade")
+    async def crossfade(want: Crossfade):
+        app.state.station.set_crossfade(want.seconds)
         return {"ok": True}
+
+    @app.post("/api/voice")
+    async def voice(want: Voice):
+        if not app.state.station.set_voice(want.host, want.voice):
+            raise HTTPException(404, "nobody here sounds like that")
+        return {"ok": True}
+
+    @app.post("/api/tune")
+    async def tune(want: Tuning):
+        if want.genre is not None and want.genre not in GENRE_NAMES:
+            raise HTTPException(422, "there's nothing on that frequency")
+        return app.state.station.tune(StatePatch(**want.model_dump()))
 
     @app.post("/api/remove")
     async def remove(song: Song):
@@ -181,6 +221,18 @@ def create_app(station: Station | None = None, ears: Ears | None = None) -> Fast
             raise HTTPException(404, "that's gone")
         return FileResponse(path)
 
+    @app.get("/assets/static")
+    async def static_noise():
+        """For turning the dial."""
+        return FileResponse(app.state.station.library.static)
+
+    @app.get("/assets/voice/{voice}")
+    async def voice_sample(voice: str):
+        path = ASSETS / "voices" / "live" / f"{voice}.mp3"
+        if not any(voice in v for v in cast.VOICES.values()) or not path.exists():
+            raise HTTPException(404, "no sample of that one")
+        return FileResponse(path)
+
     @app.websocket("/ws")
     async def live(ws: WebSocket):
         if not from_here(ws.headers.get("origin")):
@@ -193,8 +245,9 @@ def create_app(station: Station | None = None, ears: Ears | None = None) -> Fast
         async def send():
             await ws.send_json(radio.snapshot())
             while True:
-                await ws.send_json(await events.get())
-                if events.empty():
+                event = await events.get()
+                await ws.send_json(event)
+                if events.empty() and event["kind"] not in ("speech", "caption"):
                     if not radio.is_listening(events):
                         return  # fell too far behind: the page will reconnect
                     await ws.send_json(radio.snapshot())  # keep the numbers on the page fresh

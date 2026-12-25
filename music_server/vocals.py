@@ -1,8 +1,6 @@
 """Takes a song apart: how loud the singing is, ten times a second, and the band without its singer.
 
-The band is saved as six channels: drums, everything else, and bass, each in stereo
-(bass last, because compressed formats treat the sixth channel as a subwoofer).
-Together they are exactly the song minus the singer.
+The band is exactly the song minus the singer, and plays quietly under the RJs.
 
 Uses Hybrid Demucs from torchaudio (free, about 320MB, downloaded on first use).
 Needs PyTorch, so it runs with ACE-Step's Python. About 3 seconds per song on the GPU.
@@ -25,7 +23,7 @@ _model = None
 
 
 def separate(path: str, band_path: str | None = None, cpu: bool = False) -> dict:
-    """Measure the singing, and save the band in three parts if `band_path` is given.
+    """Measure the singing, and save the band if `band_path` is given.
 
     The model waits in system memory, so it takes no GPU memory while songs are being made."""
     global _model
@@ -39,32 +37,27 @@ def separate(path: str, band_path: str | None = None, cpu: bool = False) -> dict
     length, scale = x.shape[1], x.std() + 1e-8
     chunk, pad = CHUNK_S * rate, PAD_S * rate
     x = torch.nn.functional.pad(x / scale, (pad, pad + chunk))
-    wanted = [_model.sources.index(x) for x in ("vocals", "drums", "bass")]
+    singer = _model.sources.index("vocals")
     parts = []
     try:
         _model.to(device)
         with torch.inference_mode():
             for i in range(0, length, chunk):
                 piece = x[None, :, i: i + chunk + 2 * pad].to(device)
-                parts.append(_model(piece)[0, wanted, :, pad:-pad].cpu())
+                parts.append(_model(piece)[0, singer, :, pad:-pad].cpu())
     finally:
         _model.to("cpu")
         if device == "cuda":
             torch.cuda.empty_cache()
-    stems = (torch.cat(parts, 2) * scale)[:, :, :length]
+    singing = (torch.cat(parts, 1) * scale)[:, :length]
     if band_path:
-        singer, drums, bass = (_fit(torchaudio.functional.resample(x, rate, source_rate).numpy().T, len(audio)) for x in stems)
-        song = audio.repeat(2, axis=1) if audio.shape[1] == 1 else audio
-        parts = np.concatenate([drums, song - singer - drums - bass, bass], axis=1)
-        sf.write(band_path, parts.clip(-1, 1), source_rate)
-    stem = stems[0].numpy()
+        voice = torchaudio.functional.resample(singing, rate, source_rate).numpy().T[:len(audio)]
+        voice = np.pad(voice, ((0, len(audio) - len(voice)), (0, 0)))
+        sf.write(band_path, (audio - voice).clip(-1, 1), source_rate)
+    stem = singing.numpy()
     n = int(STEP_S * rate)
     power = (stem[:, : length // n * n].reshape(2, -1, n) ** 2).mean(axis=(0, 2))
     return {"step_s": STEP_S, "vocal_db": [round(float(v), 1) for v in 10 * np.log10(power + 1e-10)]}
-
-
-def _fit(x: np.ndarray, n: int) -> np.ndarray:
-    return np.pad(x[:n], ((0, max(0, n - len(x))), (0, 0)))
 
 
 if __name__ == "__main__":

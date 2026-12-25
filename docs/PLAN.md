@@ -18,13 +18,13 @@ Stop after every step: explain the key decisions, say how to test it, commit.
 ## The RJ
 The listener can talk or type at any time, during a song or while the RJ is speaking, and the RJ answers out loud like a real radio host.
 
-- **Hearing you:** hold a button (or the space bar) and talk. Speech is turned into text on this PC's CPU with a free local Whisper model, so nothing you say is uploaded except the resulting text, which goes to Gemini. Always-on listening can come later; it needs headphones or echo removal, or the RJ hears the songs.
+- **Hearing you and answering:** hold a button (or the space bar) and talk. The sound goes straight to Gemini Live, which listens and speaks as one model, changes the station by calling a function, and starts answering in one to two seconds. Free with the same key. Without it (or with `LIVE=off`), the older chain steps in: Whisper on this PC, Gemini text, Chatterbox voices.
 - **Reacting:** as soon as you start talking, the music dips and the RJ stops mid-sentence. The RJ replies out loud, says what is about to change, then the music comes back up while the new song is made.
 - **Two kinds of talking:** unprompted links between songs stay off the vocals. A direct reply to you may go over a dipped song, because waiting for a gap would feel like being ignored.
 - **Two hosts, Rakim and Luna.** Each has their own voice. By default Rakim is dry, with good banter, and Luna is high-energy; either can be switched to the other style. The listener picks one, or both, who then banter with each other between songs. A host is a name, a voice and a style written into the prompt, so the second costs little extra. If time runs short, dry Rakim comes first.
 - Rakim is also the name of a real rapper: ours never raps like him or refers to him.
 - **Personality:** consistent opinions and running jokes. Remembers this session: what you asked for, what you liked, what you talked about. Plain chat gets a reply without changing the music.
-- **One Gemini call per message** returns both the station changes and the spoken reply, to stay quick and inside the free limits. Without Gemini, the rule parser and stock lines still answer, in the same voice.
+- **Without the live voice,** one Gemini call per message returns both the station changes and the spoken reply, and without Gemini at all the rule parser and stock lines still answer.
 - **Measured:** time from when you stop talking to the RJ's first word, separately from the time until the music changes.
 
 ## Step 0: prove the music works
@@ -53,9 +53,8 @@ After listening:
 Done:
 - `app/analysis.py` measures tempo, bar lines, key, loudness, silence and looping, with confidence for tempo and key.
 - The music server separates the vocals from each finished song (about 3 seconds on the GPU) to find where the singing is. ACE-Step's own lyric timings stretch over intros and solos, so they are only used for which line is when, and tightened to the singing.
-- `app/transitions.py` holds every transition rule and `app/glide.py` makes the sound. First tries (a reverb wash, a plain blend) were rejected by ear. Now every change is a **glide** of about 16 seconds: the singer drops out, both bands play the same beat while it moves from the old tempo to the new, the pitch bends so the keys meet, and the bass changes hands halfway.
+- `app/transitions.py` holds every transition rule and `app/glide.py` made the sound. First tries (a reverb wash, a plain blend) were rejected by ear. Then every change was a **glide** of about 16 seconds: the singer drops out, both bands play the same beat while it moves from the old tempo to the new, the pitch bends so the keys meet, and the bass changes hands halfway.
 - This needs each song without its singer, which the vocal separation gives for free. The server renders the glide ahead of time and players simply join three pieces.
-- `scripts/preview_transitions.py` makes a listening page.
 
 ## Step 3: station engine
 Done:
@@ -79,14 +78,23 @@ Done:
 
 ### After the first listen
 - An ordinary player: play/pause, previous, next and a position bar. The listener's own moves are immediate with a short crossfade; asking for a song by name plays it at once.
-- Between songs: a crossfade (default) or the AI blend. The blend was rebuilt on separated instruments: one drummer and one bass at a time, handed over halfway, while the other instruments overlap. **It may be removed** if it doesn't earn its place: `render` in `app/glide.py`, `plan` in `app/transitions.py`, `render_blend` in `app/station.py` and the page's menu.
+- Between songs: a crossfade. (An AI blend of both bands was built twice and rejected by ear both times, then removed.)
 - The RJs' voices moved from Kokoro (now the backup) to Chatterbox Turbo, on the CPU, which laughs, sighs and hesitates. `app/providers/voices.py` adds radio polish and pacing. A ready-made "mm-hm" covers the seconds before an answer; answers overtake talk segments being prepared.
 - Every two or three songs there is a talk segment of 15 to 45 seconds over the outgoing band, written by Gemini as one small story, or a chat if both are on air.
 - Google's own voices were tried: the free tier allows about 10 clips a day, so they can't carry a station.
 - When Gemini is overloaded (503), a sister model is asked before falling back to the rules.
 
+### After the second listen
+- **Voices:** `app/providers/live.py` (Gemini Live, `gemini-4-live`, spare `gemini-live-1`). Every exchange is its own connection that starts from what the station knows, opened when the button goes down. Two hosts are two voices that are told what the other said. The free limit is per minute (65,000 tokens, an exchange uses about 2,000); after hitting it the older voices step in for 40 seconds.
+- **Keeping promises:** the RJ is told exactly when a change will be heard and says so: the next song, or one other song first. A song in the old style that was already agreed is called off. When the song that was asked for is ready, the RJ introduces it in a few words, prepared while it is being made. If nothing changed, the RJ is told that too.
+- The AI blend is gone. The crossfade goes from off to 12 seconds.
+
 ## Step 5: player and radio interface
-A proper retro look for what step 4 made plainly, tuning dial with static (only while turning the dial, never between songs), now playing, lyrics, how each correction was understood, topic box, station type switch, clean mode, version A/B rating.
+Done:
+- `web/`: a dark, warm page of cards. The dial is a lit strip of genres under a fixed needle, with static only while it turns. Cover art is drawn from the title (`web/art.js`), the position bar is the song's own shape, and lyrics follow the singing.
+- Each message shows how it was understood and when it will be heard.
+- Station type, topics, clean mode, two takes to compare, saved songs, and who is on air, in which manner and voice (with samples).
+- The page's own controls go through the same checks as the RJ, without a word from them.
 
 ## Step 6: evaluation
 - 40 test corrections (vague, contradictory); expected answers written or approved by the owner.

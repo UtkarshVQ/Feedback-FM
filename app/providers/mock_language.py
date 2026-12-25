@@ -20,6 +20,7 @@ DJ_LINES = {
                    "Fine by me. {changes}. It's on the way."],
         "unclear": ["I heard every word and understood none of it. Try a mood, a tempo or an instrument.",
                     "Lost me there. Give me a genre and I'll take it from that."],
+        "arrival": ["Took a minute, but here it is.", "Right. This is the one you asked for."],
         "trouble": ["The band is having a moment. Here's one from the shelf."],
     },
     "lively": {
@@ -30,6 +31,7 @@ DJ_LINES = {
                    "{changes}? Done. Don't go anywhere!"],
         "unclear": ["Ooh, say that again a different way? A mood, a tempo, an instrument, anything!",
                     "I love the confidence, I just didn't catch the meaning. Try me with a genre!"],
+        "arrival": ["Here it comes, this one's yours!", "Okay, it's ready! This is what you asked for!"],
         "trouble": ["Tiny hiccup with the band! Here's a favourite while they sort it out!"],
     },
 }

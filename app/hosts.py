@@ -1,7 +1,8 @@
 """The two RJs. A host is a name, a voice and a manner: edit them freely.
 
-`voice` is a file in assets/voices/, `backup` is a Kokoro voice for when that one can't be used.
-scripts/hear_voices.py makes samples, and new voices.
+`live` is the voice they normally speak with (see providers/live.py). `voice` and `backup`
+are for when that isn't available: a file in assets/voices/, and a Kokoro voice.
+scripts/hear_voices.py makes samples.
 """
 
 import os
@@ -16,6 +17,7 @@ class Host(NamedTuple):
     backup: str
     style: Style
     about: str
+    live: str
 
     @property
     def speed(self) -> float:
@@ -25,10 +27,16 @@ class Host(NamedTuple):
 HOSTS = {
     "rakim": Host("Rakim", "rakim", "am_michael", "dry",
                   "a man who has worked nights at small radio stations for years. Thinks most songs are thirty seconds too long and says so. "
-                  "Keeps a grudge against the station's coffee machine. Secretly proud of the good songs."),
+                  "Keeps a grudge against the station's coffee machine. Secretly proud of the good songs.", "en-ie-podcaster-2"),
     "luna": Host("Luna", "luna", "bf_emma", "lively",
                  "a woman who treats every song like it is the first song anyone ever made. Has a theory about everything. "
-                 "Gets the listener's requests half a second before they finish asking."),
+                 "Gets the listener's requests half a second before they finish asking.", "en-gb-podcaster-2"),
+}
+
+# What the listener can choose from. Samples of these are in assets/voices/live/
+VOICES = {
+    "rakim": {"en-ie-podcaster-2": "Laid-back, Irish", "en-gb-podcaster-8": "Relaxed, Scottish", "en-ca-techagent-4": "Deep and wry, Canadian", "en-gb-podcaster-1": "Low and close, English"},
+    "luna": {"en-gb-podcaster-2": "Full and warm, English", "en-ie-training-1": "Rich and cheeky, Irish", "en-us-commercial-11": "Low and witty, American", "en-au-training-7": "Bright and quick, Australian"},
 }
 
 MANNER = {
@@ -46,3 +54,7 @@ def chosen_hosts() -> list[Host]:
 
 def with_style(host: Host, style: str) -> Host:
     return host._replace(style=style) if style in MANNER else host
+
+
+def with_voice(host: Host, voice: str) -> Host:
+    return host._replace(live=voice) if voice in VOICES[host.name.lower()] else host

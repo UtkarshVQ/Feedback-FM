@@ -71,11 +71,12 @@ def make_fallbacks():
         file = f"fallback/{clip}.mp3"
         (ASSETS / "fallback").mkdir(parents=True, exist_ok=True)
         sf.write(ASSETS / file, audio, RATE, format="MP3", compression_level=0.35)
-        # The band in three parts (drums, the rest, bass), made by music_server/vocals.py
-        band, _ = sf.read(CLIPS / "stems" / f"{clip}.flac", always_2d=True)
-        band = soften(np.pad(band, ((0, max(0, before - len(band))), (0, 0)))[:len(audio)], strength)
-        band_file = f"fallback/{clip}.band.ogg"
-        write_ogg(ASSETS / band_file, fade(band * scale, 0.01, 0.2))
+        # The band without its singer. To make these again, run music_server/vocals.py on the clip and save it as bands/<clip>.flac
+        band_file, fresh = f"fallback/{clip}.band.ogg", CLIPS / "bands" / f"{clip}.flac"
+        if fresh.exists():
+            band, _ = sf.read(fresh, always_2d=True)
+            band = soften(np.pad(band, ((0, max(0, before - len(band))), (0, 0)))[:len(audio)], strength)
+            write_ogg(ASSETS / band_file, fade(band * scale, 0.01, 0.2))
         tracks.append(dict(file=file, band_file=band_file, title=title, seconds=round(len(audio) / RATE, 2), genre=genre, bpm=bpm, key=key,
                            instruments=instruments, vocals=vocals, comedy=clip == "leftovers"))
         timing = CLIPS / "songs" / f"{clip}.lyrics.json"

@@ -27,7 +27,7 @@ class SavedTrack(BaseModel):
     vocals: bool = False
     clean: bool = True
     comedy: bool = False
-    band_file: str | None = None  # the same song without the singer, for gliding in and out
+    band_file: str | None = None  # the same song without the singer, to play under the RJs
     moods: list[str] = []
     kept: bool = False            # saved by the listener
     lyrics: str = ""

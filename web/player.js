@@ -1,7 +1,8 @@
 // Plays what the station says, when it says. The station owns the clock and makes whatever goes
-// between songs (a blend, or music to talk over), so this only has to join the pieces or crossfade.
+// under the RJs between songs, so this only has to join the pieces or crossfade.
 
 const JOIN_S = 0.03, DUCK_REPLY = 0.22;
+const LIVE_RATE = 24000;  // what the live voice speaks at
 const THINKING_S = 9;  // after an "mm-hm", keep the music down this long for the answer
 const curve = up => Float32Array.from({ length: 33 }, (_, i) => Math.sin((up ? i : 32 - i) / 32 * Math.PI / 2));
 
@@ -13,6 +14,8 @@ export class Player {
     this.skew = 0;            // station clock minus this browser's clock
     this.paused = false;
     this.lines = [];          // what the RJ still has to say
+    this.streams = new Map(); // id -> a line that is still arriving, piece by piece
+    this.silenced = new Set();
     this.speaking = null;
     this.onspeak = () => {};
   }
@@ -61,6 +64,20 @@ export class Player {
     return this.audio.get(item.id);
   }
 
+  // How loud a song is along its length, for drawing it: `count` numbers from 0 to 1, or null until it has loaded
+  async peaks(id, count) {
+    const buffer = await this.audio.get(id);
+    if (!buffer) return null;
+    const x = buffer.getChannelData(0), step = Math.floor(x.length / count), out = [];
+    for (let i = 0; i < count; i++) {
+      let sum = 0;
+      for (let j = i * step; j < (i + 1) * step; j += 32) sum += x[j] * x[j];
+      out.push(Math.sqrt(sum / (step / 32)));
+    }
+    const top = Math.max(...out) || 1;
+    return out.map(v => v / top);
+  }
+
   // Play a piece of audio from `offset`, starting at `when` on the audio clock. Joins late if it has to.
   #start(id, buffer, gain, when, offset, fadeIn) {
     const { ctx } = this, soonest = ctx.currentTime + 0.05;
@@ -91,17 +108,17 @@ export class Player {
   }
 
   // Tune in to whatever is on now, part-way through if need be
-  async play({ track, began, in_at, glide, fade_s }) {
+  async play({ track, began, in_at, join, fade_s }) {
     if (this.voices.has(track.id)) return;
     const jumps = this.jumps;
     this.voices.set(track.id, {});
     try {
-      const [song, bridge] = await Promise.all([this.load(track), glide && this.load(glide).catch(() => null)]);
+      const [song, bridge] = await Promise.all([this.load(track), join && this.load(join).catch(() => null)]);
       if (!this.voices.has(track.id) || jumps !== this.jumps) return;  // no longer wanted
       let when = this.#at(began);
       if (bridge && when > this.ctx.currentTime + 0.3) {
-        const v = this.#start(glide.id, bridge, 1, when - bridge.duration, 0, JOIN_S);
-        if (v) { this.voices.set(glide.id, v); this.#end(v, when, JOIN_S); }
+        const v = this.#start(join.id, bridge, 1, when - bridge.duration, 0, JOIN_S);
+        if (v) { this.voices.set(join.id, v); this.#end(v, when, JOIN_S); }
       }
       const voice = this.#start(track.id, song, track.gain, when, in_at, bridge ? JOIN_S : fade_s);
       voice ? this.voices.set(track.id, voice) : this.voices.delete(track.id);
@@ -119,16 +136,16 @@ export class Player {
     const start = Math.max(this.#at(now.began), this.ctx.currentTime + 0.03);
     for (const voice of this.voices.values()) if (voice.source) this.#end(voice, start, now.fade_s);
     this.voices.clear();
-    return this.play({ ...now, glide: null });
+    return this.play({ ...now, join: null });
   }
 
-  // Leave `old` at exactly change.out_at, play the glide, and carry on with the next song
-  async change(old, { track, change, at, glide, crossfade_s, voices }) {
+  // Leave `old` at exactly change.out_at, play the join, and carry on with the next song
+  async change(old, { track, change, at, join, voices }) {
     if (this.voices.has(track.id)) return;
     const jumps = this.jumps;
     this.voices.set(track.id, {});
     try {
-      const [song, bridge] = await Promise.all([this.load(track), glide && this.load(glide).catch(() => null)]);
+      const [song, bridge] = await Promise.all([this.load(track), join && this.load(join).catch(() => null)]);
       if (!this.voices.has(track.id) || jumps !== this.jumps) return;  // no longer wanted
       const playing = this.voices.get(old.id);
       let when = this.#at(at);
@@ -138,14 +155,14 @@ export class Player {
       }
       if (bridge) {
         if (playing?.source) this.#end(playing, when, JOIN_S);
-        const v = this.#start(glide.id, bridge, 1, when, 0, JOIN_S);
+        const v = this.#start(join.id, bridge, 1, when, 0, JOIN_S);
         when += bridge.duration;
-        if (v) { this.voices.set(glide.id, v); this.#end(v, when - JOIN_S, JOIN_S); }
+        if (v) { this.voices.set(join.id, v); this.#end(v, when - JOIN_S, JOIN_S); }
         if (voices?.length) this.#link(voices, when - bridge.duration);
         this.voices.set(track.id, this.#start(track.id, song, track.gain, when - JOIN_S, Math.max(0, change.in_at - JOIN_S), JOIN_S) ?? {});
       } else {
-        if (playing?.source) this.#end(playing, when, crossfade_s);
-        this.voices.set(track.id, this.#start(track.id, song, track.gain, when, change.in_at, crossfade_s) ?? {});
+        if (playing?.source) this.#end(playing, when, change.fade_s);
+        this.voices.set(track.id, this.#start(track.id, song, track.gain, when, change.in_at, change.fade_s) ?? {});
       }
     } catch (e) { this.voices.delete(track.id); throw e; }
   }
@@ -168,7 +185,7 @@ export class Player {
   #setDuck() {
     if (this.paused) return;
     // The music under a talk segment is already quiet
-    const level = this.listening || this.thinking || this.speaking && !this.speaking.link ? DUCK_REPLY : 1;
+    const level = this.tuning ? 0.12 : this.listening || this.thinking || this.speaking && !this.speaking.link ? DUCK_REPLY : 1;
     this.duck.gain.setTargetAtTime(level, this.ctx.currentTime, level < 1 ? 0.08 : 0.35);
   }
 
@@ -179,8 +196,8 @@ export class Player {
   }
 
   // A talk segment starts once the band has stepped back
-  #link(voices, glideStarts) {
-    const wait = Math.max(0, glideStarts - this.ctx.currentTime) * 1000 + voices[0].after * 1000, ctx = this.ctx, due = glideStarts + voices[0].after;
+  #link(voices, joinStarts) {
+    const wait = Math.max(0, joinStarts - this.ctx.currentTime) * 1000 + voices[0].after * 1000, ctx = this.ctx, due = joinStarts + voices[0].after;
     const go = () => {
       if (this.paused || ctx.currentTime < due - 0.3) { this.linkTimer = setTimeout(go, 200); return; }  // paused in the meantime
       if (!this.speaking && !this.listening) voices.forEach(v => this.say({ ...v, link: true }));
@@ -198,6 +215,7 @@ export class Player {
     this.#setDuck();
     this.onspeak(line ?? null);
     if (!line) return;
+    if (line.live) { this.#pour(line); return; }
     try {
       const data = await fetch(line.url).then(r => { if (!r.ok) throw new Error(); return r.arrayBuffer(); });
       const buffer = await this.booth.decodeAudioData(data);
@@ -209,6 +227,74 @@ export class Player {
     } catch { if (this.speaking === line) this.#nextLine(); }
   }
 
+  // The live voice arrives in small pieces of sound, played end to end
+  speech({ id, host, sound }) {
+    if (!this.ctx || this.silenced.has(id)) return;
+    let line = this.streams.get(id);
+    if (!line) {
+      line = { id, host, live: true, parts: [], sources: new Set(), at: 0 };
+      this.streams.set(id, line);
+      this.say(line);
+    }
+    const bytes = Uint8Array.from(atob(sound), c => c.charCodeAt(0));
+    line.parts.push(Float32Array.from(new Int16Array(bytes.buffer, 0, bytes.length >> 1), x => x / 32768));
+    if (this.speaking === line) this.#pour(line);
+  }
+
+  speechEnd(id) {
+    const line = this.streams.get(id);
+    this.streams.delete(id);
+    if (!line) return;
+    line.done = true;
+    if (this.speaking === line && !line.sources.size) this.#nextLine();
+  }
+
+  #pour(line) {
+    for (const part of line.parts.splice(0)) {
+      const buffer = new AudioBuffer({ length: part.length, sampleRate: LIVE_RATE });
+      buffer.copyToChannel(part, 0);
+      const source = new AudioBufferSourceNode(this.booth, { buffer });
+      source.connect(this.mic);
+      // A little head start, so an uneven connection isn't heard
+      line.at = Math.max(line.at, this.booth.currentTime + (line.at ? 0.03 : 0.12));
+      source.start(line.at);
+      line.at += buffer.duration;
+      line.sources.add(source);
+      source.onended = () => {
+        line.sources.delete(source);
+        if (line.done && !line.sources.size && this.speaking === line) this.#nextLine();
+      };
+    }
+    if (line.done && !line.sources.size) this.#nextLine();
+  }
+
+  // The listener has finished and the answer is on its way: keep the music down for it
+  setThinking(on) {
+    clearTimeout(this.thinkTimer);
+    this.thinking = on;
+    if (on) this.thinkTimer = setTimeout(() => { this.thinking = false; if (this.ctx) this.#setDuck(); }, THINKING_S * 1000);
+    if (this.ctx) this.#setDuck();
+  }
+
+  // The noise between stations, for as long as the dial is turning
+  async static(on) {
+    if (!this.ctx) return;
+    if (!on) { this.noise?.gain.setTargetAtTime(0, this.booth.currentTime, 0.08); this.tuning = false; this.#setDuck(); return; }
+    this.tuning = true;
+    this.#setDuck();
+    if (!this.noise) {
+      this.noise = new GainNode(this.booth, { gain: 0 });
+      this.noise.connect(this.mic);
+      try {
+        const buffer = await fetch("/assets/static").then(r => r.arrayBuffer()).then(b => this.booth.decodeAudioData(b));
+        const source = new AudioBufferSourceNode(this.booth, { buffer, loop: true });
+        source.connect(this.noise);
+        source.start();
+      } catch { return; }
+    }
+    if (this.tuning) this.noise.gain.setTargetAtTime(0.35, this.booth.currentTime, 0.04);
+  }
+
   // Somebody interrupted: stop talking at once
   hush() {
     clearTimeout(this.linkTimer);
@@ -217,6 +303,9 @@ export class Player {
     const line = this.speaking;
     this.speaking = null;
     try { line?.source?.stop(); } catch { /* hadn't started */ }
+    line?.sources?.forEach(s => { s.onended = null; s.stop(); });
+    for (const id of this.streams.keys()) this.silenced.add(id);
+    this.streams.clear();
     if (this.ctx) this.#setDuck();
     this.onspeak(null);
   }

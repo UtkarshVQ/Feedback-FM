@@ -7,16 +7,16 @@ Two loops share one GPU-bound queue:
 A correction never stops the music. The current song carries on until the first song
 with the new sound is ready, then we leave it at the next break in the singing.
 
-Songs are joined in one of three ways, all prepared in the background:
-  a crossfade, which players do themselves
-  a blend, where both bands play together for a while (experimental: app/glide.py)
-  a talk segment every two or three songs: the band carries on quietly under the RJs
+Songs are joined by a crossfade, which players do themselves, or every two or three songs
+by a talk segment: the band carries on quietly under the RJs. The first song after a
+correction gets a few words of its own. All of that is prepared in the background.
 
 The listener's own next, back and seek are immediate, with a short crossfade.
 Pausing stops the station's own time, not the making of songs.
 """
 
 import asyncio
+import base64
 import json
 import math
 import random
@@ -24,31 +24,35 @@ import re
 import time
 import uuid
 from collections import deque
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
+from functools import partial
 from pathlib import Path
 from typing import Literal
 
 import soundfile as sf
 
-from . import config, glide, hosts
+from . import config, hosts
 from .analysis import LyricLine, SongAnalysis, analyse
 from .audio import RATE, soften
-from .genres import NOTE_NAMES
+from .bed import bed
+from .genres import GENRES, NOTE_NAMES
 from .library import Library, SavedTrack
 from .lyrics import fit, natural_length
-from .models import Context, GeneratedSong, Interpretation, Line, Lyrics, SongRequest, StationState, StationType
+from .models import Context, DjEvent, GeneratedSong, Interpretation, Line, Lyrics, SongRequest, StatePatch, StationState, StationType
 from .providers.base import NotReady, ProviderError
+from .providers.gemini import read_meaning
+from .providers.live import RATE as VOICE_RATE
+from .providers.live import Clip, Talk, tidy
 from .providers.mock_language import MockLanguage
 from .safety import problem
 from .state import apply_patch
 from .providers.voices import plain
 from .titles import match_title
-from .transitions import Transition, last_exit, plan, plan_fade, plan_talk
+from .transitions import FADE_S, LONGEST_FADE_S, Transition, last_exit, plan_fade, plan_talk
 
 LEAD_S = 4.0            # players get this much notice of the next song, to load it
 TICK_S = 0.2
-RENDER_S = 8.0          # allow this long to make a blend (it usually takes 3 or 4)
-CROSSFADE_S = 4.0
+DECIDE_S = 30.0         # with nothing ready, a saved song is chosen this long before it is needed
 SKIP_FADE_S = 1.2       # when the listener skips
 SEEK_FADE_S = 0.06
 CUT_S = 0.35            # notice players get of a skip or a seek
@@ -65,8 +69,17 @@ SHELF = 4               # discarded songs kept in case of an undo
 KEEP_PLAYED = 6         # finished songs kept on disk, to go back to
 RETRY_S = (2, 5, 15, 30)
 LOG_LIMIT_BYTES = 5_000_000
+USUAL_MAKE_S = 45.0     # a guess at how long a song takes, until some have been made
+WORDS_S = 4.0           # and its lyrics
+WARM_S = 40.0           # keep a line open to the RJ this long after the listener starts to talk
+CHUNK_S = 0.12          # speech goes to players in pieces of about this size
+CONVERSATION_S = 120.0  # after this long, either host may pick up
+CHIME_IN = 0.5          # with two hosts on, how often the other one adds something
 HARSH_GENRES = {"drum and bass", "heavy drum and bass"}  # busy drums: soften these fully
 HOLD_AFTER_LIKE = 3     # songs to stay close after "more like this"
+GENRE_NAMES = list(GENRES)
+# Said by the backup voices when another song has to come first
+MEANWHILE = ["I'll have to dig that one out, so here's something till then.", "Give me one song to find it.", "I'm looking for it. Have this one while you wait."]
 
 
 class Clock:
@@ -114,11 +127,29 @@ class Track:
 
 
 @dataclass
+class Answer:
+    """One thing the listener said, and what came of it."""
+    id: str
+    text: str = ""
+    lines: list[Line] = field(default_factory=list)
+    changes: list[str] = field(default_factory=list)
+    notes: list[str] = field(default_factory=list)
+    arrives: dict | None = None
+    ack_s: float | None = None
+    hushed: bool = False      # the listener started talking again
+    passed_on: bool = False   # they meant the other host
+    spoke: bool = False
+
+    def public(self) -> dict:
+        return {"id": self.id, "text": self.text, "changes": self.changes, "notes": self.notes, "arrives": self.arrives}
+
+
+@dataclass
 class Playing:
     track: Track
     began: float      # station time when the song was at in_at
     in_at: float
-    glide: "Join | None" = None  # what led into it
+    join: "Join | None" = None  # what led into it
     cue: int = 0                  # changes when the listener jumps: players must jump too
     fade_s: float = 0.3
 
@@ -131,14 +162,14 @@ class Playing:
 
 @dataclass
 class Join:
-    """Audio that plays between two songs: a blend, or the music under a talk segment."""
+    """The music under a talk segment, and what is said over it."""
     id: str
     path: Path
     seconds: float
-    voices: list[dict] = field(default_factory=list)  # what the RJs say over it
+    voices: list[dict] = field(default_factory=list)
 
     def public(self) -> dict:
-        return {"id": self.id, "url": f"/audio/{self.id}", "seconds": self.seconds, "talk": bool(self.voices)}
+        return {"id": self.id, "url": f"/audio/{self.id}", "seconds": self.seconds}
 
 
 @dataclass
@@ -148,7 +179,7 @@ class Prepared:
     track: Track
     change: Transition
     task: asyncio.Task  # makes the Join, or None for a plain crossfade
-    talk: bool = False
+    talk: Literal["break", "arrival"] | None = None
 
 
 @dataclass
@@ -184,7 +215,7 @@ def content_of(state: StationState) -> tuple:
 
 
 def vary(state: StationState, rng: random.Random) -> StationState:
-    """Small steps in tempo and key, so an hour of radio isn't one long song. All stay blendable."""
+    """Small steps in tempo and key, so an hour of radio isn't one long song."""
     note, mode = state.key.split()
     step = rng.choice([0, 0, 5, 7])  # same key, or a neighbour
     flats = {"C#": "Db", "D#": "Eb", "G#": "Ab", "A#": "Bb"}
@@ -209,12 +240,13 @@ def problem_with(track: Track, asked_s: float) -> str | None:
 class Station:
     def __init__(self, providers: config.Providers, folder: Path = config.DATA, state: StationState | None = None,
                  clock: Clock | None = None, seed: int | None = None, second_versions: bool = True,
-                 rjs: list[hosts.Host] | None = None, transition: Literal["crossfade", "blend"] | None = None):
+                 rjs: list[hosts.Host] | None = None):
         self.providers, self.clock, self.state = providers, clock or Clock(), state or StationState()
         self.folder, self.songs_folder = folder, folder / "songs"
         self.library, self.backup_language = Library(kept_folder=folder / "saved"), MockLanguage()
-        self.speech_folder, self.rjs = folder / "speech", rjs or hosts.chosen_hosts()
-        self.transition = transition or self._remembered().get("transition", "crossfade")
+        settings = self._remembered()
+        self.speech_folder, self.crossfade_s = folder / "speech", float(settings.get("crossfade_s", FADE_S))
+        self.rjs = rjs or [hosts.with_voice(h, settings.get("voices", {}).get(h.name.lower(), "")) for h in hosts.chosen_hosts()]
         self.rng, self.second_versions = random.Random(seed), second_versions
         self.now: Playing | None = None
         self.coming: dict | None = None  # the agreed next song, once players have been told
@@ -244,6 +276,12 @@ class Station:
         self._prepared: Prepared | None = None
         self._speech: dict[str, Path] = {}   # newest last
         self._speaking: asyncio.Task | None = None
+        self._answer: Answer | None = None   # being given right now
+        self._warm: dict[str, asyncio.Task] = {}  # lines to the RJs, opened as the listener starts to talk
+        self._last_word = ("", 0.0)          # who the listener was talking to, and when
+        self._awaited: str | None = None     # what the listener asked for and hasn't heard yet
+        self._intro: asyncio.Task | None = None  # a few words for when it comes
+        self._making_since = 0.0
         self._talk: deque[str] = deque(maxlen=16)  # the conversation, for the RJ's memory
         self.hello: list[dict] = []          # played when somebody switches the radio on
         self.voice_s: list[float] = []       # from a message arriving to the RJ's first word being ready
@@ -259,12 +297,10 @@ class Station:
         self._recent_saved.append(first.saved_as)
         self.now = Playing(first, t, first.analysis.start)
         self._count_play(first)
-        welcome = await self.backup_language.talk("welcome", self.state, [], self.rng.randrange(10**6), self.context())
-        self._publish("rj", lines=self._said(welcome))
-        self._tasks = [asyncio.create_task(self._say_hello(welcome)), asyncio.create_task(self._forever(self._play)), asyncio.create_task(self._forever(self._produce))]
+        self._tasks = [asyncio.create_task(self._say_hello()), asyncio.create_task(self._forever(self._play)), asyncio.create_task(self._forever(self._produce))]
 
     async def stop(self) -> None:
-        tasks = [*self._tasks, self._speaking, *([self._prepared.task] if self._prepared else [])]
+        tasks = [*self._tasks, self._speaking, self._intro, *self._warm.values(), *([self._prepared.task] if self._prepared else [])]
         tasks = [t for t in tasks if t]
         for task in tasks:
             task.cancel()
@@ -285,7 +321,11 @@ class Station:
     # ---- listening to the listener ----
 
     async def say(self, text: str) -> dict:
-        """Handle a message: work out what it means, answer, and change the station."""
+        """Handle a typed message: answer it, and change the station if that was asked for."""
+        return await self.converse(text) or await self._answer_in_steps(text)
+
+    async def _answer_in_steps(self, text: str) -> dict:
+        """Without the live voice: read the message, then write an answer, then speak it."""
         heard_at, wall = self.clock.now(), time.perf_counter()
         self.hush()
         self._mm_hm()
@@ -296,7 +336,8 @@ class Station:
             except ProviderError as e:
                 self._failed("language", e)
                 meaning = await self.backup_language.interpret(text, self.state, context)
-            changes, notes, override = self._act_on(meaning)
+            playing = self.now.track
+            changes, notes, override = self._act_on(meaning, text)
             if meaning.replies and not override:
                 lines = meaning.replies
             elif override:
@@ -307,13 +348,219 @@ class Station:
             if changes and self._sound_now() != sound_of(self.state):
                 self.corrections.append(Correction(heard_at, text, sound_of(self.state), ack_s))
             self._talk.append(f"Listener: {text}")
-            reply = {"text": text, "changes": changes, "notes": notes, "lines": self._said(lines), "ack_s": ack_s, "understood_by": meaning.source,
-                     "revision": self.state.revision}
+            if changes:
+                arrives = self._arrival()
+                if arrives["another_first"] and self.now.track is playing:
+                    lines = [*lines[:-1], lines[-1].model_copy(update={"text": lines[-1].text + " " + self.rng.choice(MEANWHILE)})]
+            reply = {"id": uuid.uuid4().hex, "text": text, "changes": changes, "notes": notes, "arrives": arrives if changes else None, "lines": self._said(lines),
+                     "ack_s": ack_s, "understood_by": meaning.source, "revision": self.state.revision}
             self._publish("heard", **reply)
             self._speaking = asyncio.create_task(self._speak(lines, wall))
             return reply
 
-    def _act_on(self, meaning: Interpretation) -> tuple[list[str], list[str], str | None]:
+    # ---- the live voice ----
+
+    def listen(self) -> None:
+        """The listener has started to talk: stop talking, and get ready to answer."""
+        self.hush()
+        live = self.providers.live
+        if live and live.ready and not self._warm:
+            first, others = self._who_answers("")
+            # With two of them on, both get ready: whoever is asked by name can take over at once
+            self._warm = {h.name: asyncio.create_task(live.answering(h, [o for o in self.rjs if o != h], self.state, self.context())) for h in (first, *others)}
+            asyncio.get_running_loop().call_later(WARM_S, self._cool, self._warm)
+
+    def _cool(self, lines: dict[str, asyncio.Task]) -> None:
+        """These lines won't be used after all."""
+        if self._warm is lines:
+            self._warm = {}
+            for task in lines.values():
+                asyncio.create_task(_hang_up(task))
+
+    def _who_answers(self, text: str) -> tuple[hosts.Host, list[hosts.Host]]:
+        """Whoever was spoken to by name, or is already in the conversation, or either of them."""
+        talking = next((h for h in self.rjs if h.name == self._last_word[0] and self.clock.now() - self._last_word[1] < CONVERSATION_S), None)
+        host = self._named(text) or talking or self.rng.choice(self.rjs)
+        return host, [h for h in self.rjs if h != host]
+
+    def _named(self, text: str) -> hosts.Host | None:
+        named = [h for h in self.rjs if re.search(rf"\b{h.name}\b", text, re.I)]
+        return named[0] if len(named) == 1 else None
+
+    async def _line_for(self, text: str) -> Talk:
+        """An open line to whoever should answer: the one opened when the listener began to talk, if it will do."""
+        host = self._named(text) or next((h for h in self.rjs if h.name in self._warm), None) or self._who_answers(text)[0]
+        return await self._line_to(host)
+
+    async def _line_to(self, host: hosts.Host) -> Talk:
+        if warm := self._warm.pop(host.name, None):
+            try:
+                talk = await warm
+                if talk.host == host:
+                    return talk
+                await talk.close()
+            except ProviderError:
+                pass  # try once more
+        return await self.providers.live.answering(host, [h for h in self.rjs if h != host], self.state, self.context())
+
+    async def converse(self, said: str | bytes) -> dict | None:
+        """Answer in the live voice, hearing the listener's own if it was spoken.
+        None if that can't be done, before anything has been said or changed."""
+        live = self.providers.live
+        if not live or not live.ready:
+            return None
+        heard_at, since = self.clock.now(), time.perf_counter()
+        self.hush()
+        async with self._talking:
+            a = self._answer = Answer(uuid.uuid4().hex, said if isinstance(said, str) else "")
+            if a.text:
+                self._publish("listener", id=a.id, text=a.text)
+            try:
+                talk = await self._line_for(a.text)
+                host = talk.host
+                await self._live_turn(talk, said, a, since, heard_at)
+                if a.passed_on:
+                    a.passed_on = False
+                    host = next(h for h in self.rjs if h != host)
+                    talk = await self._line_to(host)
+                    if isinstance(said, bytes):
+                        a.text = ""  # it will be heard again
+                    await self._live_turn(talk, said, a, since, heard_at)
+                self._cool(self._warm)
+                self._last_word = host.name, self.clock.now()
+                await self._chime_in(a, host)
+            except ProviderError as e:
+                self._failed("live voice", e)
+                if not a.lines and not a.changes and not a.spoke:
+                    return None
+                if not a.lines:  # the change is made but nobody has said so
+                    a.lines = await self.backup_language.talk("change" if a.changes else "unclear", self.state, a.changes, self.rng.randrange(10**6), self.context())
+                    self._speaking = asyncio.create_task(self._speak(a.lines))
+            self._talk.append(f"Listener: {a.text or '(could not make it out)'}")
+            reply = {**a.public(), "lines": self._said(a.lines), "ack_s": a.ack_s, "understood_by": live.name, "revision": self.state.revision}
+            self._publish("heard", **reply)
+            return reply
+
+    async def _live_turn(self, talk: Talk, said: str | bytes, a: Answer, since: float | None = None, heard_at: float | None = None) -> None:
+        """One host says something, passed on to players as it is spoken."""
+        host, words, sound, heard = talk.host.name, "", b"", isinstance(said, str)
+        voice = f"{a.id}_{len(a.lines)}_{host}"
+
+        def do(name: str, wishes: dict) -> str | None:
+            if name == "hand_over":
+                a.passed_on = True
+                return None
+            a.ack_s = a.ack_s or round(time.perf_counter() - since, 3)
+            result = self._carry_out(wishes, a)
+            if a.changes and self._sound_now() != sound_of(self.state):
+                self.corrections.append(Correction(heard_at, a.text, sound_of(self.state), a.ack_s))
+            self._publish("understood", **a.public())
+            return result
+
+        try:
+            await talk.send(said)
+            async for kind, what in talk.events(do):
+                if a.passed_on or a.hushed and kind == "sound":
+                    break  # anything asked for has been done by now
+                if kind == "listener":
+                    a.text = a.text if heard else a.text + what
+                    continue
+                if not heard:  # the listener's words are complete once the answer starts
+                    heard, a.text = True, a.text.strip()
+                    self._publish("listener", id=a.id, text=a.text)
+                if kind == "words":
+                    words += what
+                    if problem(words, self.state.clean_mode, lyrics=True):
+                        self.hush()
+                        words = ""
+                        break
+                    self._publish("caption", id=voice, host=host, text=tidy(words))
+                else:
+                    if since is not None and not a.spoke:
+                        self.voice_s = [*self.voice_s[-99:], round(time.perf_counter() - since, 2)]
+                    a.spoke = True
+                    sound += what
+                    if len(sound) >= CHUNK_S * 2 * VOICE_RATE:
+                        self._publish("speech", id=voice, host=host, sound=base64.b64encode(sound).decode())
+                        sound = b""
+        finally:
+            if sound and not a.hushed:
+                self._publish("speech", id=voice, host=host, sound=base64.b64encode(sound).decode())
+            self._publish("speech_end", id=voice)
+            if tidy(words):
+                a.lines.append(Line(host=host, text=tidy(words)))
+            asyncio.create_task(talk.close())
+
+    async def _chime_in(self, a: Answer, host: hosts.Host) -> None:
+        """With two of them on, the other one may have something to add. And a host who was just brought on says hello."""
+        arrived = [h for h in self.rjs if h.name != host.name]
+        if a.hushed or not a.lines or not arrived:
+            return
+        newcomer = host not in self.rjs
+        if not newcomer and self.rng.random() > CHIME_IN:
+            return
+        other = arrived[0]
+        cue = f'The listener said: "{a.text}". {host.name} answered: "{a.lines[-1].text}". '
+        cue += "You are taking over right now. Say so in one short line." if newcomer else "Add a dig, a comeback or a second opinion, under twelve words. Don't repeat any of it."
+        talk = await self.providers.live.aside(other, [h for h in self.rjs if h != other], self.state, self.context())
+        await self._live_turn(talk, cue, a)
+
+    def _carry_out(self, wishes: dict, a: Answer) -> str:
+        """Do what the live voice understood. Returns what it should tell the listener."""
+        meaning = read_meaning(wishes)
+        meaning.source = "gemini live"
+        before, revision = self.rjs, self.state.revision
+        changes, notes, spoken = self._act_on(meaning, a.text)
+        a.changes, a.notes = [*a.changes, *changes], [*a.notes, *notes]
+        out = []
+        if spoken:
+            out.append(f'Done, or not, as this says: "{spoken}"')
+        if self.rjs != before:
+            out.append("You are handing over to the other host. Say a very short goodbye." if len(self.rjs) == 1 else "You are both on now.")
+        out += [f"Not done: {n}" for n in notes]
+        if self.state.revision != revision:
+            a.arrives = self._arrival()
+            out.append(f"Changed: {'; '.join(changes) or meaning.action.replace('_', ' ')}. {self._when(a.arrives)}")
+        elif not meaning.action:
+            out.append("Nothing changed: the station is already like that, or it can't be done. Don't say you changed anything. If they still can't hear what they asked for, "
+                       "call radio again with a new, much stronger `sound` that puts it first.")
+        return " ".join(out) or "Done."
+
+    def _arrival(self) -> dict:
+        """When a change just made will be heard, and whether another song has to come first."""
+        now, t = self.now, self.air()
+        left = now.when(now.track.analysis.end) - t
+        if any(content_of(x.state) == content_of(self.state) for x in self.queue):
+            wait = LEAD_S
+        else:
+            recent = sorted(self.metrics.making_s[-5:])
+            usual = recent[len(recent) // 2] if recent else USUAL_MAKE_S
+            busy = max(3.0, usual - (time.perf_counter() - self._making_since)) if self.making else 0
+            wait = config.COMBINE_S + busy + WORDS_S + usual + LEAD_S
+        another = bool(self.coming) or wait > left or bool(now.join and now.began > t)
+        if not another and not self.leave_now:
+            wait = left  # nothing about the sound changed, so this song gets to finish
+        return {"in_s": round(wait), "another_first": another, "after_this": not another and not self.leave_now}
+
+    def _when(self, arrives: dict) -> str:
+        if not self.music_ready:
+            return "The band is still setting up, so it will take a couple of minutes. Another song plays till then: tell them so."
+        if arrives["another_first"]:
+            return ("But it has to be made first, and this song ends before it's ready. So the next song is something else, and theirs comes in after that one. "
+                    "Say both things in your own words: you're looking for it, and here's another one till then. Don't say it comes after this song.")
+        if arrives["after_this"]:
+            return "The next song will have it, after this one ends."
+        return "It's ready: they'll hear it in a few seconds." if arrives["in_s"] <= LEAD_S else "It is the next song they'll hear, in under a minute. This song carries on till then."
+
+    def tune(self, patch: StatePatch) -> dict:
+        """Changes made with the page's own controls. The RJ doesn't comment on those."""
+        changes, notes, _ = self._act_on(Interpretation(patch=patch, source="controls"), "")
+        arrives = self._arrival() if changes else None
+        if changes:
+            self._publish("tuned", changes=changes, notes=notes, arrives=arrives)
+        return {"changes": changes, "notes": notes, "arrives": arrives}
+
+    def _act_on(self, meaning: Interpretation, text: str = "") -> tuple[list[str], list[str], str | None]:
         """Do what was asked. Returns the changes, any notes, and what the RJ must say (if not up to them)."""
         spoken, notes, changes = None, list(meaning.notes), []
         if meaning.action:
@@ -328,6 +575,10 @@ class Station:
             self._switch_to(new)
             if meaning.action == "more_like_this":
                 self.leave_now = leaving
+            self._awaited = text or "; ".join(changes)
+            if self._intro:
+                self._intro.cancel()
+                self._intro = None
         return changes, notes, spoken
 
     def _safe(self, meaning: Interpretation, notes: list[str]):
@@ -424,13 +675,13 @@ class Station:
     def next(self) -> None:
         """Straight to the next song."""
         self.resume()
-        if self.now.glide and self.now.began - self.air() > CUT_S:  # it's already on its way in: skip the talking
+        if self.now.join and self.now.began - self.air() > CUT_S:  # it's already on its way in: skip the talking
             return self._cut_to(self.now.track, self.now.in_at)
         track = self.coming["track"] if self.coming else self.queue[0] if self.queue else self._saved_track()
         self._forget_plans()
         self.played.append(self.now.track)
         self._take(track)
-        self._cut_to(track, track.analysis.start, SKIP_FADE_S)
+        self._cut_to(track, track.analysis.start, self._skip_fade())
         self._count_play(track)
         self._heard_change(track, self.air())
         self._until_talk -= 1
@@ -448,7 +699,7 @@ class Station:
         self.played.remove(before)
         now.track.other_tried = True  # no need to make another take of a song that has aired
         self.queue.insert(0, now.track)
-        self._cut_to(before, before.analysis.start, SKIP_FADE_S)
+        self._cut_to(before, before.analysis.start, self._skip_fade())
         self._tidy()
 
     def seek(self, track_id: str, position: float) -> bool:
@@ -459,6 +710,17 @@ class Station:
         self._forget_plans()
         self._cut_to(self.now.track, min(max(position, a.start), max(a.start, a.end - 1)))
         return True
+
+    def _skip_fade(self) -> float:
+        return min(SKIP_FADE_S, max(self.crossfade_s, 2 * SEEK_FADE_S))
+
+    def _call_off(self) -> None:
+        """The song agreed to come next is no longer wanted: carry on with this one instead."""
+        c = self.coming
+        if not c or c["track"].requested or content_of(c["track"].state) == content_of(self.state) or c["at"] - self.air() < CUT_S + 0.4:
+            return
+        self._forget_plans()
+        self._cut_to(self.now.track, self.now.position(self.air() + (0 if self.paused else CUT_S)))
 
     def _cut_to(self, track: Track, in_at: float, fade_s: float = SEEK_FADE_S) -> None:
         self._cue += 1
@@ -474,13 +736,14 @@ class Station:
         if c and (c["track"].source == "new" or c["track"].requested):
             self.queue.insert(0, c["track"])
 
-    def set_transition(self, kind: Literal["crossfade", "blend"]) -> None:
-        self.transition = kind
+    def set_crossfade(self, seconds: float) -> None:
+        """0 turns it off: each song plays to its end and the next one starts."""
+        self.crossfade_s = min(max(seconds, 0), LONGEST_FADE_S)
         if self._prepared and not self._prepared.talk:
             self._prepared.task.cancel()
             self._prepared = None
-        self._remember(transition=kind)
-        self._publish("transition", transition=kind)
+        self._remember(crossfade_s=self.crossfade_s)
+        self._publish("settings")
 
     def _remembered(self) -> dict:
         try:
@@ -564,7 +827,18 @@ class Station:
         styles = {**{h.name.lower(): h.style for h in self.rjs}, **(styles or {})}
         chosen = [n for n in hosts.HOSTS if n in names] or ["rakim"]
         self.rjs = [hosts.with_style(hosts.HOSTS[n], styles.get(n, hosts.HOSTS[n].style)) for n in chosen]
+        mine = self._remembered().get("voices", {})
+        self.rjs = [hosts.with_voice(h, mine.get(h.name.lower(), "")) for h in self.rjs]
+        self._cool(self._warm)
         self._publish("hosts", names=[h.name for h in self.rjs])
+
+    def set_voice(self, name: str, voice: str) -> bool:
+        """Give a host another live voice."""
+        if voice not in hosts.VOICES.get(name, {}):
+            return False
+        self._remember(voices={**self._remembered().get("voices", {}), name: voice})
+        self.set_hosts([h.name.lower() for h in self.rjs])
+        return True
 
     # ---- the RJ's voice ----
 
@@ -587,16 +861,46 @@ class Station:
 
     def hush(self) -> None:
         """The listener is talking: stop."""
+        if self._answer:
+            self._answer.hushed = True
         if self._speaking and not self._speaking.done():
             self._speaking.cancel()
         self._publish("hush")
+
+    def _intro_voices(self) -> list[dict]:
+        task = self._intro
+        return task.result() if task and task.done() and not task.cancelled() and not task.exception() else []
+
+    async def _perform(self, event: DjEvent, details: list[str]) -> list[dict]:
+        """Something for the RJs to say later on, as sound."""
+        live = self.providers.live
+        if live and live.ready:
+            try:
+                clips = await live.perform(event, self.rjs, self.state, details, self.rng, self.context())
+                return [await asyncio.to_thread(self._keep_clip, c) for c in clips]
+            except ProviderError as e:
+                self._failed("live voice", e)
+        ask = (event, self.state, details, self.rng.randrange(10**6), self.context())
+        try:  # nobody would notice a hello or an intro written by hand, so save the free calls for the rest
+            lines = await (self.providers.language if event == "break" else self.backup_language).talk(*ask)
+        except ProviderError as e:
+            self._failed("language", e)
+            lines = await self.backup_language.talk(*ask)
+        return [await self._voice(x, urgent=event != "break") for x in lines]
+
+    def _keep_clip(self, clip: Clip) -> dict:
+        path = self.speech_folder / f"{uuid.uuid4().hex}.wav"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        sf.write(path, clip.sound, VOICE_RATE)
+        self._speech[path.stem] = path
+        return {"id": path.stem, "url": f"/audio/{path.stem}", "seconds": round(len(clip.sound) / VOICE_RATE, 3), "host": clip.host, "text": clip.text}
 
     async def _voice(self, line: Line, urgent: bool = True) -> dict:
         """Turn a line into sound. The result is what players need to play it."""
         host = next((h for h in [*self.rjs, *hosts.HOSTS.values()] if h.name == line.host), self.rjs[0])
         speech = await self.providers.speech.speak(line.text, self.speech_folder, host, urgent)
         self._speech[speech.path.stem] = speech.path
-        keep = {x["id"] for x in [*self.hello, *(v for j in self.joins() for v in j.voices)]}
+        keep = {x["id"] for x in [*self.hello, *(v for j in self.joins() for v in j.voices), *self._intro_voices()]}
         for old in [i for i in self._speech if i not in keep][:-KEEP_SPEECH]:
             path = self._speech.pop(old)
             try:
@@ -619,26 +923,22 @@ class Station:
         except ProviderError as e:
             self._failed("speech", e)
 
-    async def _say_hello(self, lines: list[Line]) -> None:
+    async def _say_hello(self) -> None:
         try:
-            self.hello = [await self._voice(x) for x in lines]
+            self.hello = await self._perform("welcome", [])
+            self._said([Line(host=v["host"], text=v["text"]) for v in self.hello])
+            self._publish("hello")
         except ProviderError as e:
             self._failed("speech", e)
 
-    async def _make_join(self, old: Track, new: Track, change: Transition, talk: bool) -> Join | None:
-        """The sound between two songs, or None for a plain crossfade."""
+    async def _make_join(self, old: Track, new: Track, change: Transition, talk: str | None) -> Join | None:
+        """What goes between two songs, or None for a plain crossfade."""
         if not talk:
-            return await asyncio.to_thread(render_blend, old, new, change, self.songs_folder) if change.bars else None
+            return None
         details = [f"just played: {old.title}", f"next: {new.title} ({new.played_as.genre})"]
-        ask = ("break", self.state, details, self.rng.randrange(10**6), self.context())
-        try:
-            lines = await self.providers.language.talk(*ask)
-        except ProviderError as e:
-            self._failed("language", e)
-            lines = await self.backup_language.talk(*ask)
+        said = await self._intro if talk == "arrival" else await self._perform("break", details)
         voices, used = [], 0.0
-        for line in lines:
-            voice = await self._voice(line, urgent=False)
+        for voice in said:
             if used + voice["seconds"] > LONGEST_TALK_S:
                 break
             voices.append({**voice, "after": round(TALK_IN_S + used, 2)})
@@ -654,6 +954,7 @@ class Station:
             self.history = [*self.history[-19:], self.state]
         self.state = new
         self._changed_at = self.clock.now()
+        self._call_off()
         everything = [*self.queue, *self.shelf]
         asked_for = [t for t in self.queue if t.requested]
         fitting = [t for t in everything if not t.requested and content_of(t.state) == content_of(new)]
@@ -702,7 +1003,8 @@ class Station:
                 continue
             second = None
             if self._ready() >= self._enough():
-                second = next((t for t in self.queue if not t.other_tried and t.source == "new" and not t.requested), None) if self.second_versions and not self._away else None
+                # One pair to compare at a time: a busy GPU makes the next correction wait
+                second = next((t for t in self.queue if not t.other_tried and t.source == "new" and not t.requested), None) if self.second_versions and not self._away and not any(t.other for t in self.queue) else None
                 if second is None:
                     await self._wake.wait()
                     continue
@@ -732,7 +1034,10 @@ class Station:
             asked = state if self._hold or urgent else vary(state, self.rng)
             words, seconds = await self._words(state, seed, config.FIRST_SONG_S if urgent else config.SONG_S[1])
         self.making = f"{'another take of ' if second_of else ''}{words.title if words.text else state.genre}"
+        self._making_since = time.perf_counter()
         self._publish("making", title=self.making)
+        if self._awaited and not self._intro and not second_of:  # by the time the song is ready, so are the words for it
+            self._intro = asyncio.create_task(self._perform("arrival", [f"They asked: {self._awaited}", f"The song: {words.title} ({state.genre})"]))
         started = time.perf_counter()
         request = SongRequest(state=asked, seconds=seconds, seed=seed, lyrics=words if words.text else None)
         try:
@@ -815,32 +1120,32 @@ class Station:
             p = self._prepared
             if p is None or position < p.change.out_at - LEAD_S:
                 continue
-            if p.task.done() or position > p.change.out_at - 1:  # give a slow glide until the last second
+            if p.task.done() or position > p.change.out_at - 1:  # give slow talkers until the last second
                 self._commit(p)
 
     def _next_up(self, position: float) -> Track | None:
         """What should follow this song, or None if it's too early to say."""
         if self.queue:
             return self.queue[0]
-        if position < last_exit(self.now.track.analysis) - LEAD_S - 4 * RENDER_S:
+        if position < last_exit(self.now.track.analysis) - LEAD_S - DECIDE_S:
             return None  # a new song may still be ready in time
         return self._saved_track()
 
     def _prepare(self, track: Track, position: float) -> None:
-        """Plan the change and start making its glide, unless that is already under way."""
+        """Plan the change and prepare any talking, unless that is already under way."""
         old, p = self.now.track, self._prepared
         urgent = self.leave_now and (track.source == "new" or track.requested)
-        key = (old.id, track.id, urgent, self.now.cue)
-        blend = self.transition == "blend"
-        soonest = position + LEAD_S + (RENDER_S if blend else 0)
+        asked_for = bool(self._awaited and self._intro and track.source == "new" and content_of(track.state) == content_of(self.state))
+        talk = "arrival" if asked_for else "break" if self._until_talk <= 1 and not urgent else None
+        key = (old.id, track.id, urgent, self.now.cue, talk == "arrival")
+        soonest = position + LEAD_S
         if p:
             if p.key == key:
                 return
             if p.change.out_at < soonest and p.key[0] == old.id and (p.track in self.queue or p.track.source == "saved"):
                 return  # the next song is as good as agreed
             p.task.cancel()
-        talk = self._until_talk <= 1 and not urgent
-        make = plan_talk if talk else plan if blend else plan_fade
+        make = plan_talk if talk else partial(plan_fade, fade_s=self.crossfade_s)
         change = make(old.analysis, track.analysis)
         if urgent:
             change = make(old.analysis, track.analysis, leave_after=max(soonest, self.now.in_at + MIN_PLAY_S))
@@ -859,16 +1164,15 @@ class Station:
                 self._failed("join", error)
             else:
                 made = p.task.result()
-        if made is None and (p.talk or p.change.bars):  # not ready in time: an ordinary crossfade instead
-            p.change = plan_fade(self.now.track.analysis, track.analysis, leave_after=p.change.out_at if p.key[2] else None)
+        if made is None and p.talk:  # not ready in time: an ordinary crossfade instead
+            p.change = plan_fade(self.now.track.analysis, track.analysis, p.change.out_at if p.key[2] else None, self.crossfade_s)
         at = max(self.air(), self.now.when(p.change.out_at))
-        self._until_talk = self.rng.choice(TALK_EVERY) if made and made.voices else self._until_talk - 1
+        self._until_talk = self.rng.choice(TALK_EVERY) if made and p.talk == "break" else max(1, self._until_talk - 1)
         self._take(track)
-        self.coming = {"track": track, "change": p.change, "at": at, "glide": made}
-        # In a blend the new band takes over halfway
-        self._heard_change(track, at + (0 if not made else made.seconds if made.voices else made.seconds / 2))
+        self.coming = {"track": track, "change": p.change, "at": at, "join": made}
+        self._heard_change(track, at + (made.seconds if made else 0))
         self._publish("next", **self._coming_public())
-        if made and made.voices:
+        if made:
             self._talk.extend(f"{v['host']}: {v['text']}" for v in made.voices)
         self._wake.set()
 
@@ -880,6 +1184,8 @@ class Station:
             self._recent_saved.append(track.saved_as)
         if track.requested or track.source == "new" and sound_of(track.state) == sound_of(self.state):
             self.leave_now = False
+        if track.source == "new" and content_of(track.state) == content_of(self.state):
+            self._awaited = self._intro = None
 
     def _heard_change(self, track: Track, at: float) -> None:
         """Note how long corrections took to be heard."""
@@ -890,13 +1196,13 @@ class Station:
 
     def _coming_public(self) -> dict:
         c = self.coming
-        return {"track": c["track"].public(), "change": c["change"].model_dump(), "at": self._wall(c["at"]), "crossfade_s": CROSSFADE_S,
-                "glide": c["glide"].public() if c["glide"] else None, "voices": c["glide"].voices if c["glide"] else []}
+        return {"track": c["track"].public(), "change": c["change"].model_dump(), "at": self._wall(c["at"]),
+                "join": c["join"].public() if c["join"] else None, "voices": c["join"].voices if c["join"] else []}
 
     def _change_over(self) -> None:
         c, self.coming = self.coming, None
         self.played.append(self.now.track)
-        self.now = Playing(c["track"], c["at"] + (c["glide"].seconds if c["glide"] else 0), c["change"].in_at, c["glide"], self._cue)
+        self.now = Playing(c["track"], c["at"] + (c["join"].seconds if c["join"] else 0), c["change"].in_at, c["join"], self._cue, max(c["change"].fade_s, 0.3))
         self._count_play(self.now.track)
         self._publish("now", track=self.now.track.public(), change=c["change"].why)
         self._tidy()
@@ -936,11 +1242,11 @@ class Station:
         return {t.id: t for t in out if t}
 
     def joins(self) -> list[Join]:
-        waiting = [self.coming["glide"]] if self.coming else []
+        waiting = [self.coming["join"]] if self.coming else []
         task = self._prepared.task if self._prepared else None
         if task and task.done() and not task.cancelled() and not task.exception():
             waiting.append(task.result())
-        return [j for j in [self.now.glide if self.now else None, *waiting] if j]
+        return [j for j in [self.now.join if self.now else None, *waiting] if j]
 
     def audio_file(self, id_: str) -> Path | None:
         """The file behind an address players were given."""
@@ -985,6 +1291,8 @@ class Station:
                 self._listeners.discard(q)  # a player that stopped reading: it will reconnect
             else:
                 q.put_nowait(event)
+        if kind in ("speech", "caption"):  # dozens a sentence, and the finished lines are logged anyway
+            return
         log = self.folder / "log.jsonl"
         try:
             log.parent.mkdir(parents=True, exist_ok=True)
@@ -1000,8 +1308,9 @@ class Station:
         """Everything a player needs to join in."""
         return {"kind": "snapshot", "time": self.clock.wall(self.clock.now()), "state": self.state.model_dump(mode="json"),
                 "now": {"track": self.now.track.public(), "began": self._wall(self.now.began), "in_at": self.now.in_at, "cue": self.now.cue, "fade_s": self.now.fade_s,
-                        "glide": self.now.glide.public() if self.now.glide else None},
-                "transition": self.transition, "paused": self.paused, "hello": self.hello, "hosts": [{"name": h.name, "style": h.style} for h in self.rjs],
+                        "join": self.now.join.public() if self.now.join else None},
+                "crossfade_s": self.crossfade_s, "live": bool(self.providers.live and self.providers.live.ready), "awaited": self._awaited, "holding": self._hold > 0,
+                "genres": GENRE_NAMES, "voices": {n: [{"id": i, "about": w} for i, w in v.items()] for n, v in hosts.VOICES.items()}, "paused": self.paused, "hello": self.hello, "hosts": [{"name": h.name, "style": h.style, "voice": h.live} for h in self.rjs],
                 "saved": [{"title": x.title, "genre": x.genre, "kept": x.kept} for x in self.library.everything],
                 "next": self._coming_public() if self.coming else None, "queue": [t.public() for t in self.queue],
                 "making": self.making, "music_ready": self.music_ready, "can_undo": bool(self.history), "metrics": self.numbers()}
@@ -1044,30 +1353,26 @@ def _read(path: Path):
     return audio
 
 
-def _new_join(audio, folder: Path) -> Join:
-    path = folder / f"join_{uuid.uuid4().hex}.flac"
-    sf.write(path, audio.clip(-1, 1), RATE)
-    return Join(path.stem, path, len(audio) / RATE)
+async def _hang_up(task: asyncio.Task) -> None:
+    try:
+        await (await task).close()
+    except ProviderError:
+        pass
 
 
 def _band(track: Track):
-    """The song without its singer, in up to three parts. None if that isn't known."""
+    """The song without its singer. None if that isn't known."""
     if track.band and track.band.exists():
         return _read(track.band)
     return None if track.played_as.has_vocals else _read(track.path)
 
 
-def render_blend(old: Track, new: Track, change: Transition, folder: Path) -> Join | None:
-    """Runs in a thread."""
-    band_a, band_b = _band(old), _band(new)
-    if band_a is None or band_b is None:
-        return None
-    return _new_join(glide.render(_read(old.path), band_a, old.analysis, _read(new.path), band_b, new.analysis, change), folder)
-
-
 def render_bed(old: Track, change: Transition, seconds: float, folder: Path) -> Join:
     """Runs in a thread."""
-    return _new_join(glide.bed(_read(old.path), _band(old), old.analysis, change.out_at, seconds), folder)
+    audio = bed(_read(old.path), _band(old), old.analysis, change.out_at, seconds)
+    path = folder / f"join_{uuid.uuid4().hex}.flac"
+    sf.write(path, audio.clip(-1, 1), RATE)
+    return Join(path.stem, path, len(audio) / RATE)
 
 
 def finish(song: GeneratedSong, state: StationState, asked: StationState, words: Lyrics, made_in: float) -> Track:

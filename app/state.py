@@ -57,7 +57,8 @@ def apply_patch(state: StationState, patch: StatePatch) -> tuple[StationState, l
     new["lyric_style"] = _merge(new["lyric_style"], patch.add_lyric_style, [], MAX_LYRIC_STYLE)
     if patch.station_type:
         new["station_type"] = patch.station_type
-    new["topics"] = _merge(new["topics"], patch.add_topics, [], MAX_TOPICS)
+    gone = [t for t in state.topics if any(x.lower() in (t.lower(), "all") for x in patch.remove_topics)]
+    new["topics"] = _merge(new["topics"], patch.add_topics, gone, MAX_TOPICS)
     if patch.clean_mode is not None:
         new["clean_mode"] = patch.clean_mode
 

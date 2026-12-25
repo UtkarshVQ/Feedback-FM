@@ -2,64 +2,97 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>AI radio</title>
-<link rel="icon" href="data:,">
-<style>
-  :root { color-scheme: dark; --paper: #f1e4cf; --dim: #c9b191; --edge: #5a4636; --lamp: #f0a44b }
-  body { font: 16px/1.45 system-ui; max-width: 760px; margin: 2rem auto; padding: 0 1rem; background: #1c1612; color: var(--paper) }
-  h1 { font-size: 1.1rem; margin: 0 0 1rem; color: var(--dim); font-weight: 600 }
-  h2 { font-size: 1.7rem; margin: 0; line-height: 1.2 }
-  p { margin: .3rem 0 } small, .dim { color: var(--dim) }
-  section { border-top: 1px solid var(--edge); padding: 1rem 0 }
-  button, input { font: inherit; color: inherit; background: #2b211a; border: 1px solid var(--edge); border-radius: 6px; padding: .55rem .9rem }
-  button { cursor: pointer } button:hover { border-color: var(--lamp) } button:disabled { opacity: .45; cursor: default }
-  :focus-visible { outline: 2px solid var(--lamp); outline-offset: 2px }
-  .deck { display: flex; align-items: center; justify-content: center; gap: .8rem; margin-top: .4rem }
-  .deck button { display: grid; place-items: center; width: 2.9rem; height: 2.9rem; padding: 0; border-radius: 50% }
-  .deck svg { width: 1.3rem; height: 1.3rem; fill: currentColor }
-  #play { width: 3.8rem; height: 3.8rem; background: var(--lamp); color: #1c1612; border-color: var(--lamp) } #play svg { width: 1.7rem; height: 1.7rem }
-  .bar { display: flex; align-items: center; gap: .7rem; margin-top: .8rem; font-variant-numeric: tabular-nums } .bar input { flex: 1; min-width: 0 }
-  input[type=range] { accent-color: var(--lamp); padding: 0; background: none; border: 0; height: 1.5rem }
-  form { display: flex; gap: .5rem } #text { flex: 1; min-width: 0 }
-  .row { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; margin-top: .6rem }
-  #line { min-height: 1.5em; font-size: 1.15rem } #rj { font-size: 1.1rem }
-  #talk { list-style: none; padding: 0; margin: .5rem 0; max-height: 16rem; overflow: auto } #talk li { padding: .4rem 0; border-bottom: 1px solid #33271f }
-  .small { padding: .2rem .6rem; font-size: .9rem } .songs { list-style: none; padding: 0; margin: .5rem 0 }
-  .songs li { display: flex; gap: .5rem; align-items: center; padding: .3rem 0 } .songs span { flex: 1; min-width: 0 }
-  h3 { font-size: 1rem; margin: 0; color: var(--dim) } select { font: inherit; color: inherit; background: #2b211a; border: 1px solid var(--edge); border-radius: 6px; padding: .5rem }
-  #talkto { flex: 1; min-height: 3.2rem; touch-action: none; user-select: none } #talkto.live { background: var(--lamp); color: #1c1612 }
-  #rj { white-space: pre-line; min-height: 1.5em } #rj.talking { color: var(--lamp) } summary { cursor: pointer; color: var(--dim) }
-  audio { height: 32px; max-width: 100% }
-</style>
-<h1>AI radio (early version)</h1>
-<section>
-  <h2 id="title">Connecting</h2>
-  <p class="dim" id="about"></p>
-  <div class="bar"><span id="at" class="dim">0:00</span><input id="seek" type="range" min="0" max="1" step="0.1" value="0" aria-label="Song position"><span id="length" class="dim">0:00</span></div>
-  <div class="deck">
-    <button id="previous" aria-label="Previous song" title="Previous song"><svg viewBox="0 0 24 24"><path d="M5 5h2.5v14H5zM20 5v14L9 12z"/></svg></button>
-    <button id="play" aria-label="Play" title="Play"><svg viewBox="0 0 24 24"><path id="playicon" d="M7 4v16l13-8z"/></svg></button>
-    <button id="skip" aria-label="Next song" title="Next song"><svg viewBox="0 0 24 24"><path d="M16.5 5H19v14h-2.5zM4 5v14l11-7z"/></svg></button>
+<title>AI Radio</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' rx='4' fill='%23f0a02e'/><path d='M8 3v10' stroke='%2314100d' stroke-width='2'/></svg>">
+<link rel="stylesheet" href="style.css">
+
+<header>
+  <h1>AI Radio</h1>
+  <button id="cast" class="pill" popovertarget="hosts" title="Change host"><i class="dot"></i><span id="onair">Connecting</span></button>
+  <label class="volume" title="Volume"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path class="line" d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/></svg>
+    <input id="volume" type="range" min="0" max="1" step="0.01" value="0.9" aria-label="Volume"></label>
+  <button id="gear" class="round" popovertarget="settings" aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24"><path class="line" d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle class="line" cx="15" cy="7" r="2"/><circle class="line" cx="9" cy="17" r="2"/></svg></button>
+</header>
+
+<main>
+<section id="dial" aria-label="Tuning dial">
+  <div id="scale" tabindex="0" role="listbox" aria-label="Genre. Use the left and right arrow keys"></div>
+  <i id="needle"></i>
+</section>
+
+<section class="card player">
+  <div class="track">
+    <div id="cover" class="cover" aria-hidden="true"></div>
+    <div class="deck-side">
+      <h2 id="title">Connecting</h2>
+      <p id="about" class="dim"></p>
+      <div class="wave"><canvas id="wave" aria-hidden="true"></canvas><input id="seek" type="range" min="0" max="1" step="0.1" value="0" aria-label="Song position"></div>
+      <div class="times dim"><span id="at">0:00</span><span id="length">0:00</span></div>
+      <div class="deck">
+        <button id="previous" class="round" aria-label="Previous song" title="Previous song"><svg viewBox="0 0 24 24"><path d="M5 5h2.5v14H5zM20 5v14L9 12z"/></svg></button>
+        <button id="play" aria-label="Play" title="Play"><svg viewBox="0 0 24 24"><path id="playicon" d="M7 4v16l13-8z"/></svg></button>
+        <button id="skip" class="round" aria-label="Next song" title="Next song"><svg viewBox="0 0 24 24"><path d="M16.5 5H19v14h-2.5zM4 5v14l11-7z"/></svg></button>
+      </div>
+    </div>
   </div>
-  <div class="row"><button id="save" class="small">Save this song</button>
-    <label class="dim">Between songs <select id="transition"><option value="crossfade">Crossfade</option><option value="blend">AI blend (experimental)</option></select></label>
-    <label class="dim" style="margin-left:auto">Volume <input id="volume" type="range" min="0" max="1" step="0.01" value="0.9"></label></div>
-  <p id="line" aria-live="off"></p>
-  <p class="dim" id="next"></p>
+  <div id="lyrics" aria-live="off"></div>
+  <footer>
+    <button id="save" class="quiet"><svg viewBox="0 0 24 24"><path d="M12 20S4 15 4 9.2A4.2 4.2 0 0 1 12 7a4.2 4.2 0 0 1 8 2.2C20 15 12 20 12 20z"/></svg><span>Save song</span></button>
+    <label class="fade">Crossfade <input id="crossfade" type="range" min="0" max="12" step="1" value="4"><output id="fadefor">4s</output></label>
+    <span id="status" class="dim"></span>
+  </footer>
 </section>
-<section>
-  <div class="row" style="margin:0"><h3 id="who">RJ</h3><label class="dim" style="margin-left:auto">On air <select id="host"><option value="rakim">Rakim</option><option value="luna">Luna</option><option value="both">Both</option></select></label></div>
-  <p id="rj" aria-live="polite"></p>
-  <div class="row"><button id="talkto">Hold to talk</button></div>
-  <p class="dim">Or hold the space bar. Interrupt whenever you like.</p>
-  <form id="say"><input id="text" maxlength="500" placeholder="Tell the RJ: switch to rock, a bit slower, sing about my cat" aria-label="Message to the RJ" autocomplete="off"><button>Send</button></form>
-  <div class="row"><button data-say="more like this">More like this</button><button data-say="keep this vibe">Keep this vibe</button>
-    <button data-say="undo" id="undo">Undo</button></div>
-  <ul id="talk"></ul>
+
+<section class="card host">
+  <div class="hosttop">
+    <div id="face" class="face" aria-hidden="true"></div>
+    <div class="says"><p><b id="who">RJ</b><span id="lamp">On air</span></p><p id="rj" aria-live="polite"></p></div>
+  </div>
+  <form id="say">
+    <button type="button" id="talkto" aria-label="Hold to talk" title="Hold to talk"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path class="line" d="M6 11a6 6 0 0 0 12 0M12 17v4"/></svg></button>
+    <input id="text" maxlength="500" placeholder="Ask for anything: slower, more sax, a song about my cat" aria-label="Message to the RJ" autocomplete="off">
+    <button class="send">Send</button>
+  </form>
+  <p id="hint" class="dim">Hold the space bar or the microphone to talk. Interrupt whenever you like.</p>
+  <div class="chips"><button data-say="more like this">More like this</button><button data-say="keep this vibe" id="keep">Keep this sound</button><button data-say="undo" id="undo">Undo last change</button>
+    <button data-say="a bit slower">Slower</button><button data-say="a bit faster">Faster</button></div>
+  <ol id="talk" aria-label="Conversation"></ol>
 </section>
-<section><h3>Coming up</h3><ul id="queue" class="songs"></ul></section>
-<section><details><summary>Saved songs (or just ask for one by name)</summary><ul id="saved" class="songs"></ul></details></section>
-<section><p id="station" class="dim"></p><div id="versions"></div></section>
-<section><small id="numbers"></small></section>
+
+<div class="pair">
+<section class="card">
+  <h3>Coming up</h3>
+  <ul id="queue" class="songs"></ul>
+  <div id="versions"></div>
+  <details><summary>Saved songs</summary><ul id="saved" class="songs"></ul></details>
+</section>
+
+<section class="card">
+  <h3>The station</h3>
+  <div class="switch" role="radiogroup" aria-label="Kind of station">
+    <button role="radio" data-kind="vocal">Songs</button><button role="radio" data-kind="unhinged">Comedy</button><button role="radio" data-kind="instrumental">No singing</button></div>
+  <h4>Songs about</h4>
+  <div id="topics" class="chips"></div>
+  <form id="addtopic"><input id="topic" maxlength="80" placeholder="A wedding you were late for" aria-label="Something to sing about" autocomplete="off"><button>Add</button></form>
+  <h4>Sound</h4>
+  <p id="sound" class="dim"></p>
+  <label class="check"><input id="clean" type="checkbox"> Keep it clean</label>
+</section>
+</div>
+</main>
+
+<div id="hosts" popover>
+  <h3>Who's on air</h3>
+  <div class="switch" role="radiogroup" aria-label="Who's on air"><button role="radio" data-host="rakim">Rakim</button><button role="radio" data-host="luna">Luna</button><button role="radio" data-host="both">Both</button></div>
+  <div id="casting"></div>
+</div>
+
+<div id="settings" popover>
+  <h3>Under the hood</h3>
+  <p id="livenote" class="dim"></p>
+  <dl id="numbers"></dl>
+</div>
+
+<div id="toast" role="status"></div>
 <script type="module" src="app.js"></script>
 </html>

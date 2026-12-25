@@ -71,7 +71,9 @@ if __name__ == "__main__":
         if os.environ["SPEECH_PROVIDER"] == "mock":
             print("No voice files yet, so the RJ mumbles. Run scripts/get_models.py once.")
         providers, ears = config.load_providers(), Ears()
-        for thing in (providers.speech, ears):  # ready before anybody speaks
+        print("The RJs speak live." if providers.live else "The RJs use the voices on this computer.")
+        # The live voice hears and speaks by itself. The others load when it is unavailable
+        for thing in () if providers.live else (providers.speech, ears):
             if hasattr(thing, "load"):
                 threading.Thread(target=_warm_up, args=(thing,), daemon=True).start()
         print(f"Open http://127.0.0.1:{args.port}   (Ctrl+C to stop)")

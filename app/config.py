@@ -8,6 +8,7 @@ from .providers.acestep import AceStep
 from .providers.base import LanguageProvider, MusicProvider, SpeechProvider
 from .providers.faulty import Faulty
 from .providers.gemini import Gemini
+from .providers.live import Live
 from .providers.mock_language import MockLanguage
 from .providers.mock_music import MockMusic
 from .providers.mock_speech import MockSpeech
@@ -47,6 +48,7 @@ class Providers:
     music: MusicProvider
     language: LanguageProvider
     speech: SpeechProvider
+    live: Live | None = None  # speaks and listens directly. Without it, the other three do the same in steps
 
 
 def _build(kind: str, options: dict, default: str):
@@ -58,6 +60,11 @@ def _build(kind: str, options: dict, default: str):
     return Faulty(provider, delay, fail) if delay or fail else provider
 
 
+def _live() -> Live | None:
+    wanted = os.getenv("LIVE", "on").strip().lower() not in ("off", "0", "no", "false")
+    return Live() if wanted and os.getenv("LANGUAGE_PROVIDER") == "gemini" and os.getenv("GEMINI_API_KEY", "").strip() else None
+
+
 def load_providers() -> Providers:
     return Providers(music=_build("MUSIC", MUSIC, "mock"), language=_build("LANGUAGE", LANGUAGE, "rules"),
-                     speech=_build("SPEECH", SPEECH, "mock"))
+                     speech=_build("SPEECH", SPEECH, "mock"), live=_live())

@@ -74,14 +74,13 @@ def fake_join(folder, seconds):
 @pytest.fixture
 def make(tmp_path, monkeypatch):
     monkeypatch.setattr(station_module, "finish", fake_finish)
-    monkeypatch.setattr(station_module, "render_blend", lambda old, new, change, folder: fake_join(folder, change.seconds))
     monkeypatch.setattr(station_module, "render_bed", lambda old, change, seconds, folder: fake_join(folder, seconds))
     monkeypatch.setattr(config, "BUFFER", 2)
     monkeypatch.setattr(config, "PAUSED_BUFFER", 4)
     made = []
 
-    async def build(music=None, language=None, speech=None, **kw):
-        s = Station(Providers(music or FakeMusic(), language or MockLanguage(), speech or QuickTalker()), folder=tmp_path, clock=Clock(SPEED), seed=1, **kw)
+    async def build(music=None, language=None, speech=None, live=None, **kw):
+        s = Station(Providers(music or FakeMusic(), language or MockLanguage(), speech or QuickTalker(), live), folder=tmp_path, clock=Clock(SPEED), seed=1, **kw)
         s.events = s.subscribe()
         s.events._maxsize = 0  # nobody reads it until the end
         await s.start()
@@ -120,18 +119,7 @@ async def test_plays_on_without_dead_air(make):
     await until(lambda: s.metrics.songs_played >= 5, 600)
     assert s.metrics.dead_air_s == 0 and s.metrics.saved_played == 1
     changes = events(s, "next")
-    assert len(changes) >= 4 and any(e["voices"] for e in changes) and any(e["glide"] is None for e in changes)
-
-
-async def test_blends_when_asked_to(make, tmp_path):
-    s = await make(second_versions=False)
-    assert s.transition == "crossfade"
-    s.set_transition("blend")
-    await until(lambda: s.metrics.songs_played >= 4, 600)
-    assert s.metrics.dead_air_s == 0
-    blends = [e["glide"]["seconds"] for e in events(s, "next")[1:] if not e["voices"]]  # the first change was planned before the switch
-    assert blends and all(10 < x < 22 for x in blends)
-    assert Station(s.providers, folder=tmp_path).transition == "blend"  # remembered
+    assert len(changes) >= 4 and any(e["voices"] for e in changes) and any(e["join"] is None for e in changes)
 
 
 async def test_correction_drops_old_songs_and_is_heard_in_the_next_one(make):
@@ -256,7 +244,7 @@ async def test_seeking_back_keeps_the_song_that_was_promised_next(make):
 
 async def test_next_during_a_talk_segment_starts_the_song(make):
     s = await make(second_versions=False)
-    await until(lambda: s.now.glide and s.now.glide.voices and s.now.began - s.air() > 2, 900)
+    await until(lambda: s.now.join and s.now.began - s.air() > 2, 900)
     song = s.now.track
     s.next()
     assert s.now.track is song and s.now.began - s.air() < 1
@@ -319,16 +307,16 @@ async def test_old_files_are_deleted(make, monkeypatch):
     assert all(t.path.exists() for t in s.tracks().values())
 
 
-def test_variation_stays_blendable():
+def test_variation_is_small():
     import random
 
-    from app.transitions import MAX_KEY_DISTANCE, key_distance
+    from app.transitions import key_distance
     rng = random.Random(0)
     for key in ("C major", "F# minor", "Bb minor", "Eb major"):
         s = StationState(key=key, bpm=120, station_type=StationType.vocal)
         for _ in range(20):
             v = vary(s, rng)
-            assert 117 <= v.bpm <= 123 and key_distance(s.key, v.key) <= MAX_KEY_DISTANCE
+            assert 117 <= v.bpm <= 123 and key_distance(s.key, v.key) <= 1
 
 
 # ---- pausing, the line-up and saved songs ----
@@ -432,7 +420,7 @@ async def test_talk_segments_every_two_or_three_songs_fit_over_the_music(make):
     for e in events(s, "next"):
         if e["voices"]:
             first, last = e["voices"][0], e["voices"][-1]
-            assert first["after"] > 0.5 and last["after"] + last["seconds"] < e["glide"]["seconds"]
+            assert first["after"] > 0.5 and last["after"] + last["seconds"] < e["join"]["seconds"]
             assert {v["host"] for v in e["voices"]} == {"Rakim", "Luna"}
 
 
@@ -476,13 +464,205 @@ async def test_the_radio_goes_on_without_a_voice(make):
     assert s.metrics.dead_air_s == 0
 
 
-async def test_a_failed_join_becomes_a_crossfade(make, monkeypatch):
+async def test_a_failed_talk_segment_becomes_a_crossfade(make, monkeypatch):
     s = await make(second_versions=False)
-    s.set_transition("blend")
+    s.set_crossfade(7)
 
     def broken(*a):
         raise RuntimeError("no join")
-    monkeypatch.setattr(station_module, "render_blend", broken)
     monkeypatch.setattr(station_module, "render_bed", broken)
     await until(lambda: s.metrics.songs_played >= 4, 700)
-    assert s.metrics.dead_air_s == 0 and all(e["glide"] is None and e["change"]["bars"] == 0 for e in events(s, "next"))
+    assert s.metrics.dead_air_s == 0 and all(e["join"] is None for e in events(s, "next"))
+    assert {e["change"]["fade_s"] for e in events(s, "next")[1:]} == {7}
+
+
+async def test_the_crossfade_can_be_turned_off_and_is_remembered(make, tmp_path):
+    s = await make(second_versions=False)
+    s.set_crossfade(0)
+    await until(lambda: s.metrics.songs_played >= 4, 700)
+    assert s.metrics.dead_air_s < 0.5 and min(e["change"]["fade_s"] for e in events(s, "next")) < 0.05
+    assert Station(s.providers, folder=tmp_path).crossfade_s == 0
+
+
+# ---- keeping promises about when a change is heard ----
+
+async def test_a_correction_calls_off_the_old_style_song_that_was_next(make):
+    s = await make(second_versions=False)
+    await until(lambda: s.coming and s.coming["track"].source == "new" and s.now.track.source == "new" and s.coming["at"] - s.air() > 2.5, 600)
+    promised, song, position = s.coming["track"], s.now.track, s.now.position(s.air())
+    await s.say("switch to metal")
+    assert s.coming is None and promised not in s.queue and s.now.track is song
+    assert 0 <= s.now.position(s.air() + 0.4) - position < 3  # carries on from where it was
+    await until(lambda: s.now.track is not song, 200)
+    assert s.now.track is not promised and s.metrics.dead_air_s == 0
+
+
+async def test_says_when_another_song_has_to_come_first(make):
+    s = await make(FakeMusic(20), second_versions=False)
+    await until(lambda: len(s.queue) == 2 and s.now.track.source == "new")
+    s.metrics.making_s = [20.0]
+    song = s.now.track
+    s.seek(song.id, 5)
+    reply = await s.say("switch to metal")
+    assert not reply["arrives"]["another_first"] and 20 < reply["arrives"]["in_s"] < 60
+    s.seek(song.id, song.analysis.end - 12)
+    reply = await s.say("switch to jazz")
+    assert reply["arrives"]["another_first"] and any(reply["lines"][-1]["text"].endswith(x) for x in station_module.MEANWHILE)
+    await until(lambda: s.now.track.source == "saved", 60)  # the song till then
+    await until(lambda: s.now.track.state.genre == "jazz" and s.now.track.source == "new", 100)
+    assert s.metrics.dead_air_s == 0
+
+
+async def test_the_song_that_was_asked_for_is_introduced(make):
+    s = await make(second_versions=False)
+    await until(lambda: len(s.queue) == 2)
+    await s.say("switch to metal")
+    await until(lambda: s.coming and s.coming["track"].state.genre == "metal" and s.coming["track"].source == "new", 300)
+    said = [v["text"] for v in s.coming["join"].voices]
+    assert len(said) == 1
+    await until(lambda: s.metrics.songs_played >= 5, 600)
+    songs = [e for e in events(s, "next") if e["voices"] and e["track"]["genre"] == "metal"]
+    assert songs[0]["voices"][0]["text"] == said[0] and s._awaited is None
+
+
+async def test_the_pages_controls_change_the_station_without_a_word(make):
+    s = await make(second_versions=False)
+    out = s.tune(StatePatch(genre="jazz", clean_mode=True, add_topics=["a lost umbrella"]))
+    assert s.state.genre == "jazz" and s.state.clean_mode and out["arrives"]["in_s"] > 0 and not events(s, "voice")
+    s.tune(StatePatch(remove_topics=["a lost umbrella"]))
+    assert s.state.topics == ()
+    assert s.tune(StatePatch(genre="jazz")) == {"changes": [], "notes": [], "arrives": None}
+
+
+# ---- the live voice ----
+
+class FakeTalk:
+    def __init__(self, live, host):
+        self.live, self.host, self.closed = live, host, False
+
+    async def send(self, said):
+        self.said = said
+        self.live.said.append((self.host.name, said))
+
+    async def events(self, do=None):
+        script = self.live.script(self.host.name, self.said)
+        if isinstance(self.said, bytes):
+            yield "listener", "make it jazz"
+        for kind, what in script:
+            if isinstance(what, Exception):
+                raise what
+            if kind == "do":
+                self.live.results.append(do(*what))
+            else:
+                yield kind, what
+            await asyncio.sleep(0)
+
+    async def close(self):
+        self.closed = True
+
+
+class FakeLive:
+    name = "fake live"
+    ready = True
+
+    def __init__(self, script):
+        self.script, self.said, self.results, self.opened = script, [], [], []
+
+    async def answering(self, host, others, state, context):
+        self.opened.append(FakeTalk(self, host))
+        return self.opened[-1]
+
+    async def aside(self, host, others, state, context):
+        return await self.answering(host, others, state, context)
+
+    async def perform(self, event, hosts, state, details, rng, context):
+        return [station_module.Clip(hosts[0].name, f"live {event}", np.zeros(24000, np.float32))]
+
+
+JAZZ = [("do", ("radio", {"genre": "jazz"})), ("words", "Jazz, "), ("sound", b"\0" * 9600), ("words", "then."), ("sound", b"\0" * 9600)]
+
+
+@pytest.mark.parametrize("said", ["make it jazz", b"\1" * 32000])
+async def test_the_live_voice_answers_and_changes_the_station(make, said):
+    live = FakeLive(lambda host, said: JAZZ)
+    s = await make(live=live, second_versions=False)
+    await until(lambda: s.hello)
+    assert s.hello[0]["text"] == "live welcome"
+    s.listen()
+    reply = await s.converse(said)
+    assert s.state.genre == "jazz" and reply["text"] == "make it jazz" and reply["lines"] == [{"host": "Rakim", "text": "Jazz, then."}]
+    assert "genre: pop → jazz" in live.results[0] and "another song till then" in live.results[0] or "next song" in live.results[0]
+    assert len(live.opened) == 1  # the line opened when the button went down was used
+    order = [e["kind"] for e in s.events._queue if e["kind"] in ("listener", "understood", "speech", "speech_end", "heard")]
+    assert order == ["listener", "understood", "speech", "speech", "speech_end", "heard"] or order == ["understood", "listener", "speech", "speech", "speech_end", "heard"]
+    await until(lambda: s.coming and s.coming["track"].state.genre == "jazz", 300)
+    assert s.coming["join"].voices[0]["text"] == "live arrival"
+
+
+async def test_the_live_voice_is_told_when_nothing_changed(make):
+    live = FakeLive(lambda host, said: [("do", ("radio", {"genre": "pop"})), ("words", "It is pop."), ("sound", b"\0" * 9600)])
+    s = await make(live=live, second_versions=False)
+    await s.say("play pop")
+    assert "Nothing changed" in live.results[0] and s.state.revision == 0
+
+
+@pytest.mark.parametrize("script", [[("x", ProviderError("hung up"))], [("x", RateLimited("quota"))]])
+async def test_without_the_live_voice_the_old_way_answers(make, script):
+    s = await make(live=FakeLive(lambda host, said: script), second_versions=False)
+    reply = await s.say("switch to metal")
+    assert s.state.genre == "metal" and reply["understood_by"] == "rules" and reply["lines"]
+    assert await s.converse(b"\1" * 32000) is None  # spoken: the web server turns it into text first
+
+
+async def test_a_change_made_before_the_live_voice_fails_is_still_acknowledged(make):
+    s = await make(live=FakeLive(lambda host, said: [*JAZZ[:1], ("x", ProviderError("hung up"))]), second_versions=False)
+    reply = await s.say("make it jazz")
+    assert s.state.genre == "jazz" and s.state.revision == 1 and reply["lines"]
+
+
+async def test_talking_over_the_live_voice_silences_it_but_keeps_the_change(make):
+    s = None
+
+    def script(host, said):
+        yield JAZZ[0]
+        s.hush()
+        yield from JAZZ[1:]
+    s = await make(live=FakeLive(script), second_versions=False)
+    await s.say("make it jazz")
+    assert s.state.genre == "jazz" and not events(s, "speech")
+
+
+async def test_two_live_hosts(make, monkeypatch):
+    monkeypatch.setattr(station_module, "CHIME_IN", 1)
+    live = FakeLive(lambda host, said: [("words", f"{host} here."), ("sound", b"\0" * 9600)])
+    s = await make(live=live, second_versions=False)
+    s.set_hosts(["rakim", "luna"])
+    reply = await s.say("Luna, how was your day?")
+    assert [x["host"] for x in reply["lines"]] == ["Luna", "Rakim"] and "Luna here." in live.said[-1][1]
+    live.script = lambda host, said: [("do", ("hand_over", {}))] if host == "Rakim" else [("words", "Me?"), ("sound", b"\0" * 9600)]
+    monkeypatch.setattr(station_module, "CHIME_IN", -1)
+    for _ in range(4):
+        assert [x["host"] for x in (await s.converse(b"\1" * 32000))["lines"]] == ["Luna"]
+
+
+async def test_bringing_on_the_other_live_host(make):
+    live = FakeLive(lambda host, said: [("do", ("radio", {"action": "host", "target": "luna"})), ("words", "Fine."), ("sound", b"\0" * 9600)] if host == "Rakim"
+                    else [("words", "Hello!"), ("sound", b"\0" * 9600)])
+    s = await make(live=live, second_versions=False)
+    reply = await s.say("get your colleague")
+    assert [x["host"] for x in reply["lines"]] == ["Rakim", "Luna"] and [h.name for h in s.rjs] == ["Luna"]
+
+
+async def test_a_line_nobody_uses_is_closed(make, monkeypatch):
+    monkeypatch.setattr(station_module, "WARM_S", 0.05)
+    live = FakeLive(lambda host, said: JAZZ)
+    s = await make(live=live, second_versions=False)
+    s.listen()
+    await asyncio.sleep(0.15)
+    assert live.opened[0].closed and not s._warm
+
+
+async def test_the_chosen_voice_is_remembered(make, tmp_path):
+    s = await make(second_versions=False)
+    assert s.set_voice("rakim", "en-ca-techagent-4") and s.rjs[0].live == "en-ca-techagent-4" and not s.set_voice("rakim", "en-ie-training-1")
+    assert Station(s.providers, folder=tmp_path).rjs[0].live == "en-ca-techagent-4"
