@@ -1,0 +1,96 @@
+import json
+
+import httpx
+import pytest
+from fastapi.testclient import TestClient
+
+from app.config import Providers
+from app.main import create_app
+from app.models import SongRequest, StationState
+from app.providers.acestep import AceStep
+from app.providers.base import NotReady, ProviderError
+from app.providers.faulty import Faulty
+from app.providers.mock_language import MockLanguage
+from app.providers.mock_music import MockMusic
+from app.providers.mock_speech import MockSpeech
+from app.station import Station
+
+
+@pytest.fixture
+def client(tmp_path):
+    slow = Faulty(MockMusic(), delay_s=60)
+    with TestClient(create_app(Station(Providers(slow, MockLanguage(), MockSpeech()), folder=tmp_path))) as c:
+        yield c
+
+
+def test_page_state_audio_and_messages(client):
+    assert "Switch on" in client.get("/").text
+    now = client.get("/api/state").json()["now"]["track"]
+    assert client.get(now["url"]).content[:3] in (b"ID3", b"\xff\xfb\x94") or client.get(now["url"]).status_code == 200
+    reply = client.post("/api/say", json={"text": "switch to metal"}).json()
+    assert reply["changes"] and client.get("/api/state").json()["state"]["genre"] == "metal"
+    assert client.post("/api/say", json={"text": ""}).status_code == 422
+    assert client.get("/audio/../../.env").status_code == 404 and client.get("/audio/nope").status_code == 404
+    assert client.post("/api/rate", json={"track_id": "nope", "choice": "a"}).status_code == 404
+
+
+def test_live_updates(client):
+    with client.websocket_connect("/ws") as ws:
+        assert ws.receive_json()["kind"] == "snapshot"
+        client.post("/api/say", json={"text": "faster"})
+        assert "heard" in [ws.receive_json()["kind"] for _ in range(4)]
+
+
+def test_other_websites_and_hosts_are_refused(client):
+    evil = {"origin": "https://evil.example"}
+    assert client.post("/api/say", json={"text": "faster"}, headers=evil).status_code == 403
+    assert client.get("/api/state", headers={"host": "evil.example"}).status_code == 400
+    with pytest.raises(Exception):
+        with client.websocket_connect("/ws", headers=evil) as ws:
+            ws.receive_json()
+
+
+def acestep(status=1, seen=None):
+    """A stand-in for the music server."""
+    async def answer(request):
+        if seen is not None:
+            seen.append((request.method, request.url.path, request.content))
+        path = request.url.path
+        if path == "/release_task":
+            return httpx.Response(200, json={"data": {"task_id": "t1"}})
+        if path == "/query_result":
+            result = json.dumps([{"file": "/v1/audio?path=C%3A%2Ftmp%2Fa.flac"}])
+            return httpx.Response(200, json={"data": [{"status": status, "result": result if status == 1 else "[]"}]})
+        if path == "/radio/song":
+            assert request.url.params["path"] == "C:/tmp/a.flac"
+            return httpx.Response(200, json={"lines": [{"text": "hi", "start": 1, "end": 2}], "vocal_db": [-20]})
+        return httpx.Response(200, content=b"fLaC")
+    return AceStep("http://music", transport=httpx.MockTransport(answer))
+
+
+async def test_acestep_fetches_the_song_and_tidies_up(tmp_path):
+    seen = []
+    song = await acestep(seen=seen).generate(SongRequest(state=StationState(), seconds=90), tmp_path)
+    assert song.path.read_bytes() == b"fLaC" and song.vocal_db == [-20] and song.lyric_lines
+    assert seen[-1][:2] == ("DELETE", "/radio/song")
+    body = json.loads(seen[0][2])
+    assert body["thinking"] is True and body["use_random_seed"] is False
+    seen.clear()
+    await acestep(seen=seen).generate(SongRequest(state=StationState(station_type="instrumental")), tmp_path)
+    assert json.loads(seen[0][2])["thinking"] is False and json.loads(seen[0][2])["lyrics"] == "[Instrumental]"
+
+
+async def test_acestep_failures(tmp_path, monkeypatch):
+    with pytest.raises(ProviderError, match="song failed"):
+        await acestep(status=2).generate(SongRequest(state=StationState()), tmp_path)
+    monkeypatch.setattr("app.providers.acestep.time_limit", lambda *a: 0.1)
+    monkeypatch.setattr("app.providers.acestep.POLL_S", 0.02)
+    stuck = acestep(status=0)
+    with pytest.raises(ProviderError, match="no song after"):
+        await stuck.generate(SongRequest(state=StationState()), tmp_path)
+    assert stuck._abandoned == "t1"  # the next song waits for it
+
+    async def refuse(request):
+        raise httpx.ConnectError("refused")
+    with pytest.raises(NotReady):
+        await AceStep("http://music", transport=httpx.MockTransport(refuse)).generate(SongRequest(state=StationState()), tmp_path)

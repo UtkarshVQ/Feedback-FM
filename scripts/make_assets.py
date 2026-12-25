@@ -1,4 +1,4 @@
-"""Build the saved audio in assets/: jingles, tuning static and fallback tracks.
+"""Build the saved audio in assets/: tuning static and fallback tracks.
 
     .venv/Scripts/python scripts/make_assets.py
 
@@ -17,8 +17,8 @@ import soundfile as sf
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from app.audio import RATE, fade, normalise_peak, trim_end_silence, write  # noqa: E402
-from app.providers.mock_music import _noise, _tone  # noqa: E402
+from app.analysis import LyricLine, analyse  # noqa: E402
+from app.audio import RATE, fade, normalise_peak, soften, trim_end_silence, write  # noqa: E402
 
 ASSETS = ROOT / "assets"
 CLIPS = ROOT / "step0" / "output"
@@ -54,48 +54,35 @@ def make_static():
     write(ASSETS / "static.wav", fade(normalise_peak(hiss + crackle + whistle * (np.sin(2 * np.pi * 1.3 * t) > 0), 0.5), 0.05, 0.3))
 
 
-def make_jingles():
-    rng = np.random.default_rng(3)
-    tunes = {"jingle_bells": [(0, 72), (0.15, 76), (0.3, 79), (0.45, 84)],
-             "jingle_rise": [(0, 60), (0.12, 64), (0.24, 67), (0.36, 71), (0.48, 76), (0.6, 79)],
-             "jingle_late_night": [(0, 67), (0.25, 63), (0.5, 70), (0.75, 65)]}
-    for name, notes in tunes.items():
-        out = np.zeros(int(2.4 * RATE))
-        for at, midi in notes:
-            f = 440 * 2 ** ((midi - 69) / 12)
-            note = _tone(f, 1.4, [1, 0.5, 0.3, 0.15, 0.1], decay=3.5) + 0.3 * _tone(f * 1.005, 1.4, [1, 0.3], decay=3)
-            i = int(at * RATE)
-            out[i:i + len(note)] += note[: len(out) - i]
-        out[: int(0.1 * RATE)] += _noise(rng, 0.1, 50)[: int(0.1 * RATE)] * 0.5
-        write(ASSETS / f"{name}.wav", fade(normalise_peak(out, 0.7), 0.002, 0.2))
-    return [f"{n}.wav" for n in tunes]
-
-
 def make_fallbacks():
-    tracks = []
+    tracks, analyses = [], {}
     for clip, title, genre, bpm, key, instruments, vocals in FALLBACKS:
         clip = clip if "/" in clip else f"{INSTRUMENTAL}/{clip}"
         audio, rate = sf.read(CLIPS / f"{clip}.flac", always_2d=True)
         assert rate == RATE
-        audio = fade(normalise_peak(trim_end_silence(audio)), 0.01, 0.2)
+        audio = soften(trim_end_silence(audio), 1.0 if "drum and bass" in genre else 0.3)
+        audio = fade(normalise_peak(audio), 0.01, 0.2)
         name = re.sub(r"^\d+_", "", Path(clip).name)
         file = f"fallback/{'' if clip.startswith(INSTRUMENTAL) else 'sung_'}{name}.mp3"
         assert file not in [t["file"] for t in tracks], f"two tracks would be saved as {file}"
         (ASSETS / "fallback").mkdir(parents=True, exist_ok=True)
         sf.write(ASSETS / file, audio, RATE, format="MP3", compression_level=0.35)
         tracks.append(dict(file=file, title=title, seconds=round(len(audio) / RATE, 2), genre=genre, bpm=bpm, key=key,
-                           instruments=instruments, vocals=vocals))
+                           instruments=instruments, vocals=vocals, comedy="leftovers" in name))
+        timing = CLIPS / f"{clip}.lyrics.json"
+        data = json.loads(timing.read_text(encoding="utf-8")) if timing.exists() else {}
+        analyses[file] = analyse(audio, bpm, vocals, [LyricLine(**x) for x in data.get("lines", [])], data.get("vocal_db")).model_dump()
         print(f"{file}: {len(audio) / RATE:.1f}s, {(ASSETS / file).stat().st_size / 1e6:.1f}MB")
+    (ASSETS / "analysis.json").write_text(json.dumps(analyses), encoding="utf-8")
     return tracks
 
 
 if __name__ == "__main__":
     manifest = ASSETS / "library.json"
     make_static()
-    jingles = make_jingles()
     if CLIPS.exists():
         fallbacks = make_fallbacks()
     else:
         print("Step 0 clips not found, keeping the existing fallback tracks")
         fallbacks = json.loads(manifest.read_text(encoding="utf-8"))["fallbacks"]
-    manifest.write_text(json.dumps({"static": "static.wav", "jingles": jingles, "fallbacks": fallbacks}, indent=1), encoding="utf-8")
+    manifest.write_text(json.dumps({"static": "static.wav", "fallbacks": fallbacks}, indent=1), encoding="utf-8")

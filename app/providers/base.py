@@ -1,5 +1,6 @@
 """What every provider must do. Mock and real versions are interchangeable."""
 
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Protocol
 
@@ -14,6 +15,10 @@ class RateLimited(ProviderError):
     """Out of free quota for now."""
 
 
+class NotReady(ProviderError):
+    """Still starting up. Not a failure, just try again soon."""
+
+
 class MusicProvider(Protocol):
     name: str
 
@@ -25,7 +30,9 @@ class LanguageProvider(Protocol):
 
     async def interpret(self, text: str, state: StationState) -> Interpretation: ...
 
-    async def write_lyrics(self, state: StationState, seconds: float, seed: int) -> Lyrics: ...
+    async def write_lyrics(self, state: StationState, seconds: float, seed: int, avoid: Sequence[str] = ()) -> Lyrics:
+        """`avoid` is the titles of recent songs."""
+        ...
 
     async def dj_line(self, event: DjEvent, state: StationState, details: list[str], seed: int) -> str: ...
 

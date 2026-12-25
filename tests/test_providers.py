@@ -6,7 +6,7 @@ import soundfile as sf
 
 from app import config
 from app.audio import RATE, trim_end_silence
-from app.lyrics import load, natural_length
+from app.lyrics import cliches, load, natural_length
 from app.models import DjEvent, Lyrics, SongRequest, StationState
 from app.providers.base import ProviderError
 from app.providers.faulty import Faulty
@@ -76,7 +76,7 @@ async def test_lyrics_fit_short_songs():
 
 async def test_lyrics_match_the_station():
     lang = MockLanguage()
-    assert (await lang.write_lyrics(StationState(genre="chill rap"), 135, 1)).title == "Unexpected Item"
+    assert (await lang.write_lyrics(StationState(genre="chill rap"), 135, 1)).title in ("Slow Week", "Seen It")
     assert (await lang.write_lyrics(StationState(genre="r&b", station_type="unhinged"), 135, 1)).title == "Who Ate My Leftovers"
 
 
@@ -125,3 +125,8 @@ def test_song_length_follows_the_words():
     songs = {s.title: natural_length(s.text) for s in load("comedy") + load("topic")}
     assert all(60 <= n <= 150 for n in songs.values())
     assert songs["Unexpected Item"] < 110 and natural_length("[Verse]\nHi") == 60
+
+
+def test_saved_radio_songs_avoid_stock_phrases():
+    assert cliches("Neon shadows whispering into the night") == ["into the night", "neon", "shadows", "whispering"]
+    assert {s.title: cliches(s.text) for s in load("radio") if cliches(s.text)} == {}

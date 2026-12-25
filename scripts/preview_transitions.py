@@ -16,7 +16,6 @@ sys.path.insert(0, str(ROOT))
 
 from app.analysis import LyricLine, analyse  # noqa: E402
 from app.audio import RATE  # noqa: E402
-from app.library import Library  # noqa: E402
 from app.mixdown import plain_crossfade, preview  # noqa: E402
 from app.transitions import plan  # noqa: E402
 
@@ -27,6 +26,11 @@ SONGS = {"radio/pop_short": 116, "radio/chill_rap": 86, "radio/dnb_a": 174, "rad
          "comedy/leftovers_first_words": 84, "comedy/leftovers_new_words": 84, "comedy/metal_one_screw": 138,
          "comedy/rap_unexpected_item": 86, "comedy/dnb_pigeon": 174, "comedy/disco_gym": 118, "comedy/afrobeats_mute": 104,
          "comedy/rock_reply_all": 128}
+
+# old song, new song, and for a correction: how far into the old song the listener asked
+PAIRS = [("comedy/disco_gym", "comedy/metal_one_screw", None), ("comedy/afrobeats_mute", "comedy/dnb_pigeon", 30),
+         ("comedy/metal_one_screw", "comedy/leftovers_first_words", 40), ("radio/pop_short", "radio/rock", None),
+         ("radio/rock", "radio/chill_rap", 70), ("radio/dnb_a", "radio/dnb_b", None)]
 
 
 def load(item):
@@ -40,7 +44,6 @@ if __name__ == "__main__":
     OUT.mkdir(parents=True, exist_ok=True)
     with ThreadPoolExecutor(4) as pool:
         songs = dict(pool.map(load, SONGS.items()))
-    library = Library()
     plans = {(a, b): plan(songs[a][1], songs[b][1]) for a, b in permutations(songs, 2)}
     counts = {}
     for t in plans.values():
@@ -48,24 +51,12 @@ if __name__ == "__main__":
         counts[reason] = counts.get(reason, 0) + 1
     print(counts)
 
-    # The longest blends between different songs, then a jingle, and two corrections made mid-song
-    blends = sorted((p for p in plans if plans[p].kind == "blend"), key=lambda p: -plans[p].fade_s)
-    chosen, used = [], set()
-    for a, b in blends:
-        if len(chosen) < 4 and a not in used and b not in used:
-            chosen.append((a, b, plans[a, b], None))
-            used |= {a, b}
-    a, b = "comedy/disco_gym", "comedy/metal_one_screw"
-    chosen.append((a, b, plans[a, b], library.jingles[0]))
-    a, b = "comedy/afrobeats_mute", "comedy/dnb_pigeon"
-    chosen.append((a, b, plan(songs[a][1], songs[b][1], big_change=True, leave_after=30), library.static))
-    a, b = "comedy/metal_one_screw", "comedy/leftovers_first_words"
-    chosen.append((a, b, plan(songs[a][1], songs[b][1], big_change=True, leave_after=40), library.static))
+    chosen = [(a, b, plan(songs[a][1], songs[b][1], big_change=after is not None, leave_after=after)) for a, b, after in PAIRS]
 
     cards = []
-    for i, (a, b, t, effect) in enumerate(chosen, 1):
+    for i, (a, b, t) in enumerate(chosen, 1):
         (x, xa), (y, ya) = songs[a], songs[b]
-        sf.write(OUT / f"{i}.flac", preview(x, xa, y, ya, t, sf.read(effect)[0] if effect else None), RATE)
+        sf.write(OUT / f"{i}.flac", preview(x, xa, y, ya, t), RATE)
         sf.write(OUT / f"{i}_plain.flac", plain_crossfade(x, xa, y, ya), RATE)
         title = f"{i}. {a.split('/')[1]} to {b.split('/')[1]}"
         print(title, t.model_dump())

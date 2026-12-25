@@ -145,7 +145,7 @@ def heard_vocals(vocal_db: list[float], step_s: float = 0.1, join: float = 1.0) 
             spans[-1][1] = i
         else:
             spans.append([i, i])
-    spans = [(round(a * step_s, 2), round((b + 1) * step_s, 2)) for a, b in spans if (b - a + 1) * step_s >= 0.6]
+    spans = [(round(float(a * step_s), 2), round(float((b + 1) * step_s), 2)) for a, b in spans if (b - a + 1) * step_s >= 0.6]
     unclear = float(np.mean(np.abs(db - level) < 4))
     return spans, round(max(0.0, 1 - 2 * unclear), 2)
 

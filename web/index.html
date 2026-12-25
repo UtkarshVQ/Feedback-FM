@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI radio</title>
+<link rel="icon" href="data:,">
+<style>
+  :root { color-scheme: dark; --paper: #f1e4cf; --dim: #c9b191; --edge: #5a4636; --lamp: #f0a44b }
+  body { font: 16px/1.45 system-ui; max-width: 760px; margin: 2rem auto; padding: 0 1rem; background: #1c1612; color: var(--paper) }
+  h1 { font-size: 1.1rem; margin: 0 0 1rem; color: var(--dim); font-weight: 600 }
+  h2 { font-size: 1.7rem; margin: 0; line-height: 1.2 }
+  p { margin: .3rem 0 } small, .dim { color: var(--dim) }
+  section { border-top: 1px solid var(--edge); padding: 1rem 0 }
+  button, input { font: inherit; color: inherit; background: #2b211a; border: 1px solid var(--edge); border-radius: 6px; padding: .55rem .9rem }
+  button { cursor: pointer } button:hover { border-color: var(--lamp) } button:disabled { opacity: .45; cursor: default }
+  :focus-visible { outline: 2px solid var(--lamp); outline-offset: 2px }
+  #on { background: var(--lamp); color: #1c1612; font-weight: 600; border-color: var(--lamp) }
+  form { display: flex; gap: .5rem } #text { flex: 1; min-width: 0 }
+  .row { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; margin-top: .6rem }
+  progress { width: 100%; height: 6px; accent-color: var(--lamp) }
+  #line { min-height: 1.5em; font-size: 1.15rem } #rj { font-size: 1.1rem }
+  #talk { list-style: none; padding: 0; margin: .5rem 0; max-height: 16rem; overflow: auto } #talk li { padding: .4rem 0; border-bottom: 1px solid #33271f }
+  audio { height: 32px; max-width: 100% }
+</style>
+<h1>AI radio (early version: the RJ is text only for now)</h1>
+<div class="row"><button id="on">Switch on</button>
+  <label class="dim">Volume <input id="volume" type="range" min="0" max="1" step="0.01" value="0.9"></label></div>
+<section>
+  <h2 id="title">Off air</h2>
+  <p class="dim" id="about"></p>
+  <progress id="progress" value="0" max="1" aria-label="Song position"></progress>
+  <p id="line" aria-live="off"></p>
+  <p class="dim" id="next"></p>
+</section>
+<section>
+  <p id="rj" aria-live="polite"></p>
+  <form id="say"><input id="text" maxlength="500" placeholder="Tell the RJ: switch to rock, a bit slower, sing about my cat" aria-label="Message to the RJ" autocomplete="off"><button>Send</button></form>
+  <div class="row"><button data-say="more like this">More like this</button><button data-say="keep this vibe">Keep this vibe</button>
+    <button data-say="undo" id="undo">Undo</button><button data-say="skip">Skip</button></div>
+  <ul id="talk"></ul>
+</section>
+<section><p id="station" class="dim"></p><div id="versions"></div></section>
+<section><small id="numbers"></small></section>
+<script type="module" src="app.js"></script>
+</html>

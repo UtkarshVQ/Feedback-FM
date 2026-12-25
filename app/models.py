@@ -77,16 +77,20 @@ class StatePatch(BaseModel):
     clean_mode: bool | None = None
 
 
+Action = Literal["undo", "more_like_this", "keep_vibe", "skip"]
+
+
 class Interpretation(BaseModel):
     """How a listener's message was understood."""
 
     patch: StatePatch
+    action: Action | None = None
     notes: list[str] = []  # contradictions, or things we could not act on
     source: str = "rules"
 
     @property
     def understood(self) -> bool:
-        return self.patch != StatePatch()
+        return self.action is not None or self.patch != StatePatch()
 
 
 class Lyrics(BaseModel):
@@ -108,7 +112,9 @@ class GeneratedSong(BaseModel):
     provider: str
     cost_usd: float = 0.0
     title: str | None = None
-    # Only the mock knows these for certain. Real songs are analysed in step 2.
+    # Real songs come with lyric timings and how loud the singing is. Only the mock knows for certain.
+    lyric_lines: list[dict] = []
+    vocal_db: list[float] | None = None
     true_vocal_spans: list[tuple[float, float]] | None = None
 
 

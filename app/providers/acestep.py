@@ -1,0 +1,97 @@
+"""Real songs from ACE-Step, running as its own server (music_server/launch.py)."""
+
+import asyncio
+import json
+import os
+import time
+import uuid
+from pathlib import Path
+from urllib.parse import parse_qs, urlparse
+
+import httpx
+
+from ..models import GeneratedSong, SongRequest
+from ..prompts import style_prompt
+from .base import NotReady, ProviderError
+
+POLL_S = 0.5
+
+
+def time_limit(seconds: float, has_vocals: bool) -> float:
+    """About twice what each length took in testing (see step0/REPORT.md)."""
+    return 45 + 0.8 * seconds if has_vocals else 25 + 0.3 * seconds
+
+
+class AceStep:
+    name = "acestep"
+
+    def __init__(self, url: str | None = None, transport: httpx.AsyncBaseTransport | None = None):
+        self._http = httpx.AsyncClient(base_url=url or os.getenv("ACESTEP_URL", "http://127.0.0.1:8001"), timeout=30, transport=transport)
+        self._abandoned: str | None = None  # a job we gave up on but which still has the GPU
+
+    async def _call(self, method: str, path: str, **kw) -> httpx.Response:
+        try:
+            r = await self._http.request(method, path, **kw)
+            r.raise_for_status()
+            return r
+        except httpx.ConnectError as e:
+            raise NotReady("the music server isn't answering yet") from e
+        except httpx.HTTPError as e:
+            raise ProviderError(f"music server: {type(e).__name__} {e}") from e
+
+    async def _wait(self, task: str, limit_s: float) -> dict | None:
+        """The finished job, or None if it is still going when time runs out."""
+        deadline = time.monotonic() + limit_s
+        while time.monotonic() < deadline:
+            job = (await self._call("POST", "/query_result", json={"task_id_list": [task]})).json()["data"][0]
+            if job["status"] != 0:
+                return job
+            await asyncio.sleep(POLL_S)
+        return None
+
+    async def generate(self, request: SongRequest, folder: Path) -> GeneratedSong:
+        state, sings = request.state, request.state.has_vocals
+        if self._abandoned:  # jobs can't be cancelled, so let the old one finish first
+            old = await self._wait(self._abandoned, 60)
+            if old is None:
+                raise ProviderError("an earlier song is still stuck on the GPU")
+            self._abandoned = None
+            await self._fetch(old, None)
+        limit = time_limit(request.seconds, sings)
+        task = (await self._call("POST", "/release_task", json={
+            "prompt": style_prompt(state), "lyrics": request.lyrics.text if sings and request.lyrics else "[Instrumental]",
+            "vocal_language": "en", "audio_duration": request.seconds, "bpm": state.bpm, "key_scale": state.key, "time_signature": "4",
+            "thinking": sings,  # the language model plans vocal songs; instrumentals are better and faster without it
+            "use_cot_caption": False, "use_cot_language": False, "inference_steps": 8, "batch_size": 1,
+            "audio_format": "flac", "use_random_seed": False, "seed": request.seed,
+        })).json()["data"]["task_id"]
+        try:
+            job = await self._wait(task, limit)
+        except (asyncio.CancelledError, ProviderError):
+            self._abandoned = task
+            raise
+        if job is None:
+            self._abandoned = task
+            raise ProviderError(f"no song after {limit:.0f}s")
+        path = folder / f"{uuid.uuid4().hex}.flac"
+        details = await self._fetch(job, path)
+        if details is None:
+            raise ProviderError(f"song failed: {str(job)[:300]}")
+        return GeneratedSong(path=path, seconds=request.seconds, provider=self.name, title=request.lyrics.title if request.lyrics else None,
+                             lyric_lines=details.get("lines", []), vocal_db=details.get("vocal_db"))
+
+    async def _fetch(self, job: dict, path: Path | None) -> dict | None:
+        """Copy the song to `path` (or drop it if None), then delete the server's copy."""
+        items = json.loads(job.get("result") or "[]")
+        url = items[0].get("file") if items else None
+        if job["status"] != 1 or not url:
+            return None
+        served = parse_qs(urlparse(url).query).get("path", [""])[0]
+        details = {}
+        if path:
+            audio = await self._call("GET", url)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            await asyncio.to_thread(path.write_bytes, audio.content)
+            details = (await self._call("GET", "/radio/song", params={"path": served})).json()
+        await self._call("DELETE", "/radio/song", params={"path": served})
+        return details

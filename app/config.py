@@ -2,18 +2,23 @@
 
 import os
 from dataclasses import dataclass
+from pathlib import Path
 
+from .providers.acestep import AceStep
 from .providers.base import LanguageProvider, MusicProvider, SpeechProvider
 from .providers.faulty import Faulty
 from .providers.mock_language import MockLanguage
 from .providers.mock_music import MockMusic
 from .providers.mock_speech import MockSpeech
 
-FIRST_SONG_S = 75  # the first song after a correction: short, so the change arrives sooner
+FIRST_SONG_S = 75     # the first song after a correction: short, so the change arrives sooner
+BUFFER = 2            # songs kept ready
+COMBINE_S = 1.5       # corrections closer together than this make one new song, not several
+DATA = Path(__file__).resolve().parent.parent / "data"
 SONG_S = (60, 150)  # later songs are as long as their lyrics need: see lyrics.natural_length
 
-# Real providers are added here: ACE-Step in step 3, Gemini and Kokoro in step 4
-MUSIC = {"mock": MockMusic}
+# Real providers are added here: Gemini and Kokoro in step 4
+MUSIC = {"mock": MockMusic, "acestep": AceStep}
 LANGUAGE = {"rules": MockLanguage}
 SPEECH = {"mock": MockSpeech}
 

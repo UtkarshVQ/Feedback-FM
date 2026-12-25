@@ -65,6 +65,9 @@ def _find(pattern, names, clause):
     return found, pattern.sub(lambda m: " " * len(m[0]), clause)
 
 
+COMEDY = {"unhinged", "deranged", "bonkers", "comedy", "funny", "joke song", "joke songs"}
+
+
 def _amount(clause):
     if re.search(r"\b(bit|little|slightly|touch|tad)\b", clause):
         return 1.07
@@ -73,10 +76,26 @@ def _amount(clause):
     return 1.15
 
 
+ACTIONS = {
+    "undo": r"(undo|go back|put it back|change it back|never ?mind)( that| it| the last (one|change))?",
+    "more_like_this": r"((play |give me |do )?more (like this|of this|songs like this)( one)?|(i )?(love|like) this( one| song)?)",
+    "keep_vibe": r"(keep|hold|stay (on|with)) (this|the) (vibe|sound|mood)|(keep it|stay) like this|don'?t change (a thing|anything)",
+    "skip": r"(skip|next)( this| it)?( song| one| track)?( please)?",
+}
+
+
+def find_action(text: str) -> str | None:
+    """Whole-message commands only, so "more like this but faster" is still read as a change."""
+    clean = re.sub(r"[.!,]|\bplease\b", "", text.replace("’", "'").lower()).strip()
+    return next((name for name, pattern in ACTIONS.items() if re.fullmatch(pattern, clean)), None)
+
+
 def parse(text: str, state: StationState) -> Interpretation:
+    if action := find_action(text):
+        return Interpretation(patch=StatePatch(), action=action)
     raw = " " + re.sub(r"\s+", " ", text.replace("’", "'")).strip() + " "
     p, notes = StatePatch(), []
-    vocals_on = vocals_off = unhinged = False
+    vocals_on = vocals_off = unhinged = serious = False
 
     # Topics first, so words inside a topic aren't read as instructions
     def take_topic(m):
@@ -120,13 +139,15 @@ def parse(text: str, state: StationState) -> Interpretation:
     for clause in re.split(r"[.;!?]|\bbut\b|\bthen\b|\binstead\b", low):
         if re.search(r"\bbeatless\b", clause):
             banned.append("drums")
-        for m in re.finditer(r"\b(vocals?|singing|singer|lyrics|voices?|sing|instrumentals?|unhinged|deranged|bonkers)\b", clause):
+        for m in re.finditer(r"\b(vocals?|singing|singer|lyrics|voices?|sing|instrumentals?|unhinged|deranged|bonkers|comedy|funny|joke songs?|serious|normal)\b", clause):
             off = _cue(clause, m.start(), m.end(), None) in ("neg", "less")
             word = m[1]
             if word.startswith("instrumental"):
                 vocals_on, vocals_off = vocals_on or off, vocals_off or not off
-            elif word in ("unhinged", "deranged", "bonkers"):
-                unhinged, vocals_on = unhinged or not off, vocals_on or off
+            elif word in ("serious", "normal"):
+                serious = serious or not off
+            elif word in COMEDY:
+                unhinged, serious = unhinged or not off, serious or off
             else:
                 vocals_on, vocals_off = vocals_on or not off, vocals_off or off
         found, clause = _find(GENRE_RE, GENRE_NAMES, clause)
@@ -170,7 +191,7 @@ def parse(text: str, state: StationState) -> Interpretation:
         p.station_type = StationType.instrumental
     elif (vocals_on or p.add_topics) and state.station_type is StationType.instrumental:
         p.station_type = StationType.vocal
-    elif vocals_on and re.search(r"\b(not|less|no more)\b.*\b(unhinged|deranged|bonkers)\b", low):
+    elif serious and state.station_type is StationType.unhinged:
         p.station_type = StationType.vocal
 
     result = Interpretation(patch=p, notes=notes)

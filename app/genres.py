@@ -31,9 +31,9 @@ GENRES = {
                  {"synth": "eerie bell melody", "synth bass": "sliding 808 bass", "drums": "crisp rolling hi-hats"}),
     "drum and bass": Genre(["liquid drum and bass", "liquid dnb", "liquid", "drum & bass", "drum n bass", "dnb", "d&b"],
                            174, "F minor", ["dreamy"], ["synth pads", "piano", "synth bass", "drums"],
-                           "liquid drum and bass, flowing, soulful and weightless",
+                           "liquid drum and bass, flowing, soulful and weightless, soft warm mix",
                            "airy soulful female vocal with long reverb",
-                 {"synth pads": "lush airy pads", "piano": "soulful piano chords", "synth bass": "smooth deep sub bass", "drums": "silky rolling breakbeats"}),
+                 {"synth pads": "lush airy pads", "piano": "soulful piano chords", "synth bass": "smooth deep sub bass", "drums": "soft rolling breakbeats with gentle rounded hi-hats"}),
     "heavy drum and bass": Genre(["neurofunk", "jump up", "jungle", "heavy dnb"], 174, "E minor", ["aggressive"],
                                  ["synth bass", "synth", "drums"],
                                  "heavy dancefloor drum and bass, huge drops", "commanding vocal hook, MC shouts",
@@ -71,8 +71,8 @@ GENRES = {
                    "glittering disco, four on the floor, dance floor groove", "joyful diva vocal, group harmonies",
                  {"bass": "octave-jumping bass", "drums": "four on the floor drums", "strings": "sweeping disco strings", "electric guitar": "choppy rhythm guitar"}),
     "r&b": Genre(["rnb", "r and b", "slow jam"], 84, "D minor", ["smooth"], ["electric piano", "bass", "drums"],
-                 "slow jam R&B, late night", "smooth soulful male vocal, layered harmonies",
-                 {"electric piano": "warm electric piano", "bass": "deep bass", "drums": "finger snaps and soft drums"}),
+                 "slow jam R&B", "smooth soulful male vocal",
+                 {"electric piano": "warm electric piano", "bass": "deep bass", "drums": "finger snaps"}),
     "soul": Genre(["motown"], 96, "A minor", ["warm"], ["organ", "bass", "drums", "horns"],
                   "classic soul, live room warmth", "big gospel-tinged lead vocal",
                  {"organ": "churchy organ", "horns": "bright horn stabs", "drums": "warm live drums"}),
@@ -176,3 +176,6 @@ OPPOSITES = {
 
 def family(name: str) -> set[str]:
     return {name, *FAMILIES.get(name, [])}
+
+
+NOTE_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]

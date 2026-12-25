@@ -31,15 +31,15 @@ def test_similar_songs_blend_outside_the_singing_with_bars_lined_up():
     (song(), song(key="F# major"), "clash"), (song(vocals=[(10, 99.5)]), song(), "no room"),
     (song(), song(vocals=[(0.5, 90)]), "no room"), (song(), song(bars=[]), "no room"),
 ])
-def test_everything_else_lets_the_song_end_first(old, new, reason):
+def test_everything_else_is_a_wash_after_the_singing(old, new, reason):
     t = plan(old, new)
-    assert t.kind == "jingle" and reason in t.why
-    assert t.out_at >= old.vocals[-1][1] and t.out_at + t.fade_s <= old.end
+    assert t.kind == "wash" and reason in t.why
+    assert t.out_at >= min(old.vocals[-1][1], old.end - 2) and t.out_at < old.end
+    assert 0 < t.enter_after < t.fade_s  # the songs always overlap: no silence
 
 
-def test_big_changes_use_the_rj_or_static():
-    assert plan(song(), song(), big_change=True, rj_has_line=True).kind == "rj"
-    assert plan(song(), song(), big_change=True).kind == "static"
+def test_big_changes_are_washes_even_when_the_beats_match():
+    assert plan(song(), song(), big_change=True).kind == "wash"
 
 
 @pytest.mark.parametrize("asked_at, leaves_at", [
@@ -79,9 +79,15 @@ def test_the_rj_stays_off_the_singing():
     assert rj_windows(song(vocal_confidence=0)) == []
 
 
+def test_long_intros_are_skipped_into():
+    t = plan(song(), song(bpm=100, vocals=[(30, 80)]))
+    assert 18 <= t.in_at < 30 and t.in_at in song(bpm=100).bars
+    assert plan(song(), song(bpm=100)).in_at == 0
+
+
 def test_long_outros_are_cut_short():
     old = song(vocals=[(10, 50)])
     for new in (song(), song(bpm=100)):
         assert plan(old, new).out_at <= 50 + MAX_OUTRO_S
     instrumental = song(vocals=[], vocal_confidence=1)
-    assert plan(instrumental, song(bpm=100)).out_at == instrumental.end
+    assert plan(instrumental, song(bpm=100)).out_at == instrumental.end - 6

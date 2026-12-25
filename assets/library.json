@@ -1,10 +1,5 @@
 {
  "static": "static.wav",
- "jingles": [
-  "jingle_bells.wav",
-  "jingle_rise.wav",
-  "jingle_late_night.wav"
- ],
  "fallbacks": [
   {
    "file": "fallback/lofi.mp3",
@@ -18,7 +13,8 @@
     "drums",
     "upright bass"
    ],
-   "vocals": false
+   "vocals": false,
+   "comedy": false
   },
   {
    "file": "fallback/funk.mp3",
@@ -34,7 +30,8 @@
     "horns",
     "clavinet"
    ],
-   "vocals": false
+   "vocals": false,
+   "comedy": false
   },
   {
    "file": "fallback/house.mp3",
@@ -48,7 +45,8 @@
     "synth bass",
     "organ"
    ],
-   "vocals": false
+   "vocals": false,
+   "comedy": false
   },
   {
    "file": "fallback/jazz_trio.mp3",
@@ -62,7 +60,8 @@
     "upright bass",
     "drums"
    ],
-   "vocals": false
+   "vocals": false,
+   "comedy": false
   },
   {
    "file": "fallback/synthwave.mp3",
@@ -76,7 +75,8 @@
     "synth bass",
     "drums"
    ],
-   "vocals": false
+   "vocals": false,
+   "comedy": false
   },
   {
    "file": "fallback/rock.mp3",
@@ -90,7 +90,8 @@
     "bass",
     "drums"
    ],
-   "vocals": false
+   "vocals": false,
+   "comedy": false
   },
   {
    "file": "fallback/cinematic.mp3",
@@ -104,7 +105,8 @@
     "brass",
     "timpani"
    ],
-   "vocals": false
+   "vocals": false,
+   "comedy": false
   },
   {
    "file": "fallback/leftovers.mp3",
@@ -118,7 +120,8 @@
     "bass",
     "percussion"
    ],
-   "vocals": true
+   "vocals": true,
+   "comedy": true
   },
   {
    "file": "fallback/sung_pop_short.mp3",
@@ -132,7 +135,8 @@
     "bass",
     "drums"
    ],
-   "vocals": true
+   "vocals": true,
+   "comedy": false
   },
   {
    "file": "fallback/sung_chill_rap.mp3",
@@ -146,7 +150,8 @@
     "bass",
     "drums"
    ],
-   "vocals": true
+   "vocals": true,
+   "comedy": false
   },
   {
    "file": "fallback/sung_dnb_a.mp3",
@@ -161,7 +166,8 @@
     "synth bass",
     "drums"
    ],
-   "vocals": true
+   "vocals": true,
+   "comedy": false
   },
   {
    "file": "fallback/sung_dnb_b.mp3",
@@ -176,7 +182,8 @@
     "synth bass",
     "drums"
    ],
-   "vocals": true
+   "vocals": true,
+   "comedy": false
   },
   {
    "file": "fallback/sung_rock.mp3",
@@ -190,7 +197,8 @@
     "bass",
     "drums"
    ],
-   "vocals": true
+   "vocals": true,
+   "comedy": false
   },
   {
    "file": "fallback/sung_metal.mp3",
@@ -204,7 +212,8 @@
     "bass",
     "drums"
    ],
-   "vocals": true
+   "vocals": true,
+   "comedy": false
   },
   {
    "file": "fallback/sung_afrobeats.mp3",
@@ -219,7 +228,8 @@
     "electric guitar",
     "drums"
    ],
-   "vocals": true
+   "vocals": true,
+   "comedy": false
   }
  ]
 }

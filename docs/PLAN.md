@@ -7,7 +7,9 @@ Stop after every step: explain the key decisions, say how to test it, commit.
 - ACE-Step runs as a separate process in its own folder and environment.
 - One GPU job at a time. ACE-Step can't cancel a job, so outdated results are discarded and the newest revision goes first.
 - Bind to localhost, keep keys server-side, delete old audio automatically.
-- Songs are complete, sung and funny: played straight on vocal stations, absurd on unhinged ones. Instrumentals only when asked for.
+- Songs are complete, sung, regular radio songs. Comedy is its own station (called "unhinged" in the code), and instrumentals play only when asked for.
+- Lyrics avoid machine-sounding phrases: everyday situations, specific details, plain speech. `app/lyrics/cliches.txt` lists what to avoid, and Gemini's lyrics will be checked against it.
+- Songs always flow into each other. No jingles, dings, silence or hard cuts.
 - Song length follows the lyrics (`natural_length`), 60 to 150 seconds, so the band doesn't play on alone. The first song after a correction is about 75.
 - The host is a person, not a text box: the RJ speaks, listens and reacts (see below).
 - Drums can be turned down but not banned: the music model adds a beat whatever the prompt says.
@@ -38,11 +40,12 @@ After listening:
 
 ## Step 1: models, mocks and saved audio
 - Station state: genre, BPM, key, mood, instruments, exclusions, plus station type (instrumental, vocal, unhinged; default vocal), topics and clean mode.
-- Mock music, LLM, lyrics and speech. Fallback tracks and jingles.
+- Mock music, LLM, lyrics and speech. Fallback tracks.
 
 ### Step 1b: changes after listening
 - Vocal by default, longer songs, 30 genres. Each genre has its own style wording in `app/genres.py`, turned into the music model's prompt by `app/prompts.py`.
-- Second listen: the straight radio songs were "mid", so saved songs are comedy again. The new Leftovers was worse than the first; its style wording had become general ("polished radio-ready production"), so genres now have vivid wording for each instrument. `step0/comedy_songs.py` compares the two.
+- Second listen: the new Leftovers was worse than the first. Short, vivid style wording won over longer versions.
+- Third listen: comedy moved to its own station. Radio lyrics were rewritten to sound less machine-made. The original Leftovers is still the favourite, so `step0/new_songs.py` continues that recording instead of remaking it. Drum and bass gets its harsh highs turned down (`soften` in `app/audio.py`), and every song loses a faint 15kHz whistle the model adds.
 - `step0/radio_songs.py` makes a full-length listening set with those prompts. The favourites become the fallback tracks, which are mostly instrumental today.
 - Measured with the 0.6B LM: 75 seconds of music takes about 36 seconds to make, 120-150 seconds takes 43-51. Suggested timeouts: 100 and 150 seconds.
 
@@ -50,27 +53,30 @@ After listening:
 Done:
 - `app/analysis.py` measures tempo, bar lines, key, loudness, silence and looping, with confidence for tempo and key.
 - The music server separates the vocals from each finished song (about 3 seconds on the GPU) to find where the singing is. ACE-Step's own lyric timings stretch over intros and solos, so they are only used for which line is when, and tightened to the singing.
-- `app/transitions.py` holds every transition rule. `app/mixdown.py` renders them, and `scripts/preview_transitions.py` makes a listening page.
-- Long outros are left 12 seconds after the last word.
+- `app/transitions.py` holds every transition rule. Two kinds: a **blend** lines up the beats when tempo and key fit; otherwise a **wash** melts the old song into its own reverb while the new one rises underneath. `app/mixdown.py` renders them, and `scripts/preview_transitions.py` makes a listening page.
+- Long outros are left 12 seconds after the last word, and long intros skipped into.
 
 ## Step 3: station engine
-- ACE-Step adapter: DiT only for instrumentals, LM for vocals.
-- Two songs buffered. Corrections sent close together are combined. First song after a correction is about 75 seconds, later ones as long as their lyrics need. If `looping` is above 0.9 on a song with vocals, or the singing is missing, make it again.
-- Timeouts come from the step 0 results.
-- Undo, "more like this" and "keep this vibe".
-- Two versions of a song only when the buffer is healthy; any correction takes priority over the second version.
-- Metrics: RJ reply time and audible change time measured separately, plus buffer, failures, cost.
+Done:
+- `app/providers/acestep.py` talks to the music server. Jobs can't be cancelled, so one that runs too long is waited for before the next starts.
+- `app/station.py` keeps two songs ready. The server owns the clock, so every open page hears the same thing.
+- A correction drops outdated songs, waits 1.5 seconds for more corrections, then makes a song of up to 75 seconds. The current song plays on until it is ready, then leaves at the next break in the singing (but no song plays for under 20 seconds). Dropped songs are kept for a while in case of an undo.
+- Undo, skip, "more like this" and "keep this vibe". Otherwise tempo and key wander slightly from song to song.
+- Second versions are made only when the buffer is full, and any correction goes first.
+- Saved songs fill in whenever nothing is ready. Songs that are mostly silent, not sung, or stuck in a loop are thrown away.
+- `data/log.jsonl` records everything; the page shows reply time, time to audible change, failures, dead air and cost.
+- A plain page in `web/` plays it. The real interface is step 5.
 
 ## Step 4: real LLM, lyrics, and the RJ's voice and ears
 - Gemini turns messages into station changes plus a spoken reply; rate limits fall back to the parser.
-- Gemini writes original lyrics: verse and chorus tags, a strong hook, length matched to the song. Comedy with a running joke and a twist, in the style of "Who Ate My Leftovers". If it is rate limited, use a saved set of original lyrics.
+- Gemini writes original lyrics: verse and chorus tags, a strong hook, length matched to the song. Everyday, specific and plainly put for the main station, checked against `cliches.txt`; comedy with a running joke and a twist, in the style of "Who Ate My Leftovers", for the comedy station. If it is rate limited, use a saved set of original lyrics.
 - Listener topic suggestions go through the same safety check as lyrics.
 - Safety check on topics, lyrics and style prompts: no real artists as a style ("sounds like X" becomes a description of the genre), no jokes about real private people. Clean mode also blocks swearing and adult themes.
 - Kokoro gives the RJ a voice, on CPU. Whisper gives the RJ ears, also on CPU.
 - Listen to a few voices each for Rakim and Luna and pick.
 
 ## Step 5: player and radio interface
-Hold-to-talk and text box, music dipping and interrupting the RJ, tuning dial with static, now playing, lyrics, how each correction was understood, topic box, station type switch, clean mode, version A/B rating.
+Hold-to-talk and text box, music dipping and interrupting the RJ, tuning dial with static (only while turning the dial, never between songs), now playing, lyrics, how each correction was understood, topic box, station type switch, clean mode, version A/B rating.
 
 ## Step 6: evaluation
 - 40 test corrections (vague, contradictory); expected answers written or approved by the owner.

@@ -130,6 +130,16 @@ def song_details(path: str) -> dict:
     return _song_details.get(path, {"lines": [], "error": "no details for this song"})
 
 
+def forget_song(path: str) -> dict:
+    """Delete a song the radio has copied. Their server would keep every song forever."""
+    target, folder = Path(path).resolve(), Path(app.state.temp_audio_dir).resolve()
+    if folder in target.parents and target.suffix in (".flac", ".wav", ".mp3"):
+        target.unlink(missing_ok=True)
+        _song_details.pop(path, None)
+        return {"deleted": True}
+    return {"deleted": False}
+
+
 def vram(reset: bool = False) -> dict:
     """Peak GPU memory since the last reset, as PyTorch sees it."""
     handler = app.state.handler
@@ -147,6 +157,7 @@ def vram(reset: bool = False) -> dict:
 
 app.add_api_route("/radio/vram", vram, methods=["GET"])
 app.add_api_route("/radio/song", song_details, methods=["GET"])
+app.add_api_route("/radio/song", forget_song, methods=["DELETE"])
 
 if __name__ == "__main__":
     uvicorn.run(app, host="127.0.0.1", port=args.port, workers=1)

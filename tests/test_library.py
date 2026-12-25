@@ -13,8 +13,8 @@ def test_saved_files_play_and_match_the_manifest():
         assert abs(len(audio) / rate - t.seconds) < 0.2, t.file
         tail = audio[-int(1.0 * rate):]
         assert np.sqrt((tail**2).mean()) > 1e-4, f"{t.file} ends in dead air"
-    for path in [*lib.jingles, lib.static]:
-        assert np.abs(sf.read(path)[0]).max() > 0.1
+    assert np.abs(sf.read(lib.static)[0]).max() > 0.1
+    assert set(lib.analysis) == {t.file for t in lib.fallbacks}
 
 
 def test_picks_the_closest_track():
@@ -23,7 +23,7 @@ def test_picks_the_closest_track():
 
 def test_instrumental_stations_get_instrumental_tracks():
     assert not lib.pick_fallback(StationState(genre="r&b", bpm=84, station_type="instrumental")).vocals
-    assert lib.pick_fallback(StationState(genre="r&b", bpm=84, station_type="vocal")).vocals
+    assert lib.pick_fallback(StationState(genre="r&b", bpm=84, station_type="unhinged")).vocals
 
 
 def test_respects_bans_when_it_can():
@@ -36,3 +36,8 @@ def test_avoids_repeats_but_never_runs_out():
         recent.append(lib.pick_fallback(s, recent).file)
     assert len(set(recent)) == len(lib.fallbacks)
     assert lib.pick_fallback(s, recent)
+
+
+def test_comedy_stays_on_comedy_stations():
+    assert not any(lib.pick_fallback(StationState(genre=g)).comedy for g in ("r&b", "soul", "pop"))
+    assert lib.pick_fallback(StationState(genre="r&b", bpm=84, station_type="unhinged")).comedy

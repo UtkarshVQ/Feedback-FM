@@ -31,10 +31,10 @@ SONGS = [
     ("leftovers_full", "r&b", "Who Ate My Leftovers", 120, 307, None),
 ]
 
-def make(folder_name, songs):
+def make(folder_name, songs, extra=None):
     folder = OUT / folder_name
     folder.mkdir(parents=True, exist_ok=True)
-    lyrics = {s.title: s.text for where in (HERE / "lyrics" / "radio", "comedy") for s in load(where)}
+    lyrics = {s.title: s.text for where in (HERE / "lyrics" / "radio", "comedy", "radio") for s in load(where)}
     rows, cards = [], []
     server = Server("lm", "int8", "off")
     try:
@@ -50,6 +50,8 @@ def make(folder_name, songs):
                          f'<audio controls preload="none" src="{name}.flac"></audio>'
                          f"<p><small>{seconds}s, {clip['bpm']} BPM asked for, {row['gen_s']}s to generate {html.escape(problem)}</small></p>"
                          f"<details><summary>Lyrics</summary><pre>{html.escape(clip['lyrics'])}</pre></details></section>")
+        if extra:
+            cards += extra(server, folder, rows)
     finally:
         server.stop()
     (folder / "results.json").write_text(json.dumps(rows, indent=1), encoding="utf-8")

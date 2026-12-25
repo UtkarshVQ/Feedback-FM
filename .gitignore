@@ -3,3 +3,4 @@ __pycache__/
 .env
 *.log
 step0/output/
+data/

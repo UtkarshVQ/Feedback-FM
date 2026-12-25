@@ -128,3 +128,24 @@ def test_opposite_moods_replace_each_other():
 def test_the_sentence_from_the_plan():
     state, _ = after("slower, no drums, more Rhodes")
     assert state.bpm < 78 and "drums" not in state.instruments and "electric piano" in state.instruments
+
+
+@pytest.mark.parametrize("text, action", [
+    ("undo", "undo"), ("Undo that!", "undo"), ("more like this", "more_like_this"), ("I love this song", "more_like_this"),
+    ("keep this vibe", "keep_vibe"), ("skip", "skip"), ("next song please", "skip"),
+])
+def test_station_commands(text, action):
+    result = parse(text, BASE)
+    assert result.action == action and result.understood
+
+
+def test_a_command_with_a_change_is_a_change():
+    result = parse("more like this but faster", BASE)
+    assert result.action is None and result.patch.tempo_factor > 1
+
+
+def test_comedy_is_its_own_station():
+    funny, _ = after("play some comedy songs", SINGING)
+    assert funny.station_type is StationType.unhinged
+    assert after("back to normal songs", funny)[0].station_type is StationType.vocal
+    assert after("no more comedy", funny)[0].station_type is StationType.vocal

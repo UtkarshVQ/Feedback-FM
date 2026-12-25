@@ -1,7 +1,7 @@
 """Saved original songs, used without a Gemini key or when Gemini is unavailable.
 
 Each .txt file is a full song for 90-150 seconds of music. The first line is
-"# Title | genres it suits". comedy = the usual songs,
+"# Title | genres it suits". radio = the usual songs, comedy = unhinged stations,
 topic = written around whatever the listener asked for.
 """
 
@@ -53,3 +53,17 @@ def natural_length(text: str) -> int:
         elif line.strip():
             seconds += 2.9 if rapped else 4.3
     return round(min(150, max(60, seconds)))
+
+
+def _cliche_pattern() -> re.Pattern:
+    lines = (HERE / "cliches.txt").read_text(encoding="utf-8").splitlines()
+    phrases = [re.escape(x.strip()).replace(r"\*", r"\w*") for x in lines if x.strip() and not x.startswith("#")]
+    return re.compile(r"\b(?:" + "|".join(phrases) + r")\b", re.IGNORECASE)
+
+
+CLICHES = _cliche_pattern()
+
+
+def cliches(text: str) -> list[str]:
+    """Stock phrases found in some lyrics. Used to check what Gemini writes."""
+    return sorted({m.lower() for m in CLICHES.findall(text)})
