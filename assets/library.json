@@ -116,9 +116,25 @@
    "comedy": false
   },
   {
+   "file": "fallback/sung_leftovers_long.mp3",
+   "band_file": "fallback/sung_leftovers_long.band.mp3",
+   "title": "Who Ate My Leftovers",
+   "seconds": 77.36,
+   "genre": "r&b",
+   "bpm": 84,
+   "key": "D minor",
+   "instruments": [
+    "electric piano",
+    "bass",
+    "percussion"
+   ],
+   "vocals": true,
+   "comedy": true
+  },
+  {
    "file": "fallback/leftovers.mp3",
    "band_file": "fallback/leftovers.band.mp3",
-   "title": "Who Ate My Leftovers",
+   "title": "Who Ate My Leftovers (Short Version)",
    "seconds": 41.09,
    "genre": "r&b",
    "bpm": 84,

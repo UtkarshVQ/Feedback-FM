@@ -122,6 +122,8 @@ def plan(old: SongAnalysis, new: SongAnalysis, leave_after: float | None = None)
 
     first_word = new.vocals[0][0] - VOCAL_MARGIN_S if new.vocals and new.vocal_confidence >= MIN_VOCAL_CONFIDENCE else new.end
     before_singing = [i for i, b in enumerate(new.bars) if b <= first_word]
+    if first_word == new.end:  # nobody sings: glide over its opening bars, not its whole length
+        before_singing = before_singing[: new_bars + 1]
     if before_singing and before_singing[-1] >= new_bars:  # a real intro, long enough to use as it is
         arrive = before_singing[-1]
         intro_from, in_at = new.bars[arrive - new_bars], new.bars[arrive]

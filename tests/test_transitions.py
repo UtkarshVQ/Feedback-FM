@@ -39,6 +39,12 @@ def test_a_real_intro_is_used_and_ends_when_the_glide_does():
     assert t.in_at - t.intro_from == pytest.approx(t.bars * 240 / 100)
 
 
+@pytest.mark.parametrize("confidence", [0, 1])
+def test_an_instrumental_is_joined_near_its_start(confidence):
+    t = plan(song(), song(vocals=[], vocal_confidence=confidence))
+    assert t.intro_from == 0 and 10 < t.in_at < 22
+
+
 def test_a_song_that_starts_singing_at_once_is_played_from_the_top():
     t = plan(song(), song(vocals=[(0.5, 90)]))
     assert t.intro_from is None and t.in_at == 0

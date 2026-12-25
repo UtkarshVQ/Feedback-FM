@@ -76,6 +76,7 @@ Done:
 - Between songs the RJ speaks over the glide, which never has vocals, and only if the words fit.
 - Pause, a visible line-up with remove, saved songs (`data/saved/`, never deleted automatically), and requests by name.
 - Without Gemini the parser now also knows "keep tempo at 75", "keep it slow", vocoders, about 60 artists and wishes about the lyrics (which need Gemini to take effect).
+- With no page open for a minute the station pauses itself, so it doesn't keep the GPU busy for nobody.
 - Not yet tried with a real Gemini key: tests use a stand-in for Google's server.
 
 ## Step 5: player and radio interface

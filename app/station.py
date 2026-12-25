@@ -45,6 +45,7 @@ CROSSFADE_S = 4.0       # what players do if a glide couldn't be made
 LINK_EVERY = 2          # the RJ speaks between songs about this often
 LINK_SPARE_S = 0.8      # the RJ stops talking this long before the next singer may start
 KEEP_SPEECH = 20
+AWAY_S = 60             # with no page open for this long, pause: songs nobody hears only heat up the GPU
 MIN_PLAY_S = 20.0       # a correction never cuts a song shorter than this: a few seconds of a song sounds like a mistake
 SHELF = 4               # discarded songs kept in case of an undo
 KEEP_PLAYED = 3         # finished songs kept on disk, for players that are a little behind
@@ -218,6 +219,8 @@ class Station:
         self._played_since_talk = 0
         self._paused_at: float | None = None
         self._paused_total = 0.0
+        self._away = False                   # paused because nobody was listening
+        self._alone_since: float | None = None
         self._prepared: Prepared | None = None
         self._speech: dict[str, Path] = {}   # newest last
         self._speaking: asyncio.Task | None = None
@@ -233,6 +236,7 @@ class Station:
             old.unlink(missing_ok=True)
         t = self.air()
         first = self._saved_track()
+        self._recent_saved.append(first.saved_as)
         self.now = Playing(first, t, first.analysis.start)
         self._count_play(first)
         welcome = await self.backup_language.talk("welcome", self.state, [], self.rng.randrange(10**6), self.context())
@@ -386,7 +390,7 @@ class Station:
     def resume(self) -> None:
         if self.paused:
             self._paused_total += self.clock.now() - self._paused_at
-            self._paused_at = None
+            self._paused_at, self._away, self._alone_since = None, False, None
             self._last_tick = self.air()
             self._publish("resumed")
 
@@ -438,6 +442,8 @@ class Station:
             return "I don't have that one. I can only play songs I've made or you've saved.", False
         if found == self.now.track.title and not self.coming:
             return f"{found} is on right now. Listen closer.", True
+        if self.coming and found == self.coming["track"].title:
+            return f"{found} is already on its way.", True
         track = next((t for t in [*self.queue, *self.shelf, *reversed(self.played)] if t.title == found and t.path.exists()), None)
         if track is None:
             saved = next(s for s in self.library.everything if s.title == found)
@@ -551,7 +557,7 @@ class Station:
 
     def _enough(self) -> int:
         """How many songs to keep ready. A pause is a chance to get further ahead."""
-        return config.PAUSED_BUFFER if self.paused else config.BUFFER
+        return config.PAUSED_BUFFER if self.paused and not self._away else config.BUFFER
 
     def _ready(self) -> int:
         return sum(not t.requested for t in self.queue)
@@ -586,7 +592,7 @@ class Station:
                 continue
             second = None
             if self._ready() >= self._enough():
-                second = next((t for t in self.queue if not t.other_tried and t.source == "new" and not t.requested), None) if self.second_versions else None
+                second = next((t for t in self.queue if not t.other_tried and t.source == "new" and not t.requested), None) if self.second_versions and not self._away else None
                 if second is None:
                     await self._wake.wait()
                     continue
@@ -678,6 +684,14 @@ class Station:
             await self.clock.sleep(TICK_S)
             if self.paused:
                 continue
+            if self._listeners:
+                self._alone_since = None
+            elif self._alone_since is None:
+                self._alone_since = self.clock.now()
+            elif self.clock.now() - self._alone_since > AWAY_S:
+                self.pause()
+                self._away = True
+                continue
             self._measure()
             t = self.air()
             if self.coming:
@@ -749,7 +763,7 @@ class Station:
         self._played_since_talk = 0 if voices else self._played_since_talk + 1
         if track in self.queue:
             self.queue.remove(track)
-        elif track.source == "saved":
+        if track.source == "saved":
             self._recent_saved.append(track.saved_as)
         self.coming = {"track": track, "change": p.change, "at": at, "glide": made, "voices": voices}
         if track.requested or track.source == "new" and sound_of(track.state) == sound_of(self.state):
@@ -793,8 +807,9 @@ class Station:
             self.metrics.dead_air_s += min(gone, t - ended)
 
     def _saved_track(self) -> Track:
-        """The closest saved song, for when nothing new is ready."""
-        return self._as_track(self.library.pick_fallback(self.state, list(self._recent_saved)))
+        """The closest saved song, for when nothing new is ready. Never the one that's already on."""
+        on_now = [self.now.track.saved_as] if self.now else []
+        return self._as_track(self.library.pick_fallback(self.state, [*self._recent_saved, *on_now]))
 
     def _as_track(self, s: SavedTrack) -> Track:
         played_as = StationState(genre=s.genre, bpm=s.bpm, key=s.key, instruments=tuple(s.instruments), moods=tuple(s.moods),
@@ -839,6 +854,8 @@ class Station:
     def subscribe(self) -> asyncio.Queue:
         q = asyncio.Queue(maxsize=200)
         self._listeners.add(q)
+        if self._away:  # welcome back
+            self.resume()
         return q
 
     def unsubscribe(self, q: asyncio.Queue) -> None:

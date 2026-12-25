@@ -199,7 +199,8 @@ async def test_music_never_stops_when_every_song_fails(make, fail):
     s = await make(FakeMusic(1, fail))
     await until(lambda: s.metrics.songs_played >= 4, 700)
     assert s.metrics.dead_air_s == 0 and s.metrics.saved_played == s.metrics.songs_played
-    assert len({e["track"]["title"] for e in events(s, "next")}) >= 3
+    titles = [e["track"]["title"] for e in events(s, "next")]
+    assert len(set(titles)) >= 3 and s.library.pick_fallback(s.state).title not in titles  # not the song it opened with
 
 
 async def test_recovers_after_failures(make):
@@ -279,6 +280,22 @@ async def test_pause_stops_time_but_not_the_band(make):
     assert s.metrics.dead_air_s == 0
 
 
+async def test_rests_when_nobody_is_listening(make, monkeypatch):
+    monkeypatch.setattr(station_module, "AWAY_S", 5)
+    s = await make(second_versions=False)
+    s.unsubscribe(s.events)
+    await until(lambda: s.paused)
+    await until(lambda: len(s.queue) == 2)
+    made = len(s.providers.music.requests)
+    await asyncio.sleep(1)
+    assert len(s.providers.music.requests) == made
+    s.subscribe()
+    assert not s.paused
+    s.pause()  # a pause the listener asked for is not undone by opening another page
+    s.subscribe()
+    assert s.paused
+
+
 async def test_a_waiting_song_can_be_removed_and_is_replaced(make):
     s = await make(second_versions=False)
     await until(lambda: len(s.queue) == 2)
@@ -317,6 +334,13 @@ async def test_a_request_does_not_wait_behind_another_song(make):
     s.request("leftovers")
     await until(lambda: s.now.track.title == "Who Ate My Leftovers", 90)
     assert s.metrics.dead_air_s == 0
+
+
+async def test_a_requested_song_does_not_come_straight_back(make):
+    s = await make(FakeMusic(1, lambda n: ProviderError("out of memory")))
+    s.request("last exit open")
+    await until(lambda: s.metrics.songs_played >= 4, 700)
+    assert [e["track"]["title"] for e in events(s, "next")].count("Last Exit Open") == 1
 
 
 # ---- the RJ ----
