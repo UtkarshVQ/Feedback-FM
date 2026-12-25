@@ -16,6 +16,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from . import config
+from .ears import MAX_S, RATE, Ears
 from .station import Station
 
 WEB = Path(__file__).resolve().parent.parent / "web"
@@ -24,6 +25,19 @@ LOCAL = {"127.0.0.1", "localhost"}
 
 class Message(BaseModel):
     text: str = Field(min_length=1, max_length=500)
+
+
+class Song(BaseModel):
+    track_id: str
+
+
+class Title(BaseModel):
+    title: str = Field(min_length=1, max_length=200)
+
+
+class Hosts(BaseModel):
+    names: list[Literal["rakim", "luna"]] = Field(min_length=1)
+    styles: dict[Literal["rakim", "luna"], Literal["dry", "lively"]] = {}
 
 
 class Rating(BaseModel):
@@ -36,10 +50,11 @@ def from_here(origin: str | None) -> bool:
     return origin is None or urlparse(origin).hostname in LOCAL
 
 
-def create_app(station: Station | None = None) -> FastAPI:
+def create_app(station: Station | None = None, ears: Ears | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         app.state.station = station or Station(config.load_providers())
+        app.state.ears = ears or Ears()
         await app.state.station.start()
         yield
         await app.state.station.stop()
@@ -67,12 +82,74 @@ def create_app(station: Station | None = None) -> FastAPI:
             raise HTTPException(404, "that song has already played")
         return {"ok": True}
 
-    @app.get("/audio/{track_id}")
-    async def audio(track_id: str):
-        track = app.state.station.tracks().get(track_id)
-        if track is None or not track.path.exists():
+    @app.post("/api/listen")
+    async def listen(request: Request):
+        """What the listener said, as raw 16kHz 16-bit sound."""
+        sound = bytearray()
+        async for piece in request.stream():
+            sound += piece
+            if len(sound) > MAX_S * RATE * 2 + 4096:
+                raise HTTPException(413, "that was a long one: keep it under 30 seconds")
+        try:
+            text = await app.state.ears.hear(bytes(sound))
+        except Exception as e:
+            raise HTTPException(503, "I can't hear you right now: type it instead") from e
+        if not text:
+            raise HTTPException(422, "I didn't catch that")
+        return await app.state.station.say(text[:500])
+
+    @app.post("/api/hush")
+    async def hush():
+        app.state.station.hush()
+        return {"ok": True}
+
+    @app.post("/api/pause")
+    async def pause():
+        app.state.station.pause()
+        return {"ok": True}
+
+    @app.post("/api/resume")
+    async def resume():
+        app.state.station.resume()
+        return {"ok": True}
+
+    @app.post("/api/remove")
+    async def remove(song: Song):
+        if not app.state.station.remove(song.track_id):
+            raise HTTPException(404, "that song isn't waiting any more")
+        return {"ok": True}
+
+    @app.post("/api/save")
+    async def save(song: Song):
+        title = app.state.station.save(song.track_id)
+        if title is None:
             raise HTTPException(404, "that song is gone")
-        return FileResponse(track.path)
+        return {"title": title}
+
+    @app.post("/api/unsave")
+    async def unsave(song: Title):
+        if not app.state.station.unsave(song.title):
+            raise HTTPException(404, "that song isn't saved")
+        return {"ok": True}
+
+    @app.post("/api/play")
+    async def play(song: Title):
+        message, found = app.state.station.request(song.title)
+        if not found:
+            raise HTTPException(404, message)
+        return {"message": message}
+
+    @app.post("/api/hosts")
+    async def set_hosts(want: Hosts):
+        app.state.station.set_hosts(want.names, want.styles)
+        return {"ok": True}
+
+    @app.get("/audio/{audio_id}")
+    async def audio(audio_id: str):
+        path = app.state.station.audio_file(audio_id)
+        if path is None or not path.exists():
+            raise HTTPException(404, "that's gone")
+        return FileResponse(path)
 
     @app.websocket("/ws")
     async def live(ws: WebSocket):

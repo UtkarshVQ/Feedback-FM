@@ -9,7 +9,7 @@ Stop after every step: explain the key decisions, say how to test it, commit.
 - Bind to localhost, keep keys server-side, delete old audio automatically.
 - Songs are complete, sung, regular radio songs. Comedy is its own station (called "unhinged" in the code), and instrumentals play only when asked for.
 - Lyrics avoid machine-sounding phrases: everyday situations, specific details, plain speech. `app/lyrics/cliches.txt` lists what to avoid, and Gemini's lyrics will be checked against it.
-- Songs always flow into each other. No jingles, dings, silence or hard cuts.
+- Songs always flow into each other. No jingles, dings, reverb washes, silence or hard cuts.
 - Song length follows the lyrics (`natural_length`), 60 to 150 seconds, so the band doesn't play on alone. The first song after a correction is about 75.
 - The host is a person, not a text box: the RJ speaks, listens and reacts (see below).
 - Drums can be turned down but not banned: the music model adds a beat whatever the prompt says.
@@ -53,13 +53,14 @@ After listening:
 Done:
 - `app/analysis.py` measures tempo, bar lines, key, loudness, silence and looping, with confidence for tempo and key.
 - The music server separates the vocals from each finished song (about 3 seconds on the GPU) to find where the singing is. ACE-Step's own lyric timings stretch over intros and solos, so they are only used for which line is when, and tightened to the singing.
-- `app/transitions.py` holds every transition rule. Two kinds: a **blend** lines up the beats when tempo and key fit; otherwise a **wash** melts the old song into its own reverb while the new one rises underneath. `app/mixdown.py` renders them, and `scripts/preview_transitions.py` makes a listening page.
-- Long outros are left 12 seconds after the last word, and long intros skipped into.
+- `app/transitions.py` holds every transition rule and `app/glide.py` makes the sound. First tries (a reverb wash, a plain blend) were rejected by ear. Now every change is a **glide** of about 16 seconds: the singer drops out, both bands play the same beat while it moves from the old tempo to the new, the pitch bends so the keys meet, and the bass changes hands halfway.
+- This needs each song without its singer, which the vocal separation gives for free. The server renders the glide ahead of time and players simply join three pieces.
+- `scripts/preview_transitions.py` makes a listening page.
 
 ## Step 3: station engine
 Done:
 - `app/providers/acestep.py` talks to the music server. Jobs can't be cancelled, so one that runs too long is waited for before the next starts.
-- `app/station.py` keeps two songs ready. The server owns the clock, so every open page hears the same thing.
+- `app/station.py` keeps three songs ready, five while paused. The server owns the clock, so every open page hears the same thing.
 - A correction drops outdated songs, waits 1.5 seconds for more corrections, then makes a song of up to 75 seconds. The current song plays on until it is ready, then leaves at the next break in the singing (but no song plays for under 20 seconds). Dropped songs are kept for a while in case of an undo.
 - Undo, skip, "more like this" and "keep this vibe". Otherwise tempo and key wander slightly from song to song.
 - Second versions are made only when the buffer is full, and any correction goes first.
@@ -68,15 +69,17 @@ Done:
 - A plain page in `web/` plays it. The real interface is step 5.
 
 ## Step 4: real LLM, lyrics, and the RJ's voice and ears
-- Gemini turns messages into station changes plus a spoken reply; rate limits fall back to the parser.
-- Gemini writes original lyrics: verse and chorus tags, a strong hook, length matched to the song. Everyday, specific and plainly put for the main station, checked against `cliches.txt`; comedy with a running joke and a twist, in the style of "Who Ate My Leftovers", for the comedy station. If it is rate limited, use a saved set of original lyrics.
-- Listener topic suggestions go through the same safety check as lyrics.
-- Safety check on topics, lyrics and style prompts: no real artists as a style ("sounds like X" becomes a description of the genre), no jokes about real private people. Clean mode also blocks swearing and adult themes.
-- Kokoro gives the RJ a voice, on CPU. Whisper gives the RJ ears, also on CPU.
-- Listen to a few voices each for Rakim and Luna and pick.
+Done:
+- `app/providers/gemini.py`: one call turns a message into station changes, an action and the spoken reply. After a rate limit it rests for a minute and the parser takes over. It also writes the lyrics, which get one retry if they fail the checks, then a saved song is used.
+- `app/safety.py` and `app/artists.py` check topics, lyrics and style descriptions whoever wrote them. "Something like X" becomes a genre and a sound; the name goes no further.
+- `app/hosts.py`: Rakim and Luna. `app/providers/kokoro.py` speaks, `app/ears.py` listens, both on the CPU. Hold the button or the space bar to talk; talking interrupts the RJ.
+- Between songs the RJ speaks over the glide, which never has vocals, and only if the words fit.
+- Pause, a visible line-up with remove, saved songs (`data/saved/`, never deleted automatically), and requests by name.
+- Without Gemini the parser now also knows "keep tempo at 75", "keep it slow", vocoders, about 60 artists and wishes about the lyrics (which need Gemini to take effect).
+- Not yet tried with a real Gemini key: tests use a stand-in for Google's server.
 
 ## Step 5: player and radio interface
-Hold-to-talk and text box, music dipping and interrupting the RJ, tuning dial with static (only while turning the dial, never between songs), now playing, lyrics, how each correction was understood, topic box, station type switch, clean mode, version A/B rating.
+A proper retro look for what step 4 made plainly, tuning dial with static (only while turning the dial, never between songs), now playing, lyrics, how each correction was understood, topic box, station type switch, clean mode, version A/B rating.
 
 ## Step 6: evaluation
 - 40 test corrections (vague, contradictory); expected answers written or approved by the owner.

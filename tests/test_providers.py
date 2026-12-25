@@ -7,10 +7,10 @@ import soundfile as sf
 from app import config
 from app.audio import RATE, trim_end_silence
 from app.lyrics import cliches, load, natural_length
-from app.models import DjEvent, Lyrics, SongRequest, StationState
+from app.models import Context, DjEvent, Lyrics, SongRequest, StationState
 from app.providers.base import ProviderError
 from app.providers.faulty import Faulty
-from app.providers.mock_language import DJ_LINES, MockLanguage
+from app.providers.mock_language import ANSWERS, DJ_LINES, MockLanguage
 from app.providers.mock_music import MockMusic, render
 
 
@@ -83,9 +83,12 @@ async def test_lyrics_match_the_station():
 @pytest.mark.parametrize("event", DjEvent.__args__)
 async def test_dj_always_has_something_to_say(event):
     details = [] if event == "unclear" else ["tempo: 78 → 90 BPM", "instruments: +saxophone"]
-    for seed in range(len(DJ_LINES[event])):
-        line = await MockLanguage().dj_line(event, StationState(), details, seed)
-        assert line and "{" not in line and "→" not in line
+    for style in DJ_LINES:
+        for cast in ([("Rakim", style, "")], [("Rakim", style, ""), ("Luna", "lively", "")]):
+            for seed in range(4):
+                lines = await MockLanguage().talk(event, StationState(), details, seed, Context(hosts=cast))
+                assert lines and not any("{" in x.text or "→" in x.text for x in lines)
+                assert len({x.host for x in lines}) == (len(cast) if event in ANSWERS["dry"] else 1)
 
 
 async def test_speech_makes_audio(tmp_path):
@@ -116,9 +119,9 @@ async def test_song_takes_its_title_from_the_lyrics(tmp_path):
 
 async def test_dj_explains_contradictions_and_leads_with_bans():
     lang, state = MockLanguage(), StationState()
-    assert await lang.dj_line("unclear", state, ["You asked for both."], 0) == "You asked for both."
-    line = await lang.dj_line("change", state, ["tempo: 78 → 68 BPM", "instruments: −horns", "never play: horns"], 0)
-    assert "No more horns and 68 beats a minute" in line and "less" not in line.lower()
+    assert (await lang.talk("unclear", state, ["You asked for both."], 0))[0].text == "You asked for both."
+    [line] = await lang.talk("change", state, ["tempo: 78 → 68 BPM", "instruments: −horns", "never play: horns"], 0)
+    assert "No more horns and 68 beats a minute" in line.text and "less" not in line.text.lower()
 
 
 def test_song_length_follows_the_words():
@@ -130,3 +133,11 @@ def test_song_length_follows_the_words():
 def test_saved_radio_songs_avoid_stock_phrases():
     assert cliches("Neon shadows whispering into the night") == ["into the night", "neon", "shadows", "whispering"]
     assert {s.title: cliches(s.text) for s in load("radio") if cliches(s.text)} == {}
+
+
+async def test_the_mock_band_is_the_song_without_the_singer(tmp_path):
+    song = await MockMusic().generate(SongRequest(state=StationState(bpm=120), seconds=30), tmp_path)
+    full, band_only = sf.read(song.path)[0], sf.read(song.band)[0]
+    assert full.shape == band_only.shape and not np.allclose(full, band_only)
+    quiet = await MockMusic().generate(SongRequest(state=StationState(station_type="instrumental"), seconds=10), tmp_path)
+    assert quiet.band is None

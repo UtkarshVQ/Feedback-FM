@@ -7,8 +7,11 @@ finds a contradiction or nothing it knows, it says so instead of guessing.
 
 import re
 
+from .artists import find_artist
 from .genres import ALWAYS_AROUND, GENRES, INSTRUMENTS, MOODS
-from .models import Interpretation, StatePatch, StationState, StationType, normalise_key
+from .models import Context, Interpretation, StatePatch, StationState, StationType, normalise_key
+from .safety import problem
+from .titles import match_title
 
 NEGATIVE = r"no|not|without|remove|drop|lose|kill|ditch|cut|stop|skip|get rid of|take out|turn off|hate|don'?t want|don'?t like|enough"
 LESS = r"less|fewer|quieter|reduce|tone down|turn down|too much|too many|not so much|not too"
@@ -76,11 +79,18 @@ def _amount(clause):
     return 1.15
 
 
+SLOW_BPM, FAST_BPM = 85, 130  # what "keep it slow" and "something fast" aim for
+_REST = r"( the| this| that)?( music| songs?| radio| track| it| station)?"
+_WHILE = r"( for)?( a| one)?( second| sec| minute| moment| bit| while)?"
 ACTIONS = {
+    "pause": rf"(can you |could you )?(pause|stop|hold on|hold it|hang on|wait|shut up|mute|stop playing){_REST}{_WHILE}",
+    "resume": rf"(ok(ay)? )?(play|resume|unpause|unmute|continue|carry on|go on|go ahead|start|start again|keep going|i'?m back|press play|hit play|back on){_REST}( again)?",
+    "save": r"(save|bookmark|favou?rite|remember|keep) (this|that|it)( song| one| track| tune)?( for (later|me))?"
+            r"|(add|save) (this|it|that|this song) to (my )?(favou?rites|saved( songs)?|likes|library|collection)",
     "undo": r"(undo|go back|put it back|change it back|never ?mind)( that| it| the last (one|change))?",
-    "more_like_this": r"((play |give me |do )?more (like this|of this|songs like this)( one)?|(i )?(love|like) this( one| song)?)",
+    "more_like_this": r"((play |give me |do )?(some )?more (like this|of this|songs like this)( one)?|(i )?(love|like) this( one| song)?)",
     "keep_vibe": r"(keep|hold|stay (on|with)) (this|the) (vibe|sound|mood)|(keep it|stay) like this|don'?t change (a thing|anything)",
-    "skip": r"(skip|next)( this| it)?( song| one| track)?( please)?",
+    "skip": r"(skip|next)( this| it)?( song| one| track)?( please)?|play (the )?next( song| one| track)?",
 }
 
 
@@ -90,9 +100,72 @@ def find_action(text: str) -> str | None:
     return next((name for name, pattern in ACTIONS.items() if re.fullmatch(pattern, clean)), None)
 
 
-def parse(text: str, state: StationState) -> Interpretation:
+NUMBERED = {"next": 0, "first": 0, "second": 1, "third": 2, "fourth": 3, "fifth": 4, "last": -1}
+PLAY = re.compile(r"(?i)^(?:(?:can|could|would) you |please |now )*(?:play|put on|queue(?: up)?|i want to hear|i wanna hear|let'?s hear|go back to)"
+                  r"(?: me| us)?(?: the (?:song|track)| that song)?(?: called)? (?P<song>.+?)(?: again| next| now| please)*[.!?]*$")
+REMOVE = re.compile(r"(?i)^(?:please |can you )*(?:remove|delete|drop|get rid of|take out|take off|skip|cancel|lose) (?:the )?(?P<song>.+?)"
+                    r"(?: from (?:the )?(?:queue|list|line-?up))?(?: please)?[.!?]*$")
+HOST = re.compile(r"(?i)^(?:(?:switch|change|hand (?:it )?over|swap) to|give me|get me|bring (?:on|in|back)|put on|let me (?:talk|speak) to|i want|where'?s|call)"
+                  r" (?P<host>rakim|luna|both(?: of (?:you|them))?)(?: on| back| please)*[.!?]*$")
+LYRIC_WISH = re.compile(r"(?i)\b(?:(?:make|have|give|i want|i'd like|can|could|with|and|but|try)\b[^.;!?]*?)?\b(?:the )?(?:lyrics|rhym\w+|wordplay|verses|storytelling)\b[^.;!?]*")
+LYRIC_WORDS = re.compile(r"(?i)\b(rhym\w+|wordplay|complex\w*|clever\w*|simpl\w+|deeper|deep|poetic|witt\w+|smart\w*|intricate|better|storytelling|stories|story|funnier|"
+                         r"metaphors?|less cheesy|not cheesy|honest|personal|weird\w*|longer|shorter|fewer words|repetitive|catch\w+)\b")
+
+
+def _find_song(text: str, context: Context) -> Interpretation | None:
+    """Requests about songs by name: "play leftovers", "remove the second one"."""
+    if m := HOST.match(text):
+        return Interpretation(patch=StatePatch(), action="host", target=m["host"].lower().split()[0])
+    if m := REMOVE.match(text):
+        which = re.fullmatch(r"(?i)(next|first|second|third|fourth|fifth|last)(?: song| one| track)?(?: in the queue| up)?", m["song"])
+        if which:
+            i = NUMBERED[which[1].lower()]
+            if -1 <= i < len(context.queue) and context.queue:
+                return Interpretation(patch=StatePatch(), action="remove", target=context.queue[i])
+            return Interpretation(patch=StatePatch(), notes=["There's no such song waiting."])
+        if title := match_title(m["song"], context.queue):
+            return Interpretation(patch=StatePatch(), action="remove", target=title)
+    if m := PLAY.match(text):
+        if title := match_title(m["song"], context.songs):
+            return Interpretation(patch=StatePatch(), action="play", target=title)
+    return None
+
+
+def _lyric_wish(text: str) -> tuple[str, str | None]:
+    """Take a wish about the writing out of the message: "the lyrics should rhyme more"."""
+    parts = re.split(r"(?i)\s*\bbut\b\s*", text)  # "more of this but the lyrics should..." is two wishes
+    for i, part in enumerate(parts):
+        m = LYRIC_WISH.search(part)
+        if m and LYRIC_WORDS.search(m[0]) and not re.search(r"(?i)\b(no|without|remove|stop|clean) (lyrics|rhym)", m[0]):
+            wish = re.sub(r"(?i)^(?:and|with|make|have|i want|i'd like|give me|try)\s+", "", m[0].strip(" ,"))
+            wish = re.sub(r"(?i)^the lyrics (?:should|could|need to|must|to)\s+(?:be |have )?", "", wish)
+            parts[i] = part[: m.start()] + " " + part[m.end():]
+            return " but ".join(p.strip() for p in parts if p.strip(" .,!")), wish[:80]
+    return text, None
+
+
+def parse(text: str, state: StationState, context: Context | None = None) -> Interpretation:
     if action := find_action(text):
         return Interpretation(patch=StatePatch(), action=action)
+    tidy = re.sub(r"\s+", " ", text.replace("’", "'")).strip()
+    if found := _find_song(tidy, context or Context()):
+        return found
+    if refusal := problem(text, state.clean_mode):
+        return Interpretation(patch=StatePatch(), notes=[refusal])
+    text, wish = _lyric_wish(tidy)
+    result = _parse_sound(text, state) if text.strip(" .,!?") or not wish else Interpretation(patch=StatePatch())
+    if wish:
+        result.patch.add_lyric_style = [wish]
+        result.notes = [n for n in result.notes if n != UNSURE] + ["I'll pass that on to the songwriter. It needs Gemini switched on: my saved songs are already written."]
+        if (action := find_action(text)) in ("more_like_this", "keep_vibe"):
+            result.action = action
+    return result
+
+
+UNSURE = "I wasn't sure what to change. Try a genre, a tempo, a mood or an instrument."
+
+
+def _parse_sound(text: str, state: StationState) -> Interpretation:
     raw = " " + re.sub(r"\s+", " ", text.replace("’", "'")).strip() + " "
     p, notes = StatePatch(), []
     vocals_on = vocals_off = unhinged = serious = False
@@ -106,6 +179,11 @@ def parse(text: str, state: StationState) -> Interpretation:
 
     raw = re.sub(r"(?i)\b(?:(?:make |play |write |sing |do |give )*(?:me |us )?(?:a |an |some |the )?(?:next )?"
                  r"(?:songs?|something|one|lyrics|tunes?|tracks?)|sing|rap) about (?P<topic>.+?)(?=[.;!?]| but |, | $)", take_topic, raw)
+
+    if artist := find_artist(raw):  # "daft punk vibes" is not punk
+        used, p.genre, p.sound = artist
+        raw = raw.replace(used, " ")
+        notes.append(f"I don't copy real artists, but I know the kind of sound you mean: {p.genre}, {p.sound}.")
 
     m = re.search(r"\b(?:in|to|key of|key:?)\s+(?:the key of )?([A-Ga-g])\s?(#|b|sharp|flat)?\s*(major|minor|maj|min)\b", raw) \
         or re.search(r"\b([A-G])(#|b| sharp| flat)?\s*(major|minor|maj|min)\b", raw) \
@@ -123,7 +201,9 @@ def parse(text: str, state: StationState) -> Interpretation:
     elif re.search(r"\b(clean mode|keep it clean|clean (version|lyrics|songs)|family[ -]friendly|sfw|radio edit|no (swearing|cursing|profanity|swear words))\b", low):
         p.clean_mode = True
 
-    m = re.search(r"\b(\d{2,3})\s*(?:bpm|beats per minute)\b", low)
+    m = re.search(r"\b(\d{2,3})\s*(?:bpm|beats (?:per|a) minute)\b", low) \
+        or re.search(r"\b(?:tempo|bpm|speed)\b[a-z ,:']{0,25}?\b(\d{2,3})\b", low) \
+        or re.search(r"\b(?:keep it|make it|at|to|around|about) (\d{2,3})\b(?!s)", low)
     if m:
         p.bpm = int(m[1])
         low = low.replace(m[0], " ")
@@ -134,6 +214,16 @@ def parse(text: str, state: StationState) -> Interpretation:
         factor = _amount(low)
         p.tempo_factor = round(factor if faster else 1 / factor, 3)
     low = re.sub(rf"\b({SLOWER}|{FASTER})\b", " ", low)
+
+    if not (slower or faster or p.bpm) and (m := re.search(r"\b(slow|fast)\b(?! jam)", low)):
+        slow, wanted_genre = m[1] == "slow", p.genre or next((GENRE_NAMES[g[1]] for g in GENRE_RE.finditer(low)), None)
+        if _cue(low, m.start(), m.end(), None) in ("neg", "less"):
+            slow = not slow
+        now = GENRES[wanted_genre].bpm if wanted_genre and wanted_genre != state.genre else state.bpm
+        p.bpm = min(now, SLOW_BPM) if slow else max(now, FAST_BPM)
+        if p.bpm == now:
+            notes.append(f"It's already {'slow' if slow else 'fast'}, at {now} BPM. Say {'slower' if slow else 'faster'} if you want more.")
+            p.bpm = None if not wanted_genre else p.bpm
 
     genres, added, banned, lessened, moods, unmoods = [], [], [], [], [], []
     for clause in re.split(r"[.;!?]|\bbut\b|\bthen\b|\binstead\b", low):
@@ -175,6 +265,8 @@ def parse(text: str, state: StationState) -> Interpretation:
         notes.append(f"I can only follow one genre at a time, so I went with {genres[-1]}.")
     if genres:
         p.genre = genres[-1]
+        if artist and p.genre != artist[1]:
+            p.sound = None
     current = p.genre or state.genre
     if current in banned:
         notes.append(f"You ruled out {current}, which is what's playing. Tell me what to switch to.")
@@ -196,5 +288,5 @@ def parse(text: str, state: StationState) -> Interpretation:
 
     result = Interpretation(patch=p, notes=notes)
     if not result.understood and not notes:
-        result.notes = ["I wasn't sure what to change. Try a genre, a tempo, a mood or an instrument."]
+        result.notes = [UNSURE]
     return result

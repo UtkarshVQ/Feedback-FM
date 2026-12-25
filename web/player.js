@@ -1,134 +1,196 @@
-// Plays what the station says, when it says. The station owns the clock.
-// Transitions here must match app/mixdown.py.
+// Plays what the station says, when it says. The station owns the clock and makes the
+// glides between songs, so this only has to join: old song, glide, new song.
 
-const REVERB_S = 3.5, MUFFLED_HZ = 300, OPEN_HZ = 20000, CURVE = 64;
+const JOIN_S = 0.03, DUCK_REPLY = 0.22, DUCK_LINK = 0.5;
 
 export class Player {
   constructor() {
     this.ctx = null;
-    this.audio = new Map();   // track id -> promise of decoded audio
-    this.voices = new Map();  // track id -> what is playing
+    this.audio = new Map();   // id -> promise of decoded audio
+    this.voices = new Map();  // id -> song or glide that is playing or waiting to
     this.skew = 0;            // station clock minus this browser's clock
+    this.paused = false;
+    this.lines = [];          // what the RJ still has to say
+    this.speaking = null;
+    this.onspeak = () => {};
   }
 
   switchOn() {
     this.ctx = new AudioContext({ sampleRate: 48000, latencyHint: "playback" });
+    this.duck = new GainNode(this.ctx, { gain: 1 });
     this.master = new GainNode(this.ctx, { gain: 0.9 });
     this.limiter = new DynamicsCompressorNode(this.ctx, { threshold: -3, knee: 2, ratio: 12, attack: 0.003, release: 0.2 });
-    this.room = new ConvolverNode(this.ctx, { buffer: this.#roomSound(), disableNormalization: true });
-    this.room.connect(this.master).connect(this.limiter).connect(this.ctx.destination);
-    return this.ctx.resume();
+    this.duck.connect(this.master).connect(this.limiter).connect(this.ctx.destination);
+    // The RJ has a separate output, so a pause stops the music and not the conversation
+    this.booth = new AudioContext({ latencyHint: "interactive" });
+    this.mic = new GainNode(this.booth, { gain: 0.9 });
+    this.mic.connect(this.booth.destination);
+    return Promise.all([this.ctx.resume(), this.booth.resume()]);
   }
 
-  setVolume(v) { this.master?.gain.setTargetAtTime(v, this.ctx.currentTime, 0.05); }
+  setVolume(v) {
+    this.master?.gain.setTargetAtTime(v, this.ctx.currentTime, 0.05);
+    this.mic?.gain.setTargetAtTime(v, this.booth.currentTime, 0.05);
+  }
   setSkew(stationTime) { this.skew = stationTime - Date.now() / 1000; }
   #at(stationTime) { return this.ctx.currentTime + stationTime - this.skew - Date.now() / 1000; }
 
-  // A big soft room: decaying noise, a little different in each ear
-  #roomSound() {
-    const rate = this.ctx.sampleRate, n = Math.floor(REVERB_S * rate), buffer = new AudioBuffer({ length: n, numberOfChannels: 2, sampleRate: rate });
-    const soften = 1 - Math.exp(-2 * Math.PI * 3500 / rate);
-    for (let c = 0; c < 2; c++) {
-      const out = buffer.getChannelData(c);
-      let low = 0, energy = 0;
-      for (let i = 0; i < n; i++) {
-        const t = i / rate;
-        low += soften * ((Math.random() + Math.random() + Math.random() - 1.5) * 2 - low);
-        out[i] = low * Math.exp(-t * 6.9 / REVERB_S) * Math.min(1, t / 0.02);
-        energy += out[i] ** 2;
-      }
-      const scale = 1 / Math.sqrt(energy);
-      for (let i = 0; i < n; i++) out[i] *= scale;
-    }
-    return buffer;
-  }
-
-  load(track) {
-    if (!this.audio.has(track.id)) {
-      const loading = fetch(track.url)
-        .then(r => { if (!r.ok) throw new Error(`could not load ${track.title}`); return r.arrayBuffer(); })
-        .then(b => this.ctx.decodeAudioData(b));
-      loading.catch(() => this.audio.delete(track.id));  // allow another try
-      this.audio.set(track.id, loading);
-    }
-    return this.audio.get(track.id);
-  }
-
-  // Start `track` so that it is at `in_at` when the station clock reads `began`
-  async play(track, began, in_at, speed, fadeIn = 0.3) {
-    if (this.voices.has(track.id)) return;
-    const voice = { track };
-    this.voices.set(track.id, voice);
-    let buffer;
-    try { buffer = await this.load(track); } catch (e) { this.voices.delete(track.id); throw e; }
-    if (voice.cancelled) return;
-    const { ctx } = this;
-    voice.source = new AudioBufferSourceNode(ctx, { buffer, playbackRate: speed });
-    voice.level = new GainNode(ctx, { gain: 0 });
-    voice.filter = new BiquadFilterNode(ctx, { type: "lowpass", frequency: OPEN_HZ, Q: 0.5 });
-    voice.out = new GainNode(ctx, { gain: 1 });
-    voice.send = new GainNode(ctx, { gain: 0 });
-    voice.source.connect(voice.level).connect(voice.filter).connect(voice.out).connect(this.master);
-    voice.level.connect(voice.send).connect(this.room);
-
-    let when = this.#at(began), offset = in_at;
-    if (when < ctx.currentTime + 0.05) {  // joining late: skip ahead
-      const start = ctx.currentTime + 0.05;
-      offset += (start - when) * speed;
-      when = start;
-      fadeIn = 0.5;
-    }
-    voice.level.gain.setValueCurveAtTime(curve(x => track.gain * Math.sin(x * Math.PI / 2)), when, Math.max(fadeIn, 0.02));
-    voice.source.start(when, offset);
-    voice.source.onended = () => this.#drop(track.id, voice);
-    if (voice.leave) this.#leave(voice);
-  }
-
-  // Leave the current song the way the station planned, and bring in the next
-  change(old, next, plan, at) {
-    const voice = this.voices.get(old.id);
-    if (voice) {
-      voice.leave = { plan, at };
-      if (voice.source) this.#leave(voice);
-    }
-    return this.play(next, at + plan.enter_after, plan.in_at, plan.speed, plan.enter_fade_s);
-  }
-
-  #leave(voice) {
-    const { plan, at } = voice.leave, start = Math.max(this.#at(at), this.ctx.currentTime + 0.02), length = plan.fade_s;
-    if (plan.kind === "blend") {
-      voice.out.gain.setValueCurveAtTime(curve(x => Math.cos(x * Math.PI / 2)), start, length);
+  async setPaused(paused) {
+    if (!this.ctx || paused === this.paused) return;
+    this.paused = paused;
+    const g = this.duck.gain, now = this.ctx.currentTime;
+    if (paused) {
+      g.setTargetAtTime(0, now, 0.06);
+      setTimeout(() => { if (this.paused) this.ctx.suspend(); }, 300);
     } else {
-      voice.filter.frequency.setValueAtTime(OPEN_HZ, start);
-      voice.filter.frequency.exponentialRampToValueAtTime(MUFFLED_HZ, start + length * 0.8);
-      voice.out.gain.setValueCurveAtTime(curve(x => (1 - x) ** 0.5 * Math.cos(x * Math.PI / 2)), start, length);
-      voice.send.gain.setValueCurveAtTime(curve(x => 0.8 * Math.sin(x * Math.PI)), start, length);
+      await this.ctx.resume();
+      this.#setDuck();
     }
-    voice.source.stop(start + length + 0.05);
   }
 
-  #drop(id, voice) {
-    if (this.voices.get(id) === voice) this.voices.delete(id);
-    this.audio.delete(id);
-    // Let the reverb ring out before unplugging
-    setTimeout(() => { voice.out.disconnect(); voice.send.disconnect(); }, REVERB_S * 1000);
+  load(item) {
+    if (!this.audio.has(item.id)) {
+      const loading = fetch(item.url)
+        .then(r => { if (!r.ok) throw new Error(`could not load ${item.title ?? "the next part"}`); return r.arrayBuffer(); })
+        .then(b => this.ctx.decodeAudioData(b));
+      loading.catch(() => this.audio.delete(item.id));  // allow another try
+      this.audio.set(item.id, loading);
+    }
+    return this.audio.get(item.id);
+  }
+
+  // Play a piece of audio from `offset`, starting at `when` on the audio clock. Joins late if it has to.
+  #start(id, buffer, gain, when, offset, fadeIn) {
+    const { ctx } = this, soonest = ctx.currentTime + 0.05;
+    if (when < soonest) { offset += soonest - when; when = soonest; fadeIn = 0.5; }
+    if (offset >= buffer.duration) return null;
+    const source = new AudioBufferSourceNode(ctx, { buffer }), level = new GainNode(ctx, { gain: 0 });
+    source.connect(level).connect(this.duck);
+    level.gain.setValueAtTime(0, when);
+    level.gain.linearRampToValueAtTime(gain, when + fadeIn);
+    source.start(when, offset);
+    const voice = { source, level, gain, when, offset };
+    source.onended = () => { level.disconnect(); if (this.voices.get(id) === voice) { this.voices.delete(id); this.audio.delete(id); } };
+    return voice;
+  }
+
+  #end(voice, when, fade) {
+    const at = Math.max(when, this.ctx.currentTime + 0.02);
+    voice.leaving = true;
+    voice.level.gain.setValueAtTime(voice.gain, at);
+    voice.level.gain.linearRampToValueAtTime(0, at + fade);
+    voice.source.stop(at + fade + 0.02);
+  }
+
+  // Tune in to whatever is on now, part-way through if need be
+  async play({ track, began, in_at, glide }) {
+    if (this.voices.has(track.id)) return;
+    this.voices.set(track.id, {});
+    try {
+      const [song, bridge] = await Promise.all([this.load(track), glide && this.load(glide).catch(() => null)]);
+      if (!this.voices.has(track.id)) return;
+      let when = this.#at(began);
+      if (bridge && when > this.ctx.currentTime + 0.3) {
+        const v = this.#start(glide.id, bridge, 1, when - bridge.duration, 0, JOIN_S);
+        if (v) { this.voices.set(glide.id, v); this.#end(v, when, JOIN_S); }
+      }
+      const voice = this.#start(track.id, song, track.gain, when, in_at, bridge ? JOIN_S : 0.3);
+      voice ? this.voices.set(track.id, voice) : this.voices.delete(track.id);
+    } catch (e) { this.voices.delete(track.id); throw e; }
+  }
+
+  // Leave `old` at exactly change.out_at, play the glide, and carry on with the next song
+  async change(old, { track, change, at, glide, crossfade_s, voices }) {
+    if (this.voices.has(track.id)) return;
+    this.voices.set(track.id, {});
+    try {
+      const [song, bridge] = await Promise.all([this.load(track), glide && this.load(glide).catch(() => null)]);
+      if (!this.voices.has(track.id)) return;
+      const playing = this.voices.get(old.id);
+      let when = this.#at(at);
+      if (playing?.source) {  // count from the song itself: far more exact than two computers' clocks
+        const exact = playing.when + change.out_at - playing.offset;
+        if (Math.abs(exact - when) < 3) when = exact;
+      }
+      if (bridge) {
+        if (playing?.source) this.#end(playing, when, JOIN_S);
+        const v = this.#start(glide.id, bridge, 1, when, 0, JOIN_S);
+        when += bridge.duration;
+        if (v) { this.voices.set(glide.id, v); this.#end(v, when - JOIN_S, JOIN_S); }
+        if (voices?.length) this.#link(voices, when - bridge.duration);
+        this.voices.set(track.id, this.#start(track.id, song, track.gain, when - JOIN_S, Math.max(0, change.in_at - JOIN_S), JOIN_S) ?? {});
+      } else {
+        if (playing?.source) this.#end(playing, when, crossfade_s);
+        this.voices.set(track.id, this.#start(track.id, song, track.gain, when, change.in_at, crossfade_s) ?? {});
+      }
+    } catch (e) { this.voices.delete(track.id); throw e; }
   }
 
   // After a lost connection: stop anything the station is no longer playing
   keepOnly(ids) {
     for (const [id, voice] of this.voices) {
-      if (ids.includes(id)) continue;
-      voice.cancelled = true;
-      if (voice.source && !voice.leave) {
-        voice.out.gain.setTargetAtTime(0, this.ctx.currentTime, 0.5);
-        voice.source.stop(this.ctx.currentTime + 2);
-      } else if (!voice.source) this.voices.delete(id);
+      if (ids.includes(id) || voice.leaving) continue;
+      if (voice.source) this.#end(voice, 0, 0.5);
+      this.voices.delete(id);
     }
   }
 
   forgetExcept(ids) {
     for (const id of this.audio.keys()) if (!ids.includes(id) && !this.voices.has(id)) this.audio.delete(id);
   }
-}
 
-function curve(f) { return Float32Array.from({ length: CURVE }, (_, i) => f(i / (CURVE - 1))); }
+  // ---- the RJ ----
+
+  #setDuck() {
+    if (this.paused) return;
+    const level = this.speaking || this.listening ? (this.speaking?.link ? DUCK_LINK : DUCK_REPLY) : 1;
+    this.duck.gain.setTargetAtTime(level, this.ctx.currentTime, level < 1 ? 0.08 : 0.35);
+  }
+
+  say(voice) {
+    if (!this.ctx) return;
+    this.lines.push(voice);
+    if (!this.speaking) this.#nextLine();
+  }
+
+  // Words between songs start a moment into the glide
+  #link(voices, glideStarts) {
+    const wait = Math.max(0, glideStarts - this.ctx.currentTime) * 1000 + 400, ctx = this.ctx, due = glideStarts + 0.4;
+    const go = () => {
+      if (this.paused || ctx.currentTime < due - 0.3) { this.linkTimer = setTimeout(go, 200); return; }  // paused in the meantime
+      if (!this.speaking && !this.listening) voices.forEach(v => this.say({ ...v, link: true }));
+    };
+    clearTimeout(this.linkTimer);
+    this.linkTimer = setTimeout(go, wait);
+  }
+
+  async #nextLine() {
+    const line = this.lines.shift();
+    this.speaking = line ?? null;
+    this.#setDuck();
+    this.onspeak(line ?? null);
+    if (!line) return;
+    try {
+      const data = await fetch(line.url).then(r => { if (!r.ok) throw new Error(); return r.arrayBuffer(); });
+      const buffer = await this.booth.decodeAudioData(data);
+      if (this.speaking !== line) return;  // interrupted while loading
+      line.source = new AudioBufferSourceNode(this.booth, { buffer });
+      line.source.connect(this.mic);
+      line.source.onended = () => { if (this.speaking === line) this.#nextLine(); };
+      line.source.start();
+    } catch { if (this.speaking === line) this.#nextLine(); }
+  }
+
+  // Somebody interrupted: stop talking at once
+  hush() {
+    clearTimeout(this.linkTimer);
+    this.lines = [];
+    const line = this.speaking;
+    this.speaking = null;
+    try { line?.source?.stop(); } catch { /* hadn't started */ }
+    if (this.ctx) this.#setDuck();
+    this.onspeak(null);
+  }
+
+  setListening(on) { this.listening = on; if (this.ctx) this.#setDuck(); }
+}

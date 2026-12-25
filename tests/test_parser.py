@@ -1,6 +1,6 @@
 import pytest
 
-from app.models import StationState, StationType
+from app.models import Context, StationState, StationType
 from app.rules_parser import parse
 from app.state import apply_patch
 
@@ -149,3 +149,60 @@ def test_comedy_is_its_own_station():
     assert funny.station_type is StationType.unhinged
     assert after("back to normal songs", funny)[0].station_type is StationType.vocal
     assert after("no more comedy", funny)[0].station_type is StationType.vocal
+
+
+# ---- messages a real listener sent that used to go wrong ----
+
+@pytest.mark.parametrize("text, bpm", [("keep tempo at 75", 75), ("tempo should be 75", 75), ("set the bpm to 90", 90), ("techno at 140", 140)])
+def test_tempo_in_other_words(text, bpm):
+    assert after(text)[0].bpm == bpm
+
+
+def test_slow_and_fast_as_descriptions():
+    fast = SINGING.model_copy(update={"bpm": 165})
+    assert after("but keep it slow", fast)[0].bpm <= 90
+    assert after("something fast", BASE)[0].bpm >= 125
+    assert "already slow" in after("keep it slow", BASE)[1].notes[0]
+
+
+def test_an_artist_becomes_a_sound_never_a_name():
+    state, result = after("i want some daft punk vibes", SINGING)
+    assert state.genre == "french house" and "vocoder" in state.instruments and state.bpm < 130
+    assert "daft" not in state.model_dump_json().lower() and "don't copy" in result.notes[0]
+    assert after("daft punk but keep it slow", SINGING)[0].bpm <= 90
+    assert after("play some punk", SINGING)[0].genre == "pop punk"
+
+
+@pytest.mark.parametrize("text", ["have some more vocoder in the songs too", "vocoder should be used as instruments", "use vocoder vocals", "try using vocoder"])
+def test_vocoder(text):
+    assert "vocoder" in after(text, SINGING)[0].instruments
+
+
+def test_wishes_about_the_writing():
+    state, result = after("give me some more of this but the lyrics should rhyme with some more complexity", SINGING)
+    assert result.action == "more_like_this" and state.lyric_style == ("rhyme with some more complexity",)
+    assert after("the lyrics should rhyme with some more complexity", SINGING)[0].lyric_style
+
+
+SHOW = Context(queue=["Sold the Boat", "Slow Week", "Wrong Umbrella"], songs=["Who Ate My Leftovers", "Sold the Boat", "Slow Week", "Loose Change"])
+
+
+@pytest.mark.parametrize("text, action, target", [
+    ("pause", "pause", None), ("stop", "pause", None), ("hold on a second", "pause", None), ("play", "resume", None), ("keep going", "resume", None),
+    ("save this song", "save", None), ("play leftovers", "play", "Who Ate My Leftovers"), ("play who ate my left overs again", "play", "Who Ate My Leftovers"),
+    ("remove the second one", "remove", "Slow Week"), ("remove wrong umbrella", "remove", "Wrong Umbrella"), ("skip the next one", "remove", "Sold the Boat"),
+    ("i want luna", "host", "luna"), ("give me both", "host", "both"),
+])
+def test_commands_about_songs_and_hosts(text, action, target):
+    result = parse(text, SINGING, SHOW)
+    assert (result.action, result.target) == (action, target)
+
+
+@pytest.mark.parametrize("text", ["play some metal", "play jazz", "remove the drums", "stop the drums", "play something happy"])
+def test_ordinary_requests_are_not_mistaken_for_titles(text):
+    assert parse(text, SINGING, SHOW).action is None
+
+
+def test_songs_that_pick_on_people_are_refused():
+    result = parse("sing about how I want to humiliate my boss Dave", SINGING)
+    assert not result.understood and "real people" in result.notes[0]

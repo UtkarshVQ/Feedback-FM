@@ -3,6 +3,7 @@
  "fallbacks": [
   {
    "file": "fallback/lofi.mp3",
+   "band_file": null,
    "title": "Dust on the Needle",
    "seconds": 36.53,
    "genre": "lo-fi hip hop",
@@ -18,6 +19,7 @@
   },
   {
    "file": "fallback/funk.mp3",
+   "band_file": null,
    "title": "Loose Change",
    "seconds": 84.65,
    "genre": "funk",
@@ -35,6 +37,7 @@
   },
   {
    "file": "fallback/house.mp3",
+   "band_file": null,
    "title": "Basement Weather",
    "seconds": 84.65,
    "genre": "deep house",
@@ -50,6 +53,7 @@
   },
   {
    "file": "fallback/jazz_trio.mp3",
+   "band_file": null,
    "title": "Third Table From the Back",
    "seconds": 116.85,
    "genre": "jazz",
@@ -65,6 +69,7 @@
   },
   {
    "file": "fallback/synthwave.mp3",
+   "band_file": null,
    "title": "Chrome Sunset",
    "seconds": 40.44,
    "genre": "synthwave",
@@ -80,6 +85,7 @@
   },
   {
    "file": "fallback/rock.mp3",
+   "band_file": null,
    "title": "Salt and Reverb",
    "seconds": 114.13,
    "genre": "rock",
@@ -95,6 +101,7 @@
   },
   {
    "file": "fallback/cinematic.mp3",
+   "band_file": null,
    "title": "The Long Hallway",
    "seconds": 78.13,
    "genre": "cinematic orchestral",
@@ -110,6 +117,7 @@
   },
   {
    "file": "fallback/leftovers.mp3",
+   "band_file": "fallback/leftovers.band.mp3",
    "title": "Who Ate My Leftovers",
    "seconds": 41.09,
    "genre": "r&b",
@@ -125,6 +133,7 @@
   },
   {
    "file": "fallback/sung_pop_short.mp3",
+   "band_file": "fallback/sung_pop_short.band.mp3",
    "title": "Turn It Up for Me",
    "seconds": 71.81,
    "genre": "pop",
@@ -140,6 +149,7 @@
   },
   {
    "file": "fallback/sung_chill_rap.mp3",
+   "band_file": "fallback/sung_chill_rap.band.mp3",
    "title": "Slow Elevator",
    "seconds": 135.0,
    "genre": "chill rap",
@@ -155,6 +165,7 @@
   },
   {
    "file": "fallback/sung_dnb_a.mp3",
+   "band_file": "fallback/sung_dnb_a.band.mp3",
    "title": "Carry Me Over",
    "seconds": 134.81,
    "genre": "drum and bass",
@@ -171,6 +182,7 @@
   },
   {
    "file": "fallback/sung_dnb_b.mp3",
+   "band_file": "fallback/sung_dnb_b.band.mp3",
    "title": "Carry Me Over (Late Mix)",
    "seconds": 133.49,
    "genre": "drum and bass",
@@ -187,6 +199,7 @@
   },
   {
    "file": "fallback/sung_rock.mp3",
+   "band_file": "fallback/sung_rock.band.mp3",
    "title": "Last Exit Open",
    "seconds": 146.29,
    "genre": "rock",
@@ -202,6 +215,7 @@
   },
   {
    "file": "fallback/sung_metal.mp3",
+   "band_file": "fallback/sung_metal.band.mp3",
    "title": "Teeth of the Storm",
    "seconds": 146.21,
    "genre": "metal",
@@ -217,6 +231,7 @@
   },
   {
    "file": "fallback/sung_afrobeats.mp3",
+   "band_file": "fallback/sung_afrobeats.band.mp3",
    "title": "Sun on My Side",
    "seconds": 134.81,
    "genre": "afrobeats",

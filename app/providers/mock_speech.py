@@ -36,7 +36,7 @@ def render(text: str) -> np.ndarray:
 class MockSpeech:
     name = "mock"
 
-    async def speak(self, text: str, folder: Path) -> Speech:
+    async def speak(self, text: str, folder: Path, voice: str = "", speed: float = 1.0) -> Speech:
         path = folder / f"{uuid.uuid4().hex}.wav"
         seconds = await asyncio.to_thread(lambda: write(path, render(text)))
         return Speech(path=path, seconds=seconds, text=text)

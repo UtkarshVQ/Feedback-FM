@@ -17,6 +17,24 @@ def test_saved_files_play_and_match_the_manifest():
     assert set(lib.analysis) == {t.file for t in lib.fallbacks}
 
 
+def test_sung_tracks_have_a_band_version_of_the_same_length():
+    for t in lib.fallbacks:
+        assert bool(t.band) == t.vocals
+        if t.band:
+            assert abs(sf.info(t.band).duration - t.seconds) < 0.2, t.file
+
+
+def test_the_listeners_own_songs_are_kept_and_found_again(tmp_path):
+    ours = Library(kept_folder=tmp_path / "saved")
+    source, about = lib.fallbacks[-1], dict(title="My Song", genre="pop", bpm=100, key="C major", instruments=["synth"], vocals=True)
+    first = ours.keep(source.path, source.band, lib.analysis[source.file], **about)
+    second = ours.keep(source.path, None, lib.analysis[source.file], **about)
+    assert first.title == "My Song" and second.title == "My Song (2)"
+    again = Library(kept_folder=tmp_path / "saved")
+    assert {t.title for t in again.kept} == {"My Song", "My Song (2)"} and all(t.path.exists() for t in again.kept)
+    assert again.forget("My Song") and not first.path.exists() and second.path.exists() and not again.forget("My Song")
+
+
 def test_picks_the_closest_track():
     assert lib.pick_fallback(StationState(genre="funk", bpm=108)).genre == "funk"
 

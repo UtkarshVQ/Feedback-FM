@@ -1,9 +1,10 @@
 """Merges a StatePatch into a station's state and says what changed, in plain words."""
 
+from .artists import without_artists
 from .genres import ALWAYS_AROUND, GENRES, OPPOSITES, family
 from .models import StatePatch, StationState
 
-MAX_MOODS, MAX_INSTRUMENTS, MAX_TOPICS = 3, 6, 5
+MAX_MOODS, MAX_INSTRUMENTS, MAX_TOPICS, MAX_LYRIC_STYLE = 3, 6, 5, 3
 
 
 def _is_banned(name: str, exclusions) -> bool:
@@ -27,6 +28,7 @@ def apply_patch(state: StationState, patch: StatePatch) -> tuple[StationState, l
             usual = GENRES[genre]
             new["bpm"], new["key"] = usual.bpm, usual.key
             new["moods"], new["instruments"] = tuple(usual.moods), tuple(usual.instruments)
+        new["sound"] = ""  # described the old one
 
     if patch.bpm:
         new["bpm"] = patch.bpm
@@ -50,6 +52,9 @@ def apply_patch(state: StationState, patch: StatePatch) -> tuple[StationState, l
     instruments = _merge(new["instruments"], wanted, less, MAX_INSTRUMENTS)
     new["instruments"] = tuple(i for i in instruments if not _is_banned(i, new["exclusions"]))
 
+    if patch.sound is not None:
+        new["sound"] = without_artists(patch.sound)[:160]
+    new["lyric_style"] = _merge(new["lyric_style"], patch.add_lyric_style, [], MAX_LYRIC_STYLE)
     if patch.station_type:
         new["station_type"] = patch.station_type
     new["topics"] = _merge(new["topics"], patch.add_topics, [], MAX_TOPICS)
@@ -71,10 +76,12 @@ def describe(old: StationState, new: StationState) -> list[str]:
     if new.key != old.key:
         out.append(f"key: {old.key} → {new.key}")
     for label, before, after in (("mood", old.moods, new.moods), ("instruments", old.instruments, new.instruments),
-                                 ("song topics", old.topics, new.topics)):
+                                 ("song topics", old.topics, new.topics), ("lyrics", old.lyric_style, new.lyric_style)):
         parts = [f"+{x}" for x in after if x not in before] + [f"−{x}" for x in before if x not in after]
         if parts:
             out.append(f"{label}: {', '.join(parts)}")
+    if new.sound and new.sound != old.sound:
+        out.append(f"sound: {new.sound}")
     out += [f"never play: {x}" for x in new.exclusions if x not in old.exclusions]
     out += [f"allowed again: {x}" for x in old.exclusions if x not in new.exclusions]
     if new.station_type != old.station_type:

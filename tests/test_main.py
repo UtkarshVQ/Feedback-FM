@@ -19,7 +19,10 @@ from app.station import Station
 @pytest.fixture
 def client(tmp_path):
     slow = Faulty(MockMusic(), delay_s=60)
-    with TestClient(create_app(Station(Providers(slow, MockLanguage(), MockSpeech()), folder=tmp_path))) as c:
+    class FakeEars:
+        async def hear(self, sound):
+            return "switch to jazz" if len(sound) > 1000 else ""
+    with TestClient(create_app(Station(Providers(slow, MockLanguage(), MockSpeech()), folder=tmp_path), FakeEars())) as c:
         yield c
 
 
@@ -34,11 +37,33 @@ def test_page_state_audio_and_messages(client):
     assert client.post("/api/rate", json={"track_id": "nope", "choice": "a"}).status_code == 404
 
 
+def test_buttons(client):
+    state = lambda: client.get("/api/state").json()  # noqa: E731
+    assert client.post("/api/pause").status_code == 200 and state()["paused"]
+    assert client.post("/api/resume").status_code == 200 and not state()["paused"]
+    assert client.post("/api/play", json={"title": "Who Ate My Leftovers"}).status_code == 200
+    asked = state()["queue"][0]
+    assert asked["requested"] and client.get(asked["url"]).status_code == 200
+    assert client.post("/api/remove", json={"track_id": asked["id"]}).status_code == 200 and state()["queue"] == []
+    title = client.post("/api/save", json={"track_id": state()["now"]["track"]["id"]}).json()["title"]
+    assert {"title": title, "kept": True}.items() <= state()["saved"][0].items()
+    assert client.post("/api/unsave", json={"title": title}).status_code == 200 and client.post("/api/unsave", json={"title": title}).status_code == 404
+    assert client.post("/api/hosts", json={"names": ["luna"], "styles": {"luna": "dry"}}).status_code == 200
+    assert state()["hosts"] == [{"name": "Luna", "style": "dry"}]
+    assert client.post("/api/hosts", json={"names": ["bob"]}).status_code == 422
+
+
+def test_talking(client):
+    assert client.post("/api/listen", content=b"0" * 5000).json()["changes"] and client.get("/api/state").json()["state"]["genre"] == "jazz"
+    assert client.post("/api/listen", content=b"0" * 10).status_code == 422
+    assert client.post("/api/listen", content=b"0" * 2_000_000).status_code == 413
+
+
 def test_live_updates(client):
     with client.websocket_connect("/ws") as ws:
         assert ws.receive_json()["kind"] == "snapshot"
         client.post("/api/say", json={"text": "faster"})
-        assert "heard" in [ws.receive_json()["kind"] for _ in range(4)]
+        assert "heard" in [ws.receive_json()["kind"] for _ in range(8)]
 
 
 def test_other_websites_and_hosts_are_refused(client):
@@ -63,7 +88,7 @@ def acestep(status=1, seen=None):
             return httpx.Response(200, json={"data": [{"status": status, "result": result if status == 1 else "[]"}]})
         if path == "/radio/song":
             assert request.url.params["path"] == "C:/tmp/a.flac"
-            return httpx.Response(200, json={"lines": [{"text": "hi", "start": 1, "end": 2}], "vocal_db": [-20]})
+            return httpx.Response(200, json={"lines": [{"text": "hi", "start": 1, "end": 2}], "vocal_db": [-20], "band": "C:/tmp/a.band.flac"})
         return httpx.Response(200, content=b"fLaC")
     return AceStep("http://music", transport=httpx.MockTransport(answer))
 
@@ -71,7 +96,7 @@ def acestep(status=1, seen=None):
 async def test_acestep_fetches_the_song_and_tidies_up(tmp_path):
     seen = []
     song = await acestep(seen=seen).generate(SongRequest(state=StationState(), seconds=90), tmp_path)
-    assert song.path.read_bytes() == b"fLaC" and song.vocal_db == [-20] and song.lyric_lines
+    assert song.path.read_bytes() == b"fLaC" and song.band.read_bytes() == b"fLaC" and song.vocal_db == [-20] and song.lyric_lines
     assert seen[-1][:2] == ("DELETE", "/radio/song")
     body = json.loads(seen[0][2])
     assert body["thinking"] is True and body["use_random_seed"] is False

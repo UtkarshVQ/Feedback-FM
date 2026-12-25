@@ -13,7 +13,8 @@ It leaves the ACE-Step checkout untouched and adjusts five things at runtime:
 3. The LM only runs for songs that ask for it (thinking=true).
 4. /radio/vram, a small endpoint that reports peak GPU memory.
 5. /radio/song, which says when each line of a finished song is sung (ACE-Step can
-   work this out, but only their GUI uses it) and how loud the singing is throughout.
+   work this out, but only their GUI uses it), how loud the singing is throughout, and
+   where to find the band without the singer.
 """
 
 import argparse
@@ -69,7 +70,7 @@ if args.quant == "int8":
 
     AceStepHandler.initialize_service = _init_with_int8
 
-from vocals import vocal_levels  # noqa: E402
+from vocals import separate  # noqa: E402
 from acestep.api_server import app  # noqa: E402
 from acestep.api import job_blocking_generation  # noqa: E402
 
@@ -93,6 +94,11 @@ _song_details = {}
 _original_response = job_blocking_generation.build_generation_success_response
 
 
+def band_file(path: str) -> str:
+    """Where the version without the singer is kept."""
+    return str(Path(path).with_suffix(".band.flac"))
+
+
 def _lyric_lines(x: dict) -> list[dict]:
     r = app.state.handler.get_lyric_timestamp(
         pred_latent=x["pred_latents"][:1], encoder_hidden_states=x["encoder_hidden_states"][:1],
@@ -108,13 +114,15 @@ def _response_with_details(*, result, params, **kw):
     for path in (out.get("raw_audio_paths") or [])[:1]:
         start, details, errors = time.time(), {"lines": []}, []
         # These are extras: never lose a finished song over them
-        if "[instrumental]" != (params.lyrics or "").strip().lower():
+        sung = "[instrumental]" != (params.lyrics or "").strip().lower()
+        if sung:
             try:
                 details["lines"] = _lyric_lines(result.extra_outputs)
             except Exception as e:
                 errors.append(f"lyrics: {e}")
         try:
-            details.update(vocal_levels(path))
+            details.update(separate(path, band_file(path) if sung else None))
+            details["band"] = band_file(path) if sung else None
         except Exception as e:
             errors.append(f"vocals: {e}")
         _song_details[path] = {**details, "error": "; ".join(errors) or None, "took_s": round(time.time() - start, 2)}
@@ -135,6 +143,7 @@ def forget_song(path: str) -> dict:
     target, folder = Path(path).resolve(), Path(app.state.temp_audio_dir).resolve()
     if folder in target.parents and target.suffix in (".flac", ".wav", ".mp3"):
         target.unlink(missing_ok=True)
+        Path(band_file(path)).unlink(missing_ok=True)
         _song_details.pop(path, None)
         return {"deleted": True}
     return {"deleted": False}

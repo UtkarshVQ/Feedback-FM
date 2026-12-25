@@ -55,8 +55,8 @@ def _noise(rng, seconds, decay):
     return np.diff(rng.standard_normal(int(seconds * RATE) + 1)) * 0.5 * np.exp(-_t(seconds) * decay)
 
 
-def render(request: SongRequest) -> tuple[np.ndarray, list[tuple[float, float]]]:
-    """Return stereo audio exactly request.seconds long, and where the vocals are."""
+def render(request: SongRequest, sing: bool = True) -> tuple[np.ndarray, list[tuple[float, float]]]:
+    """Return stereo audio exactly request.seconds long, and where the vocals are (left silent if not `sing`)."""
     state, rng = request.state, np.random.default_rng(request.seed)
     banned = {b for x in state.exclusions for b in family(x)}
     playing = {i for i in state.instruments if i not in banned}
@@ -107,7 +107,8 @@ def render(request: SongRequest) -> tuple[np.ndarray, list[tuple[float, float]]]
         phrase = (b - edge) % 8
         if sings and middle and phrase < 6:  # sing six bars, rest for two
             for q in range(4):
-                add(_voice(freq(chord + int(motif[(b * 4 + q) % 8]), 4), beat * 0.95), t0 + q * beat, 0.16)
+                if sing:
+                    add(_voice(freq(chord + int(motif[(b * 4 + q) % 8]), 4), beat * 0.95), t0 + q * beat, 0.16)
             if spans and abs(spans[-1][1] - t0) < 1e-6:
                 spans[-1] = (spans[-1][0], t0 + bar)
             else:
@@ -130,5 +131,9 @@ class MockMusic:
         audio, spans = await asyncio.to_thread(render, request)
         path = folder / f"{uuid.uuid4().hex}.flac"
         seconds = await asyncio.to_thread(write, path, audio)
-        return GeneratedSong(path=path, seconds=seconds, provider=self.name, true_vocal_spans=spans,
+        band = None
+        if spans:
+            band = path.with_suffix(".band.flac")
+            await asyncio.to_thread(lambda: write(band, render(request, sing=False)[0]))
+        return GeneratedSong(path=path, band=band, seconds=seconds, provider=self.name, true_vocal_spans=spans,
                              title=request.lyrics.title if request.lyrics else None)

@@ -60,14 +60,22 @@ def make_fallbacks():
         clip = clip if "/" in clip else f"{INSTRUMENTAL}/{clip}"
         audio, rate = sf.read(CLIPS / f"{clip}.flac", always_2d=True)
         assert rate == RATE
-        audio = soften(trim_end_silence(audio), 1.0 if "drum and bass" in genre else 0.3)
-        audio = fade(normalise_peak(audio), 0.01, 0.2)
+        before, strength = len(audio), 1.0 if "drum and bass" in genre else 0.3
+        audio = soften(trim_end_silence(audio), strength)
+        scale = 0.89 / np.abs(audio).max()
+        audio = fade(audio * scale, 0.01, 0.2)
         name = re.sub(r"^\d+_", "", Path(clip).name)
         file = f"fallback/{'' if clip.startswith(INSTRUMENTAL) else 'sung_'}{name}.mp3"
         assert file not in [t["file"] for t in tracks], f"two tracks would be saved as {file}"
         (ASSETS / "fallback").mkdir(parents=True, exist_ok=True)
         sf.write(ASSETS / file, audio, RATE, format="MP3", compression_level=0.35)
-        tracks.append(dict(file=file, title=title, seconds=round(len(audio) / RATE, 2), genre=genre, bpm=bpm, key=key,
+        band_file = None
+        if vocals:  # the song without its singer, made by music_server/vocals.py
+            band, _ = sf.read(CLIPS / "bands" / f"{Path(clip).name}.flac", always_2d=True)
+            band = soften(np.pad(band, ((0, max(0, before - len(band))), (0, 0)))[:len(audio)], strength)
+            band_file = file.replace(".mp3", ".band.mp3")
+            sf.write(ASSETS / band_file, fade(band * scale, 0.01, 0.2), RATE, format="MP3", compression_level=0.35)
+        tracks.append(dict(file=file, band_file=band_file, title=title, seconds=round(len(audio) / RATE, 2), genre=genre, bpm=bpm, key=key,
                            instruments=instruments, vocals=vocals, comedy="leftovers" in name))
         timing = CLIPS / f"{clip}.lyrics.json"
         data = json.loads(timing.read_text(encoding="utf-8")) if timing.exists() else {}

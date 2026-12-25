@@ -4,3 +4,4 @@ __pycache__/
 *.log
 step0/output/
 data/
+models/

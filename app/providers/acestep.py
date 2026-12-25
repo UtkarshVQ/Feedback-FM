@@ -77,7 +77,8 @@ class AceStep:
         details = await self._fetch(job, path)
         if details is None:
             raise ProviderError(f"song failed: {str(job)[:300]}")
-        return GeneratedSong(path=path, seconds=request.seconds, provider=self.name, title=request.lyrics.title if request.lyrics else None,
+        band = path.with_suffix(".band.flac")
+        return GeneratedSong(path=path, band=band if details.get("band") else None, seconds=request.seconds, provider=self.name, title=request.lyrics.title if request.lyrics else None,
                              lyric_lines=details.get("lines", []), vocal_db=details.get("vocal_db"))
 
     async def _fetch(self, job: dict, path: Path | None) -> dict | None:
@@ -93,5 +94,8 @@ class AceStep:
             path.parent.mkdir(parents=True, exist_ok=True)
             await asyncio.to_thread(path.write_bytes, audio.content)
             details = (await self._call("GET", "/radio/song", params={"path": served})).json()
+            if details.get("band"):
+                audio = await self._call("GET", "/v1/audio", params={"path": details["band"]})
+                await asyncio.to_thread(path.with_suffix(".band.flac").write_bytes, audio.content)
         await self._call("DELETE", "/radio/song", params={"path": served})
         return details

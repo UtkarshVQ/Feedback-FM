@@ -20,10 +20,16 @@
   progress { width: 100%; height: 6px; accent-color: var(--lamp) }
   #line { min-height: 1.5em; font-size: 1.15rem } #rj { font-size: 1.1rem }
   #talk { list-style: none; padding: 0; margin: .5rem 0; max-height: 16rem; overflow: auto } #talk li { padding: .4rem 0; border-bottom: 1px solid #33271f }
+  .small { padding: .2rem .6rem; font-size: .9rem } .songs { list-style: none; padding: 0; margin: .5rem 0 }
+  .songs li { display: flex; gap: .5rem; align-items: center; padding: .3rem 0 } .songs span { flex: 1; min-width: 0 }
+  h3 { font-size: 1rem; margin: 0; color: var(--dim) } select { font: inherit; color: inherit; background: #2b211a; border: 1px solid var(--edge); border-radius: 6px; padding: .5rem }
+  #talkto { flex: 1; min-height: 3.2rem; touch-action: none; user-select: none } #talkto.live { background: var(--lamp); color: #1c1612 }
+  #rj { white-space: pre-line; min-height: 1.5em } #rj.talking { color: var(--lamp) } summary { cursor: pointer; color: var(--dim) }
   audio { height: 32px; max-width: 100% }
 </style>
-<h1>AI radio (early version: the RJ is text only for now)</h1>
+<h1>AI radio (early version)</h1>
 <div class="row"><button id="on">Switch on</button>
+  <button id="pause">Pause</button> <button id="save">Save this song</button>
   <label class="dim">Volume <input id="volume" type="range" min="0" max="1" step="0.01" value="0.9"></label></div>
 <section>
   <h2 id="title">Off air</h2>
@@ -33,12 +39,17 @@
   <p class="dim" id="next"></p>
 </section>
 <section>
+  <div class="row" style="margin:0"><h3 id="who">RJ</h3><label class="dim" style="margin-left:auto">On air <select id="host"><option value="rakim">Rakim</option><option value="luna">Luna</option><option value="both">Both</option></select></label></div>
   <p id="rj" aria-live="polite"></p>
+  <div class="row"><button id="talkto">Hold to talk</button></div>
+  <p class="dim">Or hold the space bar. Interrupt whenever you like.</p>
   <form id="say"><input id="text" maxlength="500" placeholder="Tell the RJ: switch to rock, a bit slower, sing about my cat" aria-label="Message to the RJ" autocomplete="off"><button>Send</button></form>
   <div class="row"><button data-say="more like this">More like this</button><button data-say="keep this vibe">Keep this vibe</button>
     <button data-say="undo" id="undo">Undo</button><button data-say="skip">Skip</button></div>
   <ul id="talk"></ul>
 </section>
+<section><h3>Coming up</h3><ul id="queue" class="songs"></ul></section>
+<section><details><summary>Saved songs (or just ask for one by name)</summary><ul id="saved" class="songs"></ul></details></section>
 <section><p id="station" class="dim"></p><div id="versions"></div></section>
 <section><small id="numbers"></small></section>
 <script type="module" src="app.js"></script>

@@ -40,6 +40,8 @@ class StationState(BaseModel):
     station_type: StationType = StationType.vocal
     topics: tuple[str, ...] = ()
     clean_mode: bool = False
+    sound: str = ""                    # what the listener described beyond a genre: "filtered disco loops"
+    lyric_style: tuple[str, ...] = ()  # wishes about the writing: "more intricate rhymes"
 
     @field_validator("bpm")
     @classmethod
@@ -75,9 +77,18 @@ class StatePatch(BaseModel):
     station_type: StationType | None = None
     add_topics: list[str] = []
     clean_mode: bool | None = None
+    sound: str | None = None
+    add_lyric_style: list[str] = []
 
 
-Action = Literal["undo", "more_like_this", "keep_vibe", "skip"]
+Action = Literal["undo", "more_like_this", "keep_vibe", "skip", "pause", "resume", "save", "play", "remove", "host"]
+
+
+class Line(BaseModel):
+    """Something an RJ says."""
+
+    host: str
+    text: str
 
 
 class Interpretation(BaseModel):
@@ -85,6 +96,8 @@ class Interpretation(BaseModel):
 
     patch: StatePatch
     action: Action | None = None
+    target: str | None = None  # the song to play or remove, or the host to bring on
+    replies: list[Line] = []   # what the RJ says back, when the AI wrote it. Otherwise stock lines are used
     notes: list[str] = []  # contradictions, or things we could not act on
     source: str = "rules"
 
@@ -108,6 +121,7 @@ class SongRequest(BaseModel):
 
 class GeneratedSong(BaseModel):
     path: Path
+    band: Path | None = None  # the same song without the singer
     seconds: float
     provider: str
     cost_usd: float = 0.0
@@ -126,3 +140,14 @@ class Speech(BaseModel):
 
 
 DjEvent = Literal["welcome", "change", "unclear", "next_song", "trouble"]
+
+
+class Context(BaseModel):
+    """What an RJ knows while talking, besides the station itself."""
+
+    hosts: list[tuple[str, str, str]] = [("Rakim", "dry", "")]  # name, style, about
+    playing: str = ""
+    queue: list[str] = []
+    songs: list[str] = []   # every song that can be asked for by name
+    talk: list[str] = []    # the conversation so far, oldest first
+    paused: bool = False

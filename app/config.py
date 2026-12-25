@@ -1,4 +1,4 @@
-"""Settings, read from environment variables (or a .env file you load yourself)."""
+"""Settings, read from environment variables and the .env file."""
 
 import os
 from dataclasses import dataclass
@@ -7,20 +7,39 @@ from pathlib import Path
 from .providers.acestep import AceStep
 from .providers.base import LanguageProvider, MusicProvider, SpeechProvider
 from .providers.faulty import Faulty
+from .providers.gemini import Gemini
+from .providers.kokoro import FILES, Kokoro
 from .providers.mock_language import MockLanguage
 from .providers.mock_music import MockMusic
 from .providers.mock_speech import MockSpeech
 
 FIRST_SONG_S = 75     # the first song after a correction: short, so the change arrives sooner
-BUFFER = 2            # songs kept ready
+BUFFER = 3            # songs kept ready, so there is something to choose from
+PAUSED_BUFFER = 5     # get further ahead while paused
 COMBINE_S = 1.5       # corrections closer together than this make one new song, not several
 DATA = Path(__file__).resolve().parent.parent / "data"
 SONG_S = (60, 150)  # later songs are as long as their lyrics need: see lyrics.natural_length
 
-# Real providers are added here: Gemini and Kokoro in step 4
 MUSIC = {"mock": MockMusic, "acestep": AceStep}
-LANGUAGE = {"rules": MockLanguage}
-SPEECH = {"mock": MockSpeech}
+LANGUAGE = {"rules": MockLanguage, "gemini": Gemini}
+SPEECH = {"mock": MockSpeech, "kokoro": Kokoro}
+
+
+def load_env(path: Path = DATA.parent / ".env") -> None:
+    """Read NAME=value lines. Anything already set in the terminal wins."""
+    if not path.exists():
+        return
+    for line in path.read_text(encoding="utf-8-sig").splitlines():
+        name, equals, value = line.partition("=")
+        name, value = name.strip(), value.split(" #")[0].strip().strip("\"'")
+        if equals and value and name and not name.startswith("#"):
+            os.environ.setdefault(name, value)
+
+
+def best_available() -> None:
+    """Use Gemini if there is a key and Kokoro if its files are here, unless told otherwise."""
+    os.environ.setdefault("LANGUAGE_PROVIDER", "gemini" if os.getenv("GEMINI_API_KEY", "").strip() else "rules")
+    os.environ.setdefault("SPEECH_PROVIDER", "kokoro" if all(f.exists() for f in FILES) else "mock")
 
 
 @dataclass

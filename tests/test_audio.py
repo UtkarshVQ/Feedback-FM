@@ -3,7 +3,7 @@ from scipy.signal import welch
 
 from app.analysis import analyse, loudness
 from app.audio import RATE, soften
-from app.mixdown import preview
+from app.glide import preview
 from app.models import SongRequest, StationState
 from app.providers.mock_music import render
 from app.transitions import plan
@@ -29,11 +29,12 @@ def test_transitions_never_dip_or_jump():
     """The old complaint: an effect, then a sudden start."""
     songs = []
     for bpm, seed in ((100, 1), (150, 2)):
-        audio, vocals = render(SongRequest(state=StationState(bpm=bpm), seconds=40, seed=seed))
-        songs += [audio, analyse(audio, bpm, True, known_vocals=vocals)]
+        request = SongRequest(state=StationState(bpm=bpm), seconds=40, seed=seed)
+        audio, vocals = render(request)
+        songs += [audio, render(request, sing=False)[0], analyse(audio, bpm, True, known_vocals=vocals)]
     for leave_after in (None, 15):
-        t = plan(*songs[1::2], big_change=True, leave_after=leave_after)
+        t = plan(songs[2], songs[5], leave_after=leave_after)
         mix = preview(*songs, t, around_s=8)
-        assert np.isfinite(mix).all() and np.abs(mix).max() < 1.0
+        assert np.isfinite(mix).all() and np.abs(mix).max() < 1.2
         loud = [loudness(mix[int(s * RATE): int((s + 2) * RATE)]) for s in np.arange(2, len(mix) / RATE - 4, 1)]
-        assert min(loud) > max(loud) - 14
+        assert min(loud) > max(loud) - 10

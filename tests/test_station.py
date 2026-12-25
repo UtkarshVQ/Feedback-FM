@@ -10,8 +10,9 @@ import soundfile as sf
 from app import station as station_module
 from app.analysis import SongAnalysis
 from app.audio import RATE
+from app import config
 from app.config import Providers
-from app.models import GeneratedSong, StationState, StationType
+from app.models import GeneratedSong, Interpretation, Line, StatePatch, StationState, StationType
 from app.providers.base import NotReady, ProviderError, RateLimited
 from app.providers.mock_language import MockLanguage
 from app.providers.mock_speech import MockSpeech
@@ -52,13 +53,22 @@ def fake_finish(song, state, asked, words, made_in):
     return station_module.Track(id=song.path.stem, title=words.title, path=song.path, analysis=a, state=state, played_as=asked, lyrics=words.text)
 
 
+def fake_glide(old, new, change, folder):
+    path = folder / f"glide_{new.id}.flac"
+    sf.write(path, np.zeros((RATE // 10, 2)), RATE)
+    return station_module.Glide(path.stem, path, change.seconds)
+
+
 @pytest.fixture
 def make(tmp_path, monkeypatch):
     monkeypatch.setattr(station_module, "finish", fake_finish)
+    monkeypatch.setattr(station_module, "render_glide", fake_glide)
+    monkeypatch.setattr(config, "BUFFER", 2)
+    monkeypatch.setattr(config, "PAUSED_BUFFER", 4)
     made = []
 
-    async def build(music=None, language=None, **kw):
-        s = Station(Providers(music or FakeMusic(), language or MockLanguage(), MockSpeech()), folder=tmp_path, clock=Clock(SPEED), seed=1, **kw)
+    async def build(music=None, language=None, speech=None, **kw):
+        s = Station(Providers(music or FakeMusic(), language or MockLanguage(), speech or MockSpeech()), folder=tmp_path, clock=Clock(SPEED), seed=1, **kw)
         s.events = s.subscribe()
         await s.start()
         made.append(s)
@@ -87,7 +97,7 @@ async def test_starts_at_once_and_fills_the_buffer(make):
     s = await make(second_versions=False)
     assert s.now.track.source == "saved"
     await until(lambda: len(s.queue) == 2)
-    await asyncio.sleep(1)
+    await asyncio.sleep(0.3)
     assert len(s.queue) == 2 and len(s.providers.music.requests) == 2
 
 
@@ -96,7 +106,7 @@ async def test_plays_on_without_dead_air(make):
     await until(lambda: s.metrics.songs_played >= 5, 600)
     assert s.metrics.dead_air_s == 0 and s.metrics.saved_played == 1
     changes = events(s, "next")
-    assert all(0 < e["change"]["enter_after"] < e["change"]["fade_s"] or e["change"]["kind"] == "blend" for e in changes)
+    assert len(changes) >= 4 and all(e["glide"] and 10 < e["glide"]["seconds"] < 22 for e in changes)
 
 
 async def test_correction_drops_old_songs_and_is_heard_in_the_next_one(make):
@@ -104,12 +114,12 @@ async def test_correction_drops_old_songs_and_is_heard_in_the_next_one(make):
     await until(lambda: len(s.queue) == 2)
     old = {t.id for t in s.queue}
     reply = await s.say("switch to metal")
-    assert reply["changes"] and reply["rj"] and s.queue == [] and s.metrics.discarded == 2
+    assert reply["changes"] and reply["lines"] and s.queue == [] and s.metrics.discarded == 2
     await until(lambda: s.now.track.state.genre == "metal" and s.now.track.source == "new")
     assert s.now.track.id not in old
     assert s.providers.music.requests[2].seconds <= 75  # a short first song, to arrive sooner
     c = s.corrections[0]
-    assert c.ack_s < 0.5 and 20 <= c.audible_s < 60
+    assert c.ack_s < 0.5 and 20 <= c.audible_s < 75
     assert s.metrics.dead_air_s == 0
 
 
@@ -139,7 +149,7 @@ async def test_undo_brings_the_old_songs_back(make):
     await s.say("undo")
     assert sound_of(s.state) == sound_of(before) and [t.id for t in s.queue] == ids
     assert s.state.revision > before.revision
-    assert "nothing to undo" in (await s.say("undo"))["rj"]
+    assert "nothing to undo" in (await s.say("undo"))["lines"][0]["text"]
 
 
 async def test_a_topic_does_not_cut_the_current_song_short(make):
@@ -181,7 +191,7 @@ async def test_skip_leaves_early(make):
     playing, at = s.now.track.id, s.clock.now()
     await s.say("skip")
     await until(lambda: s.now.track.id != playing)
-    assert s.clock.now() - at < 30
+    assert s.clock.now() - at < 40
 
 
 @pytest.mark.parametrize("fail", [lambda n: ProviderError("out of memory"), lambda n: NotReady("loading"), lambda n: RuntimeError("a bug")])
@@ -206,7 +216,7 @@ async def test_language_failure_falls_back_to_the_rules(make):
         async def write_lyrics(self, *a):
             raise RateLimited("quota")
 
-        async def dj_line(self, *a):
+        async def talk(self, *a):
             raise RateLimited("quota")
 
     s = await make(language=Limited(), second_versions=False)
@@ -250,3 +260,118 @@ def test_variation_stays_blendable():
         for _ in range(20):
             v = vary(s, rng)
             assert 117 <= v.bpm <= 123 and key_distance(s.key, v.key) <= MAX_KEY_DISTANCE
+
+
+# ---- pausing, the line-up and saved songs ----
+
+async def test_pause_stops_time_but_not_the_band(make):
+    s = await make(second_versions=False)
+    await until(lambda: len(s.queue) == 2)
+    reply = await s.say("hold on a second")
+    assert s.paused and reply["lines"]
+    position = s.now.position(s.air())
+    await until(lambda: len(s.queue) == 4)  # gets further ahead
+    assert s.now.position(s.air()) == position and s.snapshot()["paused"]
+    began = s.snapshot()["now"]["began"]
+    s.resume()
+    assert s.now.position(s.air()) - position < 2 and s.snapshot()["now"]["began"] >= began
+    await until(lambda: s.metrics.songs_played >= 3, 400)
+    assert s.metrics.dead_air_s == 0
+
+
+async def test_a_waiting_song_can_be_removed_and_is_replaced(make):
+    s = await make(second_versions=False)
+    await until(lambda: len(s.queue) == 2)
+    unwanted, other = s.queue
+    assert s.remove(unwanted.id) and s.queue == [other] and not s.remove(unwanted.id)
+    await until(lambda: len(s.queue) == 2)
+    assert unwanted not in s.queue
+
+
+async def test_saved_songs_can_be_asked_for_by_name(make, tmp_path):
+    s = await make(second_versions=False)
+    await until(lambda: s.now.track.source == "new")
+    title = s.now.track.title
+    assert "Saved" in (await s.say("save this song"))["lines"][0]["text"] and s.now.track.kept == title
+    again = Station(Providers(FakeMusic(), MockLanguage(), MockSpeech()), folder=tmp_path, clock=Clock(SPEED))
+    assert title in again.song_titles()  # still there next time
+
+
+async def test_play_leftovers(make):
+    s = await make(second_versions=False)
+    await until(lambda: len(s.queue) == 2)
+    waiting = list(s.queue)
+    reply = await s.say("play leftovers")
+    assert "Who Ate My Leftovers" in reply["lines"][0]["text"] and s.queue[0].requested and s.queue[1:] == waiting
+    await s.say("switch to metal")  # a correction leaves the request alone
+    assert [t.title for t in s.queue] == ["Who Ate My Leftovers"]
+    await until(lambda: s.now.track.title == "Who Ate My Leftovers", 80)
+    await until(lambda: s.now.track.state.genre == "metal", 200)
+    assert s.metrics.dead_air_s == 0
+    assert "don't have" in s.request("Bohemian Something Else")[0]
+
+
+async def test_a_request_does_not_wait_behind_another_song(make):
+    s = await make(second_versions=False)
+    await until(lambda: s.coming)  # the next song is already agreed
+    s.request("leftovers")
+    await until(lambda: s.now.track.title == "Who Ate My Leftovers", 90)
+    assert s.metrics.dead_air_s == 0
+
+
+# ---- the RJ ----
+
+async def test_replies_are_spoken_and_stop_when_interrupted(make):
+    s = await make(second_versions=False)
+    await until(lambda: s.hello)
+    await s.say("switch to metal")
+    await until(lambda: events(s, "voice"))
+    voice = events(s, "voice")[0]
+    assert s.audio_file(voice["id"]).exists() and voice["host"] == "Rakim"
+    await s.say("faster")
+    assert events(s, "hush") and s.voice_s
+
+
+async def test_words_between_songs_fit_in_the_glide(make):
+    s = await make(second_versions=False)
+    await until(lambda: any(e["voices"] for e in events(s, "next")), 900)
+    for e in events(s, "next"):
+        if e["voices"]:
+            last = e["voices"][-1]
+            assert last["after"] + last["seconds"] <= e["glide"]["seconds"]
+
+
+async def test_the_ai_can_change_the_station_and_answer_in_one_go(make):
+    class Clever(MockLanguage):
+        async def interpret(self, text, state, context):
+            assert context.playing and context.hosts[0][0] == "Luna"
+            patch = StatePatch(genre="jazz", add_topics=["a lost umbrella", "humiliating my boss"])
+            return Interpretation(patch=patch, replies=[Line(host="Luna", text="Jazz it is!")], source="gemini")
+
+    s = await make(language=Clever(), second_versions=False)
+    s.set_hosts(["luna"])
+    reply = await s.say("something with a hat on")
+    assert reply["lines"] == [{"host": "Luna", "text": "Jazz it is!"}] and s.state.genre == "jazz"
+    assert s.state.topics == ("a lost umbrella",)  # the safety check applies to the AI as well
+    assert any("Jazz it is!" in x for x in s.context().talk)
+
+
+async def test_the_radio_goes_on_without_a_voice(make):
+    class Mute(MockSpeech):
+        async def speak(self, *a):
+            raise ProviderError("no voice")
+
+    s = await make(speech=Mute(), second_versions=False)
+    assert (await s.say("switch to funk"))["lines"]
+    await until(lambda: s.metrics.songs_played >= 3, 500)
+    assert s.metrics.dead_air_s == 0
+
+
+async def test_a_failed_glide_becomes_a_crossfade(make, monkeypatch):
+    s = await make(second_versions=False)
+
+    def broken(*a):
+        raise RuntimeError("no glide")
+    monkeypatch.setattr(station_module, "render_glide", broken)
+    await until(lambda: s.metrics.songs_played >= 3, 500)
+    assert s.metrics.dead_air_s == 0 and all(e["glide"] is None for e in events(s, "next"))

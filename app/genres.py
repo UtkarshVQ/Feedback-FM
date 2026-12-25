@@ -58,6 +58,11 @@ GENRES = {
                  {"synth": "euphoric supersaw lead", "synth bass": "pumping bass", "drums": "festival drums"}),
     "deep house": Genre(["house"], 124, "A minor", ["warm"], ["drums", "synth bass", "organ"],
                         "deep house, four on the floor, night club groove", "soulful smooth vocal"),
+    "french house": Genre(["french touch", "filter house", "filtered house", "disco house", "electro house"], 118, "F# minor", ["happy"],
+                          ["vocoder", "electric guitar", "synth bass", "drums"],
+                          "French house, filtered disco loop, pumping compressed groove, glossy retro-futuristic dance floor",
+                          "smooth lead vocal answered by a robotic vocoder hook",
+                          {"electric guitar": "chopped funk guitar", "synth bass": "round octave bass", "drums": "four on the floor drums"}),
     "techno": Genre([], 132, "F minor", ["dark"], ["drums", "synth bass", "synth"],
                     "driving warehouse techno, hypnotic pulse", "sparse whispered vocal phrases"),
     "uk garage": Genre(["garage", "2-step", "two step"], 132, "G minor", ["smooth"], ["synth bass", "electric piano", "drums"],
@@ -130,6 +135,9 @@ INSTRUMENTS = {
     "trumpet": [],
     "flute": [],
     "tuba": [],
+    "harmonica": [],
+    "vocoder": ["vocoders", "talkbox", "talk box", "robot voice", "robot voices", "robotic voice", "robotic vocals", "robot vocals",
+                "autotune", "auto-tune", "auto tune"],
 }
 
 # The music model adds a beat whatever we say, so these can be turned down but not banned

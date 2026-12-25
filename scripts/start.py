@@ -21,12 +21,22 @@ def in_use(port: int) -> bool:
         return s.connect_ex(("127.0.0.1", port)) == 0
 
 
+def _warm_up(thing) -> None:
+    try:
+        thing.load()
+    except Exception as e:
+        print(f"{type(thing).__name__} isn't available: {e}")
+
+
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--mock", action="store_true", help="synthesizer songs, no GPU")
     ap.add_argument("--port", type=int, default=8000)
     ap.add_argument("--music-port", type=int, default=8001)
     args = ap.parse_args()
+    from app.config import best_available, load_env
+    load_env()
+    best_available()
     if in_use(args.port):
         sys.exit(f"Port {args.port} is already in use. Is the radio already running?")
 
@@ -48,11 +58,24 @@ if __name__ == "__main__":
                                      stdout=log, stderr=subprocess.STDOUT, env={**os.environ, "PYTHONUTF8": "1"})
             print("Loading the music model. Saved songs play until it is ready, in a minute or two.")
     try:
+        import threading
+
         import uvicorn
 
+        from app import config
+        from app.ears import Ears
         from app.main import create_app
+        from app.station import Station
+        talks = os.environ["LANGUAGE_PROVIDER"]
+        print("The RJ is using Gemini." if talks == "gemini" else "No Gemini key in .env, so the RJ only knows simple requests.")
+        if os.environ["SPEECH_PROVIDER"] == "mock":
+            print("No voice files yet, so the RJ mumbles. Run scripts/get_models.py once.")
+        providers, ears = config.load_providers(), Ears()
+        for thing in (providers.speech, ears):  # ready before anybody speaks
+            if hasattr(thing, "load"):
+                threading.Thread(target=_warm_up, args=(thing,), daemon=True).start()
         print(f"Open http://127.0.0.1:{args.port}   (Ctrl+C to stop)")
-        uvicorn.run(create_app(), host="127.0.0.1", port=args.port, log_level="warning", timeout_graceful_shutdown=3)
+        uvicorn.run(create_app(Station(providers), ears), host="127.0.0.1", port=args.port, log_level="warning", timeout_graceful_shutdown=3)
     finally:
         if music:
             if os.name == "nt":  # /T also ends the real Python process behind the venv's launcher

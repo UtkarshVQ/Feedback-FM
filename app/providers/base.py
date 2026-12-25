@@ -4,7 +4,7 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Protocol
 
-from ..models import DjEvent, GeneratedSong, Interpretation, Lyrics, SongRequest, Speech, StationState
+from ..models import Context, DjEvent, GeneratedSong, Interpretation, Line, Lyrics, SongRequest, Speech, StationState
 
 
 class ProviderError(Exception):
@@ -28,16 +28,18 @@ class MusicProvider(Protocol):
 class LanguageProvider(Protocol):
     name: str
 
-    async def interpret(self, text: str, state: StationState) -> Interpretation: ...
+    async def interpret(self, text: str, state: StationState, context: Context) -> Interpretation: ...
 
     async def write_lyrics(self, state: StationState, seconds: float, seed: int, avoid: Sequence[str] = ()) -> Lyrics:
         """`avoid` is the titles of recent songs."""
         ...
 
-    async def dj_line(self, event: DjEvent, state: StationState, details: list[str], seed: int) -> str: ...
+    async def talk(self, event: DjEvent, state: StationState, details: list[str], seed: int, context: Context) -> list[Line]:
+        """What the RJs say. With two of them, they may answer each other."""
+        ...
 
 
 class SpeechProvider(Protocol):
     name: str
 
-    async def speak(self, text: str, folder: Path) -> Speech: ...
+    async def speak(self, text: str, folder: Path, voice: str = "", speed: float = 1.0) -> Speech: ...
