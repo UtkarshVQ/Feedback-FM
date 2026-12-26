@@ -129,7 +129,23 @@ The owner found 5 of 12, and mostly couldn't hear a difference. That was the mus
 ## Instruments
 The music model treats an instrument as a hint. What was measured, with a classifier trained on AudioSet that agreed with the owner's ears on the first blind test:
 
-@@NUMBERS@@
+| 45-second sung songs, six instruments, two takes each | Heard |
+|---|---|
+| A sentence saying what the instrument plays | 5 of 12 |
+| The same, plus `[Intro - accordion]` and `[Accordion Solo]` in the lyrics | 8 of 12 |
+| The same, with a shorter description that starts with the instrument | 10 of 12 |
+| As built: that, with the moods, tempo words and two companions back | 9 of 12 |
+
+- **It is luck, too.** The same words gave a clear banjo in one song and none in the next. So the music server listens to every song built around an instrument (`music_server/listen.py`), and if it isn't there, one more take is made and the better one is kept.
+- **The model** is now ACE-Step's SFT version without the planner. In ten songs against the turbo model with it, the singing was equally clear (84% of words recognised for both), the instrument scored higher in seven, and a minute of music took about 17 seconds instead of 27 to 54. Two minutes take about 37.
+- **The solo needs 12 extra seconds,** or the words are squeezed: without them, words recognised fell from 69% to 53%. With them, songs with a solo reached 83% and the same songs without one 90%.
+- **The second blind test's songs,** request against no request: saxophone 0.300 and 0.001, accordion 0.154 and 0.001, banjo 0.094 and 0, trumpet 0.083 and 0.001, strings 0.011 and 0.007 (too faint to count).
+- **Limits.** These are small samples, and 0.03 as the line for "heard" was set by judgement. Only 13 instruments can be checked; others get the solo but no second take.
+
+**Every instrument in the picker,** in front, single takes in two songs of different genres (trumpet: four). Heard here means above 0.02 and clearer than in nine out of ten songs that didn't ask for it. Overall 14 of 36, against 7 of 35 with 30-second songs and the first prompt.
+- Both times: flute, harmonica, banjo, accordion.
+- Half the time: trumpet (yes in jazz and reggae, no in funk and pop), saxophone, brass, organ, electric piano.
+- Neither: strings, horns, upright bass, pedal steel, synth pads, tuba, clavinet, vocoder. The page marks these and the organ as hit or miss. The classifier is a poor judge of the last three.
 
 ## Step 7: demo mode and README
 Done:

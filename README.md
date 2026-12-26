@@ -31,7 +31,7 @@ Copy `.env.example` to `.env` and paste in the key.
 .venv\Scripts\python scripts\start.py --mock   # synthesizer songs, no graphics card
 ```
 
-Open http://127.0.0.1:8000 and press play. Saved songs play for the first minute or two while the music model loads. The very first song also downloads a 320MB vocal separation model. Stop it with Ctrl+C. If there is no new music, look in `data/music_server.log`.
+Open http://127.0.0.1:8000 and press play. Saved songs play for the first minute or two while the music model loads. The first time, that takes longer: it downloads the music model (4.8GB), and two small ones that separate the singing and listen for instruments (about 700MB). Stop it with Ctrl+C. If there is no new music, look in `data/music_server.log`.
 
 ## Using it
 
@@ -43,7 +43,7 @@ Open http://127.0.0.1:8000 and press play. Saved songs play for the first minute
 
 ### Instruments
 
-The music model treats instruments as suggestions, so each song is built around one of the unusual ones on your list, and they take turns. Put one **in front** to have it in every song. Names are loose: "synth" is any kind of synth, and you can type one that isn't listed. Some rarely come through: see [the measurements](docs/PLAN.md#instruments).
+The music model treats instruments as suggestions, so each song is built around one of the unusual ones on your list, which opens the song and plays a solo. They take turns. The radio listens to the result, and if the instrument is missing it makes the song once more. Put one **in front** to have it in every song. Names are loose: "synth" is any kind of synth, and you can type one that isn't listed. Some rarely come through: see [the measurements](docs/PLAN.md#instruments).
 
 ## What leaves your computer
 
@@ -90,4 +90,4 @@ Results: [40 messages](evaluation/CORRECTIONS.md) and [the long run](evaluation/
 
 ## Licences
 
-ACE-Step 1.5 is MIT. The backup voices are Chatterbox Turbo (MIT) and Kokoro (Apache 2.0); where their voices come from is in [assets/voices/README.md](assets/voices/README.md). Their sound is polished with Spotify's pedalboard, which is GPLv3: fine for running this yourself, but if you distribute the app, the GPL applies to it. The demo doesn't include any of that code.
+ACE-Step 1.5 is MIT. The instrument listener is MIT's Audio Spectrogram Transformer (BSD). The backup voices are Chatterbox Turbo (MIT) and Kokoro (Apache 2.0); where their voices come from is in [assets/voices/README.md](assets/voices/README.md). Their sound is polished with Spotify's pedalboard, which is GPLv3: fine for running this yourself, but if you distribute the app, the GPL applies to it. The demo doesn't include any of that code.

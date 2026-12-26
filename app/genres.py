@@ -152,8 +152,8 @@ INSTRUMENT_GROUPS = {
     "Synths": ["synth", "synth pads", "vocoder"],
     "Strings and wind": ["strings", "saxophone", "trumpet", "horns", "brass", "flute", "tuba", "harmonica"],
 }
-# Often missing from the finished song when asked for, measured by listening tests
-HIT_OR_MISS = {"flute", "pedal steel", "horns", "vocoder", "tuba", "upright bass", "organ", "synth pads"}
+# Often missing from the finished song when asked for, see docs/PLAN.md, Instruments
+HIT_OR_MISS = {"pedal steel", "horns", "vocoder", "tuba", "upright bass", "organ", "synth pads", "strings", "clavinet"}
 
 # The music model adds a beat whatever we say, so these can be turned down but not banned
 ALWAYS_AROUND = {"drums", "percussion", "timpani"}
