@@ -5,7 +5,7 @@ A nonstop radio station that writes and plays its own songs, with a host you can
 - **Endless original songs**, sung, with lyrics that follow along. Every song is arranged differently.
 - **Two RJs**, Rakim and Luna, who talk, listen, can be interrupted, and can be switched off.
 - **It learns.** Use the thumbs and it leans towards what you like, without you having to describe it.
-- **Your own stations**: thirty genres, or put one together from tempo, mood, instruments, singer and topics.
+- **A mixer instead of a list**: drag a dot between genres or instruments, and save the mixes you like as stations.
 
 Want to hear it first? The [demo](#the-demo) is a recorded evening that runs in any browser.
 
@@ -36,9 +36,11 @@ Open http://127.0.0.1:8000 and press play. Saved songs play for the first minute
 ## Using it
 
 - **Ask for anything.** Type, or hold the space bar and talk. A change is usually heard in about a minute, because the song has to be made first. The RJ tells you when.
-- **Thumbs.** Up plays more like it. Down skips it and plays less like it. The **For you** station, first in the row, picks genres by them; on other stations they shape everything you left open. The settings show what it has learnt and can forget it. All of it stays in `data/taste.json`, except that a short summary goes to Gemini with each request for lyrics.
-- **Stations** are along the top: yours first, then thirty genres. **New station** makes your own, saved in `data/stations.json`. Fine-tune it by asking, then press **Save changes**.
-- **Click the lyrics** to see all of them. Click a line to go there, or anywhere outside to close them. The page takes its colours from the song that's playing.
+- **Thumbs.** Up plays more like it. Down skips it and plays less like it. **For you**, the middle of the mixer, picks genres by them; on other stations they shape everything you left open. The settings show what it has learnt and can forget it. All of it stays in `data/taste.json`, except that a short summary goes to Gemini with each request for lyrics.
+- **Mix genres.** Drag the dot on the mixer: at a corner you get that genre, between corners a mix, in the middle a bit of everything. The songs of a mix take turns leaning towards each genre, as often as the dot says. The button beside the switch chooses which of the thirty genres are corners.
+- **Mix instruments** the same way, to bring one to three of them forward.
+- **Save this mix** keeps it as a station of your own, in `data/stations.json`. **Fine-tune** opens everything else: tempo, key, mood, singer and more.
+- **Click the lyrics** to see all of them. Click a line to go there, or anywhere else to close them. The page takes its colours and its moving background from the genre that's playing.
 - **Settings** has a dark and a light look.
 - **Click the RJ's name** for who is on air, their voice and accent, answers in writing only, or no RJ at all.
 

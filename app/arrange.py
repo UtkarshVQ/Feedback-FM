@@ -8,6 +8,7 @@ Likes and dislikes (app/taste.py) weigh every choice.
 
 import random
 
+from .blend import genre_of, led
 from .genres import FOR_YOU, GENRES, NOTE_NAMES, OPPOSITES, family
 from .models import USUAL_BPM, USUAL_KEY, Arrangement, StationState
 from .rules_parser import INSTRUMENT_NAMES, INSTRUMENT_RE
@@ -113,9 +114,11 @@ def choose(options: list[str], kind: str, taste: Taste, rng: random.Random) -> s
 
 def settle_genre(state: StationState, taste: Taste, rng: random.Random, recent: list[str] = ()) -> StationState:
     """The "for you" station plays a bit of everything, so every song needs a real genre. Whatever the listener asked for on top stays."""
+    if state.blend:
+        return led(state, recent)
     if state.genre != FOR_YOU:
         return state
-    fitting = [g for g, x in GENRES.items() if g not in recent
+    fitting = [g for g, x in GENRES.items() if g not in list(recent)[-3:]
                and (state.bpm == USUAL_BPM or 0.75 < x.bpm / state.bpm < 1.33)
                and not any(banned_in(g, [e]) for e in state.exclusions)
                and not any(c in x.moods for m in state.moods for c in OPPOSITES.get(m, []))]
@@ -138,20 +141,23 @@ def vary(state: StationState, rng: random.Random) -> StationState:
 
 def arrange(state: StationState, taste: Taste, rng: random.Random) -> Arrangement:
     """One song's worth of choices, for a station with a real genre."""
-    genre = GENRES.get(state.genre)
+    genre = genre_of(state)
     soft, hard = len(SOFT & set(state.moods)), len(HARD & set(state.moods))
     feel = 0 if soft > hard else 1 if hard > soft else rng.randrange(2)
     parts = {}
     for i in state.instruments:
         # The genre's own way of playing it is always one of the options
         usual = genre.detail.get(i) if genre else None
+        if usual and state.blend:  # a mix is recognised by what is typical of each side
+            parts[i] = usual
+            continue
         options = [*([usual, usual] if usual else []), *KINDS.get(i, ([i], [i]))[feel]]
         parts[i] = choose([x for x in options if not banned_in(x, state.exclusions)] or [i], "part", taste, rng)
     # Several unusual instruments at once drown each other out, so they take turns: one song each
     extra = [i for i in state.instruments if not genre or i not in genre.instruments]
     star = state.lead or (rng.choice(extra) if extra else "")
     playing = set(state.instruments) | names_in(" ".join(parts.values()))
-    guests = [x for x in GUESTS.get(state.genre, []) if not names_in(x) & playing and not banned_in(x, state.exclusions)]
+    guests = [x for g in [n for n, _ in state.blend] or [state.genre] for x in GUESTS.get(g, []) if not names_in(x) & playing and not banned_in(x, state.exclusions)]
     voice = ""
     if state.has_vocals and state.singer == "any" and rng.random() < OTHER_VOICE and not (genre and "rap" in genre.voice):
         voice = choose(VOICES, "voice", taste, rng)

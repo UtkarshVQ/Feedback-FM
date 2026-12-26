@@ -14,18 +14,12 @@
   <button id="gear" class="round" popovertarget="settings" aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24"><path class="line" d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle class="line" cx="15" cy="7" r="2"/><circle class="line" cx="9" cy="17" r="2"/></svg></button>
 </header>
 
-<nav id="stations" aria-label="Stations">
-  <button id="newstation" title="Put together a station of your own"><svg viewBox="0 0 24 24"><path class="line" d="M12 5v14M5 12h14"/></svg><span>New station</span></button>
-  <div id="strip"></div>
-  <button id="openall" popovertarget="all"><svg viewBox="0 0 24 24"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"/></svg><span>All stations</span></button>
-</nav>
-
 <main>
 <section class="host off" data-panel="air">
   <div id="stage">
     <canvas id="echo" aria-hidden="true"></canvas>
     <div id="sheet" tabindex="0" aria-label="Lyrics"></div>
-    <div id="cover"><b id="covertitle"></b><button id="begin"><svg viewBox="0 0 24 24"><path d="M7 4v16l13-8z"/></svg>Start listening</button><span id="nowords">Nobody sings on this one</span></div>
+    <div id="cover"><b id="covertitle"></b><button id="begin"><svg viewBox="0 0 24 24"><path d="M7 4v16l13-8z"/></svg>Start listening</button><span id="nowords">Instrumental</span></div>
     <button id="expand" aria-controls="sheet"><svg viewBox="0 0 24 24"><path class="line" d="M7 9l5-5 5 5M7 15l5 5 5-5"/></svg><span>All lyrics</span></button>
     <button id="follow" hidden>Back to the current line</button>
   </div>
@@ -45,18 +39,26 @@
   </div>
 </section>
 
-<section class="card station" data-panel="station">
+<section class="card tuner" data-panel="mixer">
   <div class="cardtop"><h3 id="station">The station</h3><button id="opendesign">Fine-tune</button></div>
-  <p id="sound" class="dim"></p>
-  <p id="band" class="dim"></p>
+  <div class="mixbar"><div class="switch" role="radiogroup" aria-label="What to mix"><button role="radio" data-mix="genres">Genres</button><button role="radio" data-mix="instruments">Instruments</button></div>
+    <button id="opencorners" class="round" popovertarget="corners" aria-label="Choose what's on the mixer" title="Choose what's on the mixer"><svg viewBox="0 0 24 24"><path class="line" d="M12 3l8 5.5-3 10H7l-3-10z"/><circle cx="12" cy="12" r="2.2"/></svg></button></div>
+  <div class="pads"><div id="genrepad"></div><div id="bandpad" hidden></div></div>
+  <p id="shares" role="status"></p>
+  <div class="own"><button id="newstation"><svg viewBox="0 0 24 24"><path class="line" d="M12 5v14M5 12h14"/></svg>Save this mix</button><div id="mine" class="chips" role="group" aria-label="Your stations"></div></div>
   <div id="edited" hidden><span class="dim">Changed since you saved it.</span> <button id="keepedits">Save changes</button></div>
-  <h4>Kind of songs</h4>
+</section>
+
+<section class="card station" data-panel="station">
+  <h4 class="first">Kind of songs</h4>
   <div class="switch" role="radiogroup" aria-label="Kind of station">
-    <button role="radio" data-kind="vocal">Songs</button><button role="radio" data-kind="unhinged">Comedy</button><button role="radio" data-kind="instrumental">No singing</button></div>
+    <button role="radio" data-kind="vocal">Songs</button><button role="radio" data-kind="unhinged">Comedy</button><button role="radio" data-kind="instrumental">Instrumental</button></div>
   <h4>Songs about</h4>
   <div id="topics" class="chips"></div>
   <form id="addtopic"><input id="topic" maxlength="80" placeholder="A wedding you were late for" aria-label="Something to sing about" autocomplete="off"><button>Add</button></form>
   <label class="check"><input id="clean" type="checkbox"> Keep it clean</label>
+  <p id="sound" class="dim"></p>
+  <p id="band" class="dim"></p>
 </section>
 
 <section class="card upnext" data-panel="queue">
@@ -88,13 +90,15 @@
 
 <nav id="tabs" aria-label="Sections">
   <button data-tab="air"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path class="line" d="M6 11a6 6 0 0 0 12 0M12 17v4"/></svg>On air</button>
+  <button data-tab="mixer"><svg viewBox="0 0 24 24"><path class="line" d="M12 3l8 5.5-3 10H7l-3-10z"/><circle cx="12" cy="12" r="2.4"/></svg>Mixer</button>
   <button data-tab="queue"><svg viewBox="0 0 24 24"><path class="line" d="M4 6h16M4 12h16M4 18h9"/></svg>Coming up</button>
   <button data-tab="station"><svg viewBox="0 0 24 24"><path class="line" d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle class="line" cx="15" cy="7" r="2"/><circle class="line" cx="9" cy="17" r="2"/></svg>Station</button>
 </nav>
 
-<div id="all" popover>
-  <h4 id="allowntitle" class="first">Yours</h4><div id="allown" class="tiles"></div>
-  <h4>Every genre</h4><div id="allgenres" class="tiles"></div>
+<div id="corners" popover>
+  <h3 id="cornerstitle">Genres on the mixer</h3>
+  <p class="dim">These are the corners. Neighbours are the easiest to mix, and new ones join at the end.</p>
+  <div id="cornerlist" class="chips"></div>
 </div>
 
 <div id="hosts" popover>

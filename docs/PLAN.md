@@ -175,3 +175,13 @@ The owner found the page drab and too close to a stock chat app, the dial a gimm
 - **The RJs' lives** (`app/hosts.py`): Rakim's grudge against a coffee machine was in every request to Gemini, so it was in most answers. Each host now has twelve things going on, dealt out two at a time, and talk breaks start from one of thirty subjects. Fifteen test answers: none about coffee. Songs are asked to leave it alone too.
 - **Tidied up:** the step 0 scripts and the one-off tools that built `assets/` are gone from the folder and remain in the git history.
 
+### The mixer
+The owner found a list of genres no better than typing one, and asked for a shape with a dot to drag between them.
+
+- **The shape** (`web/pad.js`, `web/stations.js`) has 3 to 12 corners, chosen by the listener. Closeness counts by the cube, up to three genres count, and anything under 15% is dropped. The middle is "For you". The same shape mixes instruments. The strip of station buttons is gone.
+- **What a mix is** (`app/blend.py`): one genre of its own, with a tempo in between (at half or double time when they are far apart), players from both, and the second one's drums.
+- **Does the music follow?** Four even mixes, two songs each, placed between the pure genres by the instrument listener's features (0 is the first genre, 1 the second): country and techno 0.54 and 0.48, jazz and trap 0.92 and 0.35, reggae and drum and bass -0.05 and 0.52, metal and disco 0.00 and 0.09. Three wordings gave much the same. The genre named first mattered: with disco first, metal and disco came to 0.41 and 0.29. Few songs and a rough measure, but one song clearly can't be trusted to land halfway.
+- **So the genres take turns** at the front, as often as the dot says (`led`). The balance holds over several songs, and each song still borrows from the others.
+- **The instrument mixer** brings its instruments into the band and makes the largest the star from 45% up. The shares are not volumes: the music model has no such control.
+- **The background** (`web/echo.js`) moves in six ways: rings for rap and R&B, cracks for metal and rock, bubbles for pop, disco and funk, a tunnel for electronic music, strings for jazz, country and folk, mist for ambient and orchestral.
+- **The turbo model** was deleted. `music_server/launch.py` leaves it out of ACE-Step's startup check, which would otherwise download it again.

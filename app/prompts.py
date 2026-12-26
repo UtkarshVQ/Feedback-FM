@@ -11,7 +11,7 @@ As one more word in a list the model mostly ignores it (docs/PLAN.md has the num
 import re
 
 from .artists import without_artists
-from .genres import GENRES
+from .blend import genre_of
 from .models import Arrangement, StationState, StationType
 
 DEFAULT_VOICE = "expressive lead vocal"
@@ -26,13 +26,13 @@ LOUD = re.compile(r"(?i)\b(?:shout|scream|growl|gritty|MC )")
 
 def _pace(state: StationState) -> str:
     """The model keeps to the tempo but may play it at half time, so a tempo far from the genre's own is said in words too."""
-    genre = GENRES.get(state.genre)
+    genre = genre_of(state)
     change = state.bpm / genre.bpm if genre else 1
     return "fast and driving, busy double-time drums" if change >= 1.15 else "slow and unhurried, spacious half-time drums" if change <= 0.87 else ""
 
 
 def _voice(state: StationState, band: Arrangement) -> str:
-    genre = GENRES.get(state.genre)
+    genre = genre_of(state)
     voice = SINGERS.get(state.singer) or band.voice or (genre.voice if genre else DEFAULT_VOICE)
     if "shouting" in state.exclusions:
         calm = [x for x in voice.split(", ") if not LOUD.search(x)]
@@ -41,7 +41,7 @@ def _voice(state: StationState, band: Arrangement) -> str:
 
 
 def style_prompt(state: StationState, band: Arrangement | None = None) -> str:
-    band, genre = band or Arrangement(), GENRES.get(state.genre)
+    band, genre = band or Arrangement(), genre_of(state)
     own_moods = [m for m in state.moods if not genre or m not in genre.moods]  # the genre already implies its usual ones
     detail = {**(genre.detail if genre else {}), **band.parts}
     kinds = {i: detail.get(i, i) for i in state.instruments}

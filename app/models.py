@@ -46,6 +46,8 @@ class StationState(BaseModel):
     lyric_style: tuple[str, ...] = ()  # wishes about the writing: "more intricate rhymes"
     lead: str = ""                     # the instrument that plays the tune, if one should stand out
     singer: Singer = "any"             # "any" is whoever usually sings in this genre
+    blend: tuple[tuple[str, float], ...] = ()    # shares of a mix of genres, largest first. `genre` is the largest. See blend.py
+    balance: tuple[tuple[str, float], ...] = ()  # the same for the instruments at the front of the band
     name: str = ""                     # if it is one of the listener's own stations
 
     @field_validator("bpm")
@@ -87,6 +89,8 @@ class StatePatch(BaseModel):
     add_lyric_style: list[str] = []
     lead: str | None = Field(None, description="the instrument in front, or 'none'")
     singer: Singer | None = None
+    blend: dict[str, float] | None = Field(None, description="shares of several genres, from the page's mixer")
+    balance: dict[str, float] | None = Field(None, description="shares of several instruments. Empty for no preference")
 
 
 Action = Literal["undo", "more_like_this", "keep_vibe", "skip", "previous", "pause", "resume", "save", "play", "remove", "host", "station", "rj", "dislike"]

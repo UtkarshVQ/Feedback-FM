@@ -66,6 +66,7 @@ class Rj(BaseModel):
 
 
 Short = Annotated[str, Field(max_length=80)]
+Share = Annotated[float, Field(ge=0, le=1, allow_inf_nan=False)]
 
 
 class Design(BaseModel):
@@ -78,6 +79,8 @@ class Design(BaseModel):
     instruments: list[Short] = Field([], max_length=MAX_INSTRUMENTS)
     exclusions: list[Short] = Field([], max_length=12)
     lead: Short = ""
+    blend: list[tuple[Short, float]] = Field([], max_length=3)
+    balance: list[tuple[Short, float]] = Field([], max_length=3)
     singer: Singer = "any"
     station_type: StationType = StationType.vocal
     topics: list[Short] = Field([], max_length=5)
@@ -94,6 +97,8 @@ class Named(BaseModel):
 class Tuning(BaseModel):
     """What the page's own controls can change."""
     genre: str | None = Field(None, max_length=40)
+    blend: dict[Short, Share] | None = Field(None, min_length=1, max_length=12)
+    balance: dict[Short, Share] | None = Field(None, max_length=12)
     station_type: StationType | None = None
     clean_mode: bool | None = None
     add_topics: list[Annotated[str, Field(min_length=1, max_length=80)]] = Field([], max_length=5)
@@ -224,7 +229,7 @@ def create_app(station: Station | None = None, ears: Ears | None = None) -> Fast
 
     @app.post("/api/tune")
     async def tune(want: Tuning):
-        if want.genre is not None and want.genre not in GENRE_NAMES:
+        if not {*([want.genre] if want.genre is not None else []), *(want.blend or {})} <= set(GENRE_NAMES):
             raise HTTPException(422, "there's nothing on that frequency")
         return app.state.station.tune(StatePatch(**want.model_dump()))
 

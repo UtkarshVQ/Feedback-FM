@@ -2,6 +2,7 @@
 
 import re
 
+from . import blend
 from .artists import without_artists
 from .genres import ALWAYS_AROUND, FOR_YOU, GENRES, INSTRUMENTS, OPPOSITES, family
 from .models import USUAL_BPM, USUAL_KEY, StatePatch, StationState
@@ -26,15 +27,33 @@ def apply_patch(state: StationState, patch: StatePatch) -> tuple[StationState, l
     new = state.model_dump()
     genre = patch.genre.strip().lower() if patch.genre else None
 
-    if genre and genre != state.genre:
-        new["genre"] = genre
+    mix = blend.genres(patch.blend) if patch.blend else ((genre, 1.0),) if genre and genre != state.genre else ()
+
+    if mix:
+        genre = new["genre"] = mix[0][0]
+        new["blend"] = mix if len(mix) > 1 else ()
         if genre in GENRES:  # start from the genre's usual sound, then apply the rest
-            usual = GENRES[genre]
+            usual = blend.merged(mix) if len(mix) > 1 else GENRES[genre]
             new["bpm"], new["key"] = usual.bpm, usual.key
             new["moods"], new["instruments"] = tuple(usual.moods), tuple(usual.instruments)
         elif genre == FOR_YOU:  # every song brings its own
             new["bpm"], new["key"], new["moods"], new["instruments"] = USUAL_BPM, USUAL_KEY, (), ()
         new["sound"], new["lead"], new["singer"], new["name"] = "", "", "any", ""  # described the old one
+        if not patch.blend:
+            new["balance"] = ()
+        elif new["balance"]:  # moving between genres keeps the instruments chosen on the mixer
+            new["instruments"], new["lead"] = blend.with_balance(new["instruments"], new["balance"])
+    if patch.balance is not None:
+        new["balance"] = blend.instruments(patch.balance)
+        usual = blend.genre_of(StationState(genre=new["genre"], blend=new["blend"]))
+        band = [*new["instruments"], *(usual.instruments if usual else [])]
+        if new["balance"]:
+            new["instruments"], new["lead"] = blend.with_balance(dict.fromkeys(band), new["balance"])
+        else:  # nobody in particular: the genre's own band
+            new["instruments"], new["lead"] = tuple(usual.instruments) if usual else (), ""
+        new["name"] = ""
+    elif patch.add_instruments or patch.remove_instruments or patch.exclude or patch.lead is not None:
+        new["balance"] = ()
 
     if patch.bpm:
         new["bpm"] = patch.bpm
@@ -96,7 +115,9 @@ def describe(old: StationState, new: StationState) -> list[str]:
     out = []
     if new.name and new.name != old.name:
         out.append(f"station: {new.name}")
-    if new.genre != old.genre:
+    if new.blend and new.blend != old.blend:
+        out.append(f"mix: {blend.shares(new.blend)}")
+    elif new.genre != old.genre or new.blend != old.blend:
         out.append(f"genre: {old.genre} → {new.genre}")
     if new.bpm != old.bpm:
         out.append(f"tempo: {old.bpm} → {new.bpm} BPM")
@@ -107,6 +128,8 @@ def describe(old: StationState, new: StationState) -> list[str]:
         parts = [f"+{x}" for x in after if x not in before] + [f"−{x}" for x in before if x not in after]
         if parts:
             out.append(f"{label}: {', '.join(parts)}")
+    if new.balance and new.balance != old.balance:
+        out.append(f"band: {blend.shares(new.balance)}")
     if new.lead != old.lead and (new.lead or new.genre == old.genre):
         out.append(f"in front: {new.lead or 'nobody in particular'}")
     if new.singer != old.singer and (new.singer != "any" or new.genre == old.genre):

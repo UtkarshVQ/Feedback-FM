@@ -25,8 +25,8 @@ export function tint(element, genre) {
 
 // The whole page. The hue takes the short way round, so blue to pink doesn't pass through green
 const worn = [];
-export function wear(genre) {
-  huesOf(genre).forEach((h, i) => {
+export function wear(genre, second) {
+  (second ? [huesOf(genre)[0], huesOf(second)[0]] : huesOf(genre)).forEach((h, i) => {
     worn[i] = worn[i] === undefined ? h : h + 360 * Math.round((worn[i] - h) / 360);
     document.documentElement.style.setProperty(i ? "--h2" : "--h", worn[i]);
   });

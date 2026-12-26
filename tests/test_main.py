@@ -95,7 +95,8 @@ def test_live_updates(client):
     with client.websocket_connect("/ws") as ws:
         assert ws.receive_json()["kind"] == "snapshot"
         client.post("/api/say", json={"text": "faster"})
-        assert "heard" in [ws.receive_json()["kind"] for _ in range(8)]
+        while ws.receive_json()["kind"] != "heard":
+            pass
 
 
 def test_other_websites_and_hosts_are_refused(client):

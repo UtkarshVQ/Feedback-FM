@@ -4,7 +4,7 @@ import { nameOf } from "./colours.js";
 
 const $ = id => document.getElementById(id);
 const NOTES = ["C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"], SAME = { Db: "C#", "D#": "Eb", Gb: "F#", "G#": "Ab", "A#": "Bb" };
-const KINDS = { vocal: "Songs", unhinged: "Comedy", instrumental: "No singing" };
+const KINDS = { vocal: "Songs", unhinged: "Comedy", instrumental: "Instrumental" };
 const SINGERS = { any: "Whoever suits it", woman: "A woman", man: "A man", duet: "A duet", choir: "A choir", rap: "A rapper" };
 const make = (tag, props = {}, ...children) => { const e = Object.assign(document.createElement(tag), props); e.append(...children); return e; };
 let kit = null, d = null, page = null, stations = [], own = null;  // own: the saved station being changed
@@ -43,6 +43,8 @@ export async function openDesign(state, saved) {
 function startFrom(genre) {
   const g = kit.genres[genre];
   d.genre = genre;
+  d.blend = [];
+  d.balance = [];
   if (g) Object.assign(d, { bpm: g.bpm, key: g.key, moods: [...g.moods], instruments: g.instruments.filter(i => !d.exclusions.includes(i)), lead: "", singer: "any", sound: "" });
 }
 
@@ -68,6 +70,7 @@ function tap(name) {
     d.instruments = d.instruments.filter(x => x !== name);
     if (d.lead === name) d.lead = "";
     if (!kit.always_around.includes(name) && Object.values(kit.instruments).flat().includes(name)) d.exclusions.push(name);
+    d.balance = [];
   } else if (d.exclusions.includes(name)) d.exclusions = d.exclusions.filter(x => x !== name);
   else if (d.instruments.length >= kit.most.instruments) page.toast(`Up to ${kit.most.instruments} instruments`);
   else d.instruments.push(name);
@@ -76,7 +79,7 @@ function tap(name) {
 function draw() {
   const focus = document.activeElement?.textContent, group = document.activeElement?.closest?.(".chips, .switch")?.id || document.activeElement?.closest?.(".kit")?.dataset.group;
   $("dname").value = d.name;
-  $("dgenre").replaceChildren(...[...new Set([d.genre, ...Object.keys(kit.genres)])].sort().map(g => new Option(g === "for you" ? "A bit of everything" : nameOf(g), g, false, g === d.genre)));
+  $("dgenre").replaceChildren(...(d.blend?.length ? [new Option(`Your mix: ${d.blend.map(([g]) => nameOf(g)).join(" + ")}`, "", false, true)] : []), ...[...new Set([d.genre, ...Object.keys(kit.genres)])].sort().map(g => new Option(g === "for you" ? "A bit of everything" : nameOf(g), g, false, g === d.genre && !d.blend?.length)));
   Object.assign($("dbpm"), { min: kit.bpm[0], max: kit.bpm[1], value: d.bpm });
   $("dbpmout").textContent = `${d.bpm} BPM`;
   const [note, mode] = d.key.split(" ");
@@ -102,7 +105,7 @@ function draw() {
     row.dataset.group = name;
     return row;
   }));
-  $("dlead").replaceChildren(choice("Nobody in particular", !d.lead, () => { d.lead = ""; }), ...d.instruments.map(i => choice(i, d.lead === i, () => { d.lead = i; })));
+  $("dlead").replaceChildren(choice("Nobody in particular", !d.lead, () => { d.lead = ""; d.balance = []; }), ...d.instruments.map(i => choice(i, d.lead === i, () => { d.lead = i; d.balance = []; })));
   $("dsound").value = d.sound;
   $("dlyrics").value = d.lyric_style.join("; ");
   $("dclean").checked = d.clean_mode;

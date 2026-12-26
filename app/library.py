@@ -115,7 +115,7 @@ class Library:
         def distance(t: SavedTrack) -> float:
             score = 0.0
             if state.genre != FOR_YOU:
-                score = (0.0 if t.genre == state.genre else 2.0) + abs(t.bpm - state.bpm) / 40
+                score = (0.0 if t.genre == state.genre else 0.6 if t.genre in dict(state.blend) else 2.0) + abs(t.bpm - state.bpm) / 40
             if rng:  # so the closest few take turns
                 liking = fondness(t)
                 score += rng.uniform(0, 0.8 if state.genre != FOR_YOU else 2.0) - liking + 8 * (liking <= -1)

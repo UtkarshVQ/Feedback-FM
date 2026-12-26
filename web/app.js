@@ -91,11 +91,12 @@ function show() {
     words.setSong(t);
     $("covertitle").textContent = t.title;
     $("expand").hidden = !t.lines.length && !t.lyrics;
-    wear(t.genre);
+    wear(t.genre, t.blend?.[1]);
+    echo.wearMove(t.genre);
     peaks = null;
     drawSong();
   }
-  $("about").textContent = `${nameOf(t.genre)} · ${Math.round(t.bpm)} BPM · ${t.key}`;
+  $("about").textContent = `${t.blend?.length ? t.blend.map(nameOf).join(" + ") : nameOf(t.genre)} · ${Math.round(t.bpm)} BPM · ${t.key}`;
   $("band").textContent = t.band ? `The band on this song: ${t.band}` : "";
   document.querySelectorAll("[data-like]").forEach(b => { b.ariaPressed = String(t.liked === (b.dataset.like === "yes")); });
   $("save").disabled = t.saved;
@@ -202,8 +203,8 @@ function showStation(s) {
   $("clean").checked = s.clean_mode;
   redraw("topics", s.topics, () => s.topics.map(t => make("button", { textContent: `${t}  ×`, ariaLabel: `Stop singing about ${t}`, onclick: () => tune({ remove_topics: [t] }) })));
   $("topic").placeholder = s.topics.length ? "Something else" : "A wedding you were late for";
-  $("station").textContent = s.name || nameOf(s.genre);
-  const list = s.genre === "for you" ? ["A bit of everything, leaning towards what you like", ...(s.bpm !== 116 ? [`About ${s.bpm} BPM`] : [])] : [`${s.name ? `${nameOf(s.genre)}, ` : ""}${s.bpm} BPM in ${s.key}`];
+  $("station").textContent = stations.title(s);
+  const list = s.blend?.length ? [`${s.blend.map(([g, share]) => `${Math.round(share * 100)}% ${nameOf(g)}`).join(", ")}: ${s.bpm} BPM in ${s.key}`] : s.genre === "for you" ? ["A bit of everything, leaning towards what you like", ...(s.bpm !== 116 ? [`About ${s.bpm} BPM`] : [])] : [`${s.name ? `${nameOf(s.genre)}, ` : ""}${s.bpm} BPM in ${s.key}`];
   if (s.moods.length) list.push(`Mood: ${s.moods.join(", ")}`);
   if (s.instruments.length) list.push(`Playing: ${s.instruments.join(", ")}`);
   if (s.lead) list.push(`In front: ${s.lead}`);
@@ -215,7 +216,7 @@ function showStation(s) {
   const { revision, ...mine } = s, saved = snap.stations.find(x => x.name === s.name);
   $("edited").hidden = !saved || JSON.stringify(saved) === JSON.stringify(mine);
   $("opendesign").textContent = saved ? "Edit station" : "Fine-tune";
-  stations.show(s, snap.stations, snap.genres);
+  stations.show(s, snap.stations);
 }
 
 // The song as a row of bars. Quiet and even until it has loaded.
@@ -398,11 +399,11 @@ dress();
 
 $("begin").onclick = e => { e.stopPropagation(); $("play").click(); };
 echo.start(player);
-stations.setUp(spot => { switchOn(); spot.startsWith("my ") ? post("/api/station", { name: spot.slice(3) }).catch(oops) : tune({ genre: spot }); }).then(() => { if (snap) show(); });
+stations.setUp({ tune: change => { switchOn(); tune(change); }, pick: name => { switchOn(); post("/api/station", { name }).catch(oops); }, toast }).then(() => { if (snap) show(); });
 words.setUp(position => post("/api/seek", { track_id: snap.now.track.id, position }).catch(oops));
 design.setUp({ post, toast, switchOn });
 $("opendesign").onclick = () => design.openDesign(snap.state, snap.stations);
-$("newstation").onclick = () => design.openDesign({ ...snap.state, name: "" }, snap.stations);
+$("newstation").onclick = () => design.openDesign({ ...snap.state, name: snap.state.name || snap.state.genre === "for you" ? "" : stations.title(snap.state) }, snap.stations);
 $("keepedits").onclick = () => post("/api/design", { ...snap.state, save: true }).then(() => toast(`Saved ${snap.state.name}`), oops);
 $("skip").onclick = async () => { await switchOn(); post("/api/next").catch(oops); };
 $("previous").onclick = async () => { await switchOn(); post("/api/previous").catch(oops); };

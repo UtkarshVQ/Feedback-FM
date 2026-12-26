@@ -31,7 +31,7 @@ from typing import Literal
 
 import soundfile as sf
 
-from . import config, hosts
+from . import blend, config, hosts
 from .analysis import LyricLine, SongAnalysis, analyse
 from .arrange import allowed, arrange, names_in, settle_genre, vary
 from .artists import without_artists
@@ -131,7 +131,7 @@ class Track:
     def features(self) -> list[str]:
         """What a like or a dislike of this song is about: see taste.py."""
         p, a = self.played_as, self.arrangement
-        out = [f"genre:{p.genre}", f"tempo:{tempo(p.bpm)}", f"mode:{p.key.split()[-1]}", *(f"mood:{m}" for m in p.moods), *(f"instrument:{i}" for i in p.instruments)]
+        out = [*(f"genre:{g}" for g in [n for n, _ in p.blend] or [p.genre]), f"tempo:{tempo(p.bpm)}", f"mode:{p.key.split()[-1]}", *(f"mood:{m}" for m in p.moods), *(f"instrument:{i}" for i in p.instruments)]
         if a and a.words:
             out += [f"instrument:{i}" for i in sorted(names_in(a.words))]
         elif a:
@@ -142,7 +142,7 @@ class Track:
 
     def public(self) -> dict:
         a = self.analysis
-        return {"id": self.id, "title": self.title, "url": f"/audio/{self.id}", "source": self.source, "genre": self.played_as.genre,
+        return {"id": self.id, "title": self.title, "url": f"/audio/{self.id}", "source": self.source, "genre": self.played_as.genre, "blend": [n for n, _ in self.played_as.blend],
                 "seconds": a.end, "gain": a.gain, "bpm": a.bpm, "bpm_confidence": a.bpm_confidence, "key": a.key,
                 "key_confidence": a.key_confidence, "asked_bpm": self.played_as.bpm, "asked_key": self.played_as.key,
                 "vocals": a.vocals, "lines": [x.model_dump() for x in a.lyrics], "lyrics": self.lyrics,
@@ -232,7 +232,7 @@ class Metrics:
 
 def sound_of(state: StationState) -> tuple:
     """Two stations with the same sound can share songs. Topics are not part of it."""
-    return (state.genre, state.bpm, state.key, state.moods, state.instruments, state.exclusions, state.station_type, state.clean_mode, state.sound, state.lead, state.singer)
+    return (state.genre, state.bpm, state.key, state.moods, state.instruments, state.exclusions, state.station_type, state.clean_mode, state.sound, state.lead, state.singer, state.blend, state.balance)
 
 
 def content_of(state: StationState) -> tuple:
@@ -277,7 +277,7 @@ class Station:
         self.leave_now = False       # the listener wants a different sound as soon as possible
         self._hold: float = 0        # songs left without variation
         self._same: tuple[StationState, Arrangement] | None = None  # what those songs stay close to
-        self._recent_genres: deque[str] = deque(maxlen=3)
+        self._recent_genres: deque[str] = deque(maxlen=10)
         self._changed_at = -math.inf
         self._recent_titles: deque[str] = deque(maxlen=8)
         self._recent_saved: deque[str] = deque(maxlen=5)
@@ -655,6 +655,8 @@ class Station:
                             moods=tidied(want.moods, MAX_MOODS), instruments=instruments, exclusions=banned, station_type=want.station_type,
                             topics=tidied(want.topics, MAX_TOPICS, 80), clean_mode=clean, sound=sound if fine(sound) else "",
                             lyric_style=tidied(want.lyric_style, MAX_LYRIC_STYLE, 80), lead=want.lead if want.lead in instruments else "", singer=want.singer,
+                            blend=want.blend if want.blend == blend.genres(dict(want.blend)) and len(want.blend) > 1 and want.blend[0][0] == genre else (),
+                            balance=want.balance if want.balance == blend.instruments(dict(want.balance)) and {i for i, _ in want.balance} <= set(instruments) else (),
                             name=name if fine(name) else ""), notes
 
     def design(self, want: StationState, save: bool = False) -> dict:
@@ -1232,6 +1234,8 @@ class Station:
         else:
             urgent = self.leave_now and not self._ready()
             asked = settle_genre(state, self.taste, self.rng, self._recent_genres)
+            if self._hold and self._same and state.blend:  # "keep this sound": the same genre stays in front
+                asked = blend.led(state, [], self._same[0].genre)
             band = arrange(asked, self.taste, self.rng)
             if self._hold and self._same and self._same[0].genre == asked.genre:
                 band = self._same[1]
@@ -1240,7 +1244,7 @@ class Station:
             words, seconds = await self._words(asked, seed, config.FIRST_SONG_S if urgent else config.SONG_S[1], band)
             if not self._hold and allowed(words.band, asked, band.star):
                 band = band.model_copy(update={"words": words.band})
-            if asked.genre != state.genre:
+            if asked.genre != state.genre or state.blend:
                 self._recent_genres.append(asked.genre)
         self.making = f"{'another take of ' if second_of else ''}{words.title if words.text else asked.genre}"
         self._making_since = time.perf_counter()

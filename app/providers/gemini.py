@@ -17,6 +17,7 @@ from pydantic import ValidationError
 
 from .. import lyrics
 from ..artists import find_artist, without_artists
+from ..blend import genre_of, in_words
 from ..genres import GENRES, INSTRUMENTS, MOODS
 from ..models import Context, DjEvent, Interpretation, Line, Lyrics, Singer, StatePatch, StationState, StationType
 from ..safety import problem
@@ -213,12 +214,12 @@ class Gemini:
         rng = random.Random(seed)
         topic = rng.choice(state.topics) if state.topics else None
         short, comedy = seconds <= lyrics.SHORT_S, state.station_type is StationType.unhinged
-        rapped = state.singer == "rap" or state.singer == "any" and ("rap" in state.genre or state.genre == "trap")
+        rapped = state.singer == "rap" or state.singer == "any" and "rap" in getattr(genre_of(state), "voice", state.genre)
         verse = "[Verse 1 - rap]" if rapped else "[Verse 1]"
         tags = f"{verse} [Chorus] [Chorus] [Outro]" if short else f"{verse} [Chorus] {verse.replace('1', '2')} [Chorus] [Bridge] [Chorus] [Outro]"
         size = ("One verse of 4 lines and a chorus of 4, repeated. About 12 sung lines in all." if short else
                 "Verses of 8 rapped lines, choruses of 4. About 30 lines in all." if rapped else "Verses of 4 to 6 lines, choruses of 4, a bridge of 2 or 3. About 24 to 28 lines in all.")
-        ask = [f"Write a {state.genre} song. Mood: {', '.join(state.moods)}. {size}",
+        ask = [f"Write a {in_words(state)} song{', one style that truly mixes the two, not first one and then the other' if state.blend else ''}. Mood: {', '.join(state.moods)}. {size}",
                f"It is about: {topic}" if topic else f"Choose your own subject. Somewhere to start, if useful: {rng.choice(STARTS)}."]
         if state.lyric_style:
             ask.append(f"The listener wants: {'; '.join(state.lyric_style)}.")

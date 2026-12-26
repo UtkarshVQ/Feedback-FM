@@ -1,4 +1,4 @@
-/* One screen: stations on top, the player at the bottom, the stage and the conversation between them.
+/* One screen: the player at the bottom; above it the stage and the conversation, the mixer, and the station with what's next.
    Every colour is worked out from two hues, --h and --h2, which follow the song that's playing (colours.js). */
 @font-face { font-family: "Anybody"; src: url(fonts/anybody.woff2) format("woff2"); font-weight: 100 900; font-stretch: 50% 150%; font-display: swap }
 @property --h { syntax: "<number>"; inherits: true; initial-value: 355 }
@@ -51,41 +51,40 @@ svg { width: 22px; height: 22px; fill: currentColor; display: block } svg .line 
 .check { display: flex; gap: 10px; align-items: center; margin-top: 14px }
 
 /* ---- the frame ---- */
-.app { height: 100dvh; display: grid; grid-template: auto auto minmax(0, 1fr) auto / minmax(0, 1fr); overflow: hidden;
+.app { height: 100dvh; display: grid; grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr); overflow: hidden;
   background: radial-gradient(60vw 70vh at 0 0, oklch(.5 .2 var(--h) / var(--wash)), #0000), radial-gradient(60vw 70vh at 100% 100%, oklch(.6 .18 var(--h2) / calc(var(--wash) * .75)), #0000), var(--night) }
-.app > :is(header, main, #stations) { max-width: 1600px; width: 100%; margin-inline: auto }
+.app > :is(header, main) { max-width: 1600px; width: 100%; margin-inline: auto }
 .app > header { display: flex; align-items: center; gap: 12px; padding-block: 12px 10px } .app > header h1 { margin-right: auto }
-.app > main { grid-template: auto minmax(0, 1fr) / minmax(0, 1.75fr) minmax(300px, 1fr); gap: 14px; padding-bottom: 14px }
-.host { grid-row: 1 / 3; display: flex; flex-direction: column; gap: 14px; min-height: 0 } .station, .upnext { overflow: auto; scrollbar-width: thin; scrollbar-color: var(--edge) transparent } .station { max-height: 50vh }
+.app > main { grid-template: auto minmax(0, 1fr) / minmax(0, 1.75fr) minmax(320px, 1fr) minmax(260px, .8fr); gap: 14px; padding-bottom: 14px }
+.host { grid-row: 1 / 3; display: flex; flex-direction: column; gap: 14px; min-height: 0 } .station, .upnext { overflow: auto; scrollbar-width: thin; scrollbar-color: var(--edge) transparent } .station { max-height: 52vh }
 #tabs { display: none }
 
-/* ---- the stations: each in its own colours ---- */
-#stations { display: flex; gap: 10px; padding: 0 20px 14px; align-items: stretch }
-#strip { flex: 1; min-width: 0; position: relative; display: flex; gap: 10px; overflow-x: auto; scrollbar-width: none; border-radius: 14px; overscroll-behavior-x: contain }
-#newstation, #openall { flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: .84rem; padding: 6px 14px; border-radius: 14px; background: var(--card) } #newstation { border-style: dashed; border-color: var(--dim) } #newstation svg, #openall svg { color: var(--accent) }
-.tile { flex: none; position: relative; width: max-content; min-width: 132px; max-width: 230px; height: 68px; text-align: left; padding: 9px 14px; border-radius: 14px; overflow: hidden; display: flex; flex-direction: column; justify-content: center; color: var(--paper);
-  background: linear-gradient(115deg, oklch(.5 .2 var(--h) / .55), oklch(.58 .19 var(--h2) / .32)), var(--card); border-color: oklch(.6 .15 var(--h) / .5); transition: background .2s, border-color .2s, scale .12s }
-.tile b { font: 700 1.05rem/1.2 var(--display) } .tile :is(b, small) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap } .tile small { font-size: .8rem; opacity: .85 }
-.tile:hover:not(:disabled) { border-color: var(--accent); background: linear-gradient(115deg, oklch(.5 .2 var(--h) / .85), oklch(.58 .19 var(--h2) / .55)), var(--card) }
-.tile[aria-current] { background: linear-gradient(115deg, var(--stage) 30%, var(--stage2)); color: #fff; border-color: var(--ring) } #strip .tile[aria-current] { min-width: 214px; max-width: 280px; padding-right: 58px } #strip .tile[aria-current] b { font-size: 1.3rem; font-stretch: 112% } .tile[aria-current] small { opacity: 1 }
-.beat { display: none; position: absolute; right: 14px; bottom: 18px; height: 30px; gap: 4px; align-items: flex-end } .tile[aria-current] .beat { display: flex }
-.beat i { width: 5px; height: 100%; border-radius: 3px; background: currentColor; transform-origin: bottom; animation: beat var(--beat) infinite alternate ease-in-out } .beat i:nth-child(2) { animation-duration: calc(var(--beat) / 2) } .beat i:nth-child(3) { animation-delay: calc(var(--beat) / -2) } @keyframes beat { from { transform: scaleY(.25) } }
-body:not(.playing) .beat i { animation-play-state: paused }
-.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px } .tiles .tile { width: auto; max-width: none; height: 62px } .tiles .beat { display: none !important }
+/* ---- the mixer ---- */
+.tuner { grid-row: 1 / 3; display: flex; flex-direction: column; gap: 10px; min-height: 0; overflow: auto; scrollbar-width: none } .tuner .cardtop { margin: 0 }
+.mixbar { display: flex; gap: 8px; align-items: center } .mixbar .switch { flex: 1 } .mixbar .round { background: none }
+.pads { flex: 1 1 200px; min-height: 200px; display: grid } .pads > div { min-height: 0; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr) }
+.pad { width: 100%; height: 100%; touch-action: none; user-select: none; cursor: grab; border-radius: 14px; overflow: visible } .pad:active { cursor: grabbing } .pad:focus:not(:focus-visible) { outline: none }
+.pad .ground { fill: oklch(.24 .05 280) } .pad .ring { fill: none; stroke: #fff2 } .pad .edge { fill: none; stroke: #fff6; stroke-width: 1.5 } :root[data-look=light] .pad .ground { fill: oklch(.42 .08 280) }
+.pad text { font: 600 12.5px system-ui, sans-serif; fill: var(--dim); cursor: pointer; transition: fill .15s } .pad text.on { fill: var(--paper); font-weight: 750 } .pad text:hover { fill: var(--accent) }
+.pad .middle { text-anchor: middle; fill: #fff; opacity: .6; font-size: 11.5px; pointer-events: none } .pad.centred .middle { opacity: 0 }
+.pad .corner { fill: oklch(.72 .2 var(--h)); stroke: #fff; stroke-width: 1.5; cursor: pointer } .pad .links { stroke: #fff; stroke-linecap: round; opacity: .85; pointer-events: none }
+.pad .knob { pointer-events: none } .pad .knob circle { fill: #fff; filter: drop-shadow(0 2px 5px #0008) } .pad .knob .halo { fill: #fff4; filter: none; animation: halo 1.3s infinite alternate ease-in-out } @keyframes halo { to { r: 22px; opacity: .45 } } body:not(.playing) .halo { animation-play-state: paused }
+#shares { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 16px; min-height: 1.6em; font-size: .95rem; color: var(--dim) } #shares span { color: var(--paper) } #shares b { font: 800 1.15rem/1 var(--display); color: oklch(.78 .19 var(--h)) } :root[data-look=light] #shares b { color: oklch(.5 .2 var(--h)) }
+.own { display: flex; gap: 8px; align-items: center; min-width: 0 } #newstation { flex: none; display: flex; align-items: center; gap: 6px; border-radius: 99px; border-style: dashed; border-color: var(--dim); background: none; min-height: 36px; padding: 4px 14px 4px 10px; font-size: .92rem } #newstation svg { width: 18px; height: 18px; color: var(--accent) }
+#mine { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; min-width: 0 } #mine button { flex: none; color: #fff; border-color: transparent; background: linear-gradient(115deg, var(--stage), var(--stage2)) } #mine button[aria-pressed=true] { box-shadow: inset 0 0 0 2px #fff }
 
 /* ---- the stage: the words, over the rings the music draws ---- */
 #stage { flex: 1 1 0; min-height: 130px; position: relative; isolation: isolate; border-radius: var(--round); overflow: hidden; color: #fff; cursor: pointer;
   background: radial-gradient(90% 130% at 100% 0, var(--stage2), #0000 70%), radial-gradient(80% 120% at 0 100%, var(--deep), #0000 75%), var(--stage) }
-.reading #stage { cursor: auto } .stage :focus-visible { outline-color: #fff }
+.stage :focus-visible { outline-color: #fff }
 #echo { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; color: var(--ring); opacity: .62 }
 #sheet { position: relative; height: 100%; overflow: hidden; padding: 0 28px; outline: none; scrollbar-width: none; mask: linear-gradient(#0000, #000 24% 76%, #0000) } .reading #sheet { overflow-y: auto; mask: linear-gradient(#0000, #000 12% 88%, #0000) }
 #sheet::before, #sheet::after { content: ""; display: block; height: 50% } #sheet.untimed::before { height: 18% }
-#sheet :is(button, p) { display: block; width: 100%; text-align: center; background: none; border: 0; border-radius: 10px; padding: 4px 0; min-height: 0; font: 650 clamp(1.75rem, 2.1vw, 2.5rem)/1.25 var(--display); text-wrap: balance; color: #fff; opacity: .85; transform: scale(.68); transition: opacity .35s, transform .35s cubic-bezier(.2, 1.3, .4, 1) }
+#sheet :is(button, p) { display: block; width: fit-content; max-width: 100%; margin-inline: auto; text-align: center; background: none; border: 0; border-radius: 10px; padding: 4px 10px; min-height: 0; font: 650 clamp(1.75rem, 2.1vw, 2.5rem)/1.25 var(--display); text-wrap: balance; color: #fff; opacity: .85; transform: scale(.68); transition: opacity .35s, transform .35s cubic-bezier(.2, 1.3, .4, 1) }
 #sheet button.now { opacity: 1; transform: none; text-shadow: 0 2px 24px oklch(.25 .12 var(--h) / .6) } .reading #sheet button:hover { opacity: 1 } #sheet p { opacity: .95 } #sheet .gap { height: 26px }
 #expand, #follow { background: oklch(.22 .08 var(--h) / .55); border-color: #fff3; color: #fff; border-radius: 99px; backdrop-filter: blur(8px) } #expand:hover, #follow:hover { border-color: #fff !important }
 #expand { position: absolute; top: 12px; right: 12px; display: flex; align-items: center; gap: 6px; font-size: .88rem; min-height: 36px; padding: 4px 14px 4px 10px } #expand svg { width: 18px; height: 18px }
 #follow { position: absolute; bottom: 14px; left: 50%; translate: -50% }
-#allowntitle[hidden] ~ h4 { margin-top: 0 }
 #cover { display: none; position: absolute; inset: 0; flex-direction: column; align-items: center; justify-content: center; gap: 14px; text-align: center; padding: 16px } .off #cover, .wordless #cover { display: flex } .off :is(#sheet, #expand, #nowords), .wordless #sheet, .host:not(.off) #begin { display: none }
 #covertitle { font: 800 clamp(1.7rem, 3.6vw, 3rem)/1.05 var(--display); font-stretch: 115%; text-wrap: balance; text-shadow: 0 2px 30px oklch(.25 .12 var(--h) / .6) }
 #begin { display: flex; align-items: center; gap: 10px; background: #fff; color: oklch(.3 .14 var(--h)); border-color: #fff; border-radius: 99px; font-weight: 650; font-size: 1.08rem; padding: 10px 24px 10px 18px } #nowords { opacity: .9 }
@@ -112,7 +111,7 @@ body:not(.playing) .beat i { animation-play-state: paused }
 
 /* ---- the station and what's next ---- */
 .cardtop { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px } .cardtop h3 { margin: 0; overflow-wrap: anywhere; font-size: 1.5rem; font-stretch: 112%; color: var(--accent) } .cardtop button { flex: none }
-#sound, #band { font-size: .92rem; line-height: 1.45 } #band { margin-top: 6px } #band:empty { display: none } #edited { margin-top: 10px } #topics:not(:empty) { margin-bottom: 10px }
+#sound, #band { font-size: .9rem; line-height: 1.45 } #sound { margin-top: 12px } #band { margin-top: 6px } #band:empty { display: none } #edited { margin-top: 10px } #topics:not(:empty) { margin-bottom: 10px }
 .songs { display: grid; gap: 8px } .songs li { display: grid; grid-template-columns: auto 1fr auto auto; gap: 10px; align-items: center } .songs .fresh { animation: slide .45s cubic-bezier(.2, 1, .3, 1) } @keyframes slide { from { opacity: 0; transform: translateX(30px) } }
 .swatch { width: 40px; height: 40px; border-radius: 10px; background: radial-gradient(circle, var(--ring) 0 3px, #0000 4px 8px, var(--ring) 9px 10px, #0000 11px 15px, color-mix(in oklab, var(--ring) 55%, #0000) 16px 17px, #0000 18px), linear-gradient(135deg, var(--stage), var(--stage2)) } .making .swatch { background: var(--raised) }
 .songs p { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.3 } .songs small { color: var(--dim) }
@@ -135,7 +134,7 @@ details { margin-top: 14px; border-top: 1px solid var(--edge); padding-top: 12px
 
 /* ---- small windows over the page ---- */
 [popover] { background: var(--solid); color: inherit; border: 1px solid var(--edge); border-radius: var(--round); padding: 20px; width: min(420px, 94vw); max-height: calc(100dvh - 100px); overflow: auto; margin: 70px max(20px, calc(50vw - 780px)) auto auto; box-shadow: var(--shadow) } [popover]::backdrop { background: #0006 }
-#all { width: min(1100px, 94vw); margin: auto }
+#corners { width: min(560px, 94vw); margin: auto } #cornerlist { margin-top: 14px }
 #rjnote { margin-top: 10px; font-size: .92rem }
 #hosts.duo { width: min(720px, 94vw) } #casting { display: grid; gap: 14px; margin-top: 18px } #casting:empty { display: none } .duo #casting { grid-template-columns: 1fr 1fr }
 .rj { background: var(--raised); border: 1px solid var(--edge); border-radius: 14px; padding: 16px; min-width: 0 } .rj h3 { font: 800 1.5rem/1 var(--display); margin: 0; padding-bottom: 12px; border-bottom: 1px solid var(--edge) } .rj .chips button { background: var(--hollow) } .rj .chips [aria-pressed=true] { background: var(--lamp) }
@@ -158,12 +157,10 @@ select { font: inherit; color: inherit; background: var(--night); border: 1px so
 
 /* ---- phones and narrow windows: one screen, three tabs ---- */
 @media (max-width: 899px) {
-  .app { grid-template-rows: auto auto minmax(0, 1fr) auto auto }
+  .app { grid-template-rows: auto minmax(0, 1fr) auto auto }
   .app > header { gap: 8px; padding: 10px 12px 8px } h1 { font-size: 1.2rem } .app > header .pill { min-width: 0; padding-inline: 12px; font-size: .92rem }
-  #stations { padding: 0 0 10px 12px; gap: 8px } #strip { border-radius: 14px 0 0 14px; order: 1; gap: 8px } #newstation, #openall { padding: 0; width: 46px } #newstation span, #openall span { display: none }
-  .tile { min-width: 100px; height: 54px; padding: 6px 12px } #strip .tile[aria-current] { min-width: 150px; padding-right: 48px } #strip .tile[aria-current] b { font-size: 1.1rem } .tile b { font-size: .98rem } .tile small { font-size: .76rem } .beat { bottom: 14px; height: 24px; right: 12px }
   .app > main { grid-template: minmax(0, 1fr) / minmax(0, 1fr); padding: 0 12px 10px } main > [data-panel] { grid-area: 1 / 1; max-height: none } main > .card { padding: 14px } .chat { padding: 12px }
-  [data-tab=air] main > :is(.station, .upnext), [data-tab=queue] main > :is(.host, .station), [data-tab=station] main > :is(.host, .upnext) { display: none }
+  body:not([data-tab=air]) .host, body:not([data-tab=mixer]) .tuner, body:not([data-tab=queue]) .upnext, body:not([data-tab=station]) .station { display: none }
   .host, .fold > div { gap: 10px } .chat > * + * { margin-top: 10px } .face { width: 36px; height: 36px } #rj { font-size: .98rem; max-height: 2.8em }
   #stage { min-height: 100px } #sheet { padding: 0 10px } #sheet :is(button, p) { font-size: 1.32rem; transform: scale(.76) } #sheet button.now { transform: none } #expand { top: 8px; right: 8px; padding: 0; width: 36px; justify-content: center } #expand span { display: none } .wide { display: none } .pill { white-space: nowrap }
   #talk { max-height: 74px } .host:not(.rjmuted, .rjoff) #talk li:not(:last-child), #talk li > .dim { display: none } .rjmuted #talk { max-height: 22vh } #talk .took { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; justify-content: flex-start } .took span { flex: none }
@@ -171,15 +168,22 @@ select { font: inherit; color: inherit; background: var(--night); border: 1px so
   #say { gap: 8px } .under { display: block } #quick { overflow-x: auto } #status { display: block; text-align: center; margin-top: 8px; min-height: 1.5em }
   #player { grid-template: auto auto auto / minmax(0, 1fr); gap: 4px; padding: 8px 14px 6px } .song { grid-area: 1 / 1; justify-content: space-between } .song b { font-size: 1.1rem } .song small { font-size: .85rem } #save { padding: 0; width: 40px; justify-content: center } #save span { display: none }
   .track { grid-area: 2 / 1 } .wave { height: 26px } .deck { grid-area: 3 / 1; justify-content: space-between; max-width: 340px; width: 100%; margin: 0 auto }
-  #tabs { display: grid; grid-template-columns: 1fr 1fr 1fr; background: var(--card); border-top: 1px solid var(--edge); padding: 4px 8px calc(4px + env(safe-area-inset-bottom)) }
-  #tabs button { background: none; border: 0; color: var(--dim); display: flex; align-items: center; justify-content: center; gap: 7px; min-height: 44px; padding: 0; font-size: .92rem } #tabs svg { width: 19px; height: 19px } #tabs [aria-current] { color: var(--accent); font-weight: 650 }
-  #toast { bottom: 200px } [popover] { margin: 60px auto auto } #all { margin: auto } #all .tiles { grid-template-columns: 1fr 1fr } .duo #casting { grid-template-columns: 1fr }
+  #tabs { display: grid; grid-template-columns: repeat(4, 1fr); background: var(--card); border-top: 1px solid var(--edge); padding: 4px 8px calc(4px + env(safe-area-inset-bottom)) }
+  #tabs button { background: none; border: 0; color: var(--dim); display: flex; align-items: center; flex-direction: column; justify-content: center; gap: 1px; min-height: 46px; padding: 0; font-size: .8rem } #tabs svg { width: 21px; height: 21px } #tabs [aria-current] { color: var(--accent); font-weight: 650 }
+  #toast { bottom: 200px } [popover] { margin: 60px auto auto } #corners { margin: auto } .duo #casting { grid-template-columns: 1fr }
 }
 @media (max-width: 720px) {
   .columns, .two { grid-template-columns: 1fr } .two { gap: 0 } .kit { grid-template-columns: 1fr; gap: 6px } #design { width: 100vw; height: 100dvh; border: 0; border-radius: 0 } #plan > footer { flex-wrap: wrap; padding: 12px } #plan > footer span { display: none } #plan > footer button { flex: 1 }
 }
 /* Short phones: the prompt stays in sight, and the RJ's answer and the countdown stand in for the conversation */
-@media (max-width: 899px) and (max-height: 720px) { .host:not(.rjmuted, .rjoff) #talk { display: none } .host { gap: 8px } .chat > * + * { margin-top: 8px } #stage { min-height: 84px } .tile { height: 48px } .hosttop { min-height: 40px } #begin { padding-block: 6px } #cover { gap: 8px } }
+@media (max-width: 899px) and (max-height: 720px) { .host:not(.rjmuted, .rjoff) #talk { display: none } .host { gap: 8px } .chat > * + * { margin-top: 8px } #stage { min-height: 84px } .hosttop { min-height: 40px } #begin { padding-block: 6px } #cover { gap: 8px } }
+/* Narrower windows on a computer: two columns, and the tabs switch what the right one shows */
+@media (min-width: 900px) and (max-width: 1179px) {
+  .app { --side: clamp(330px, 38vw, 420px) } .app > main { grid-area: 2 / 1; grid-template: minmax(0, 1fr) / minmax(0, 1fr) var(--side) } #player { grid-area: 3 / 1 } .host { grid-row: 1 } main > .card { grid-area: 1 / 2; margin-top: 50px; max-height: none }
+  body:not([data-tab=air], [data-tab=mixer]) .tuner, body:not([data-tab=queue]) .upnext, body:not([data-tab=station]) .station { display: none }
+  #tabs { display: flex; gap: 4px; grid-area: 2 / 1; align-self: start; justify-self: end; width: var(--side); margin-right: 20px; z-index: 1 } #tabs [data-tab=air], #tabs svg { display: none }
+  #tabs button { flex: 1; min-height: 40px; border-radius: 99px; background: none; border-color: transparent; color: var(--dim) } #tabs [aria-current], [data-tab=air] #tabs [data-tab=mixer] { background: var(--card); color: var(--accent); font-weight: 650 }
+}
 @media (min-width: 900px) and (max-height: 740px) { #talk { max-height: 66px } .chat { padding-block: 12px } }
 /* Too low for one screen, like a phone on its side: let the page scroll */
 @media (max-height: 560px) { .app { height: auto; min-height: 100dvh; overflow: visible } #player { position: sticky; bottom: 0; z-index: 4 } .station { max-height: none } #stage { min-height: 200px } .reading #stage { min-height: 70vh } }

@@ -8,8 +8,8 @@ It leaves the ACE-Step checkout untouched and adjusts six things at runtime:
 
 1. INT8. Their GUI turns INT8 on for 8GB cards, but their REST server has no
    setting for it, so we pass it in here.
-2. The 1.7B LM. Their startup check downloads it even when it is not used.
-   We drop it from the required list (saves 3.7GB of disk).
+2. The 1.7B LM and the turbo model. Their startup check downloads them even when
+   they are not used. We drop them from the required list (saves 8GB of disk).
 3. The LM only runs for songs that ask for it (thinking=true).
 4. /radio/vram, a small endpoint that reports peak GPU memory.
 5. /radio/song, which says when each line of a finished song is sung (ACE-Step can
@@ -62,8 +62,9 @@ import uvicorn  # noqa: E402
 from acestep import model_downloader  # noqa: E402
 from acestep.handler import AceStepHandler  # noqa: E402
 
-if "acestep-5Hz-lm-1.7B" in model_downloader.MAIN_MODEL_COMPONENTS:
-    model_downloader.MAIN_MODEL_COMPONENTS.remove("acestep-5Hz-lm-1.7B")
+for unused in {"acestep-5Hz-lm-1.7B", "acestep-v15-turbo"} - {args.model}:
+    if unused in model_downloader.MAIN_MODEL_COMPONENTS:
+        model_downloader.MAIN_MODEL_COMPONENTS.remove(unused)
 
 if args.quant == "int8":
     _original_init = AceStepHandler.initialize_service

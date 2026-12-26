@@ -810,3 +810,12 @@ async def test_a_promise_the_live_voice_forgot_is_kept(make):
     b = station_module.Answer("y", "meh", [Line(host="Rakim", text="Say the word and we can try something else.")])
     await s._keep_promise(b, s.clock.now())
     assert not b.changes
+
+
+async def test_an_even_mix_takes_turns(make):
+    from app.state import apply_patch
+    even = {"metal": 0.5, "disco": 0.5}
+    s = await make(state=apply_patch(StationState(), StatePatch(blend=even))[0], second_versions=False)
+    await until(lambda: s.metrics.songs_made >= 2, 1500)
+    assert {r.state.genre for r in s.providers.music.requests[:2]} == {"metal", "disco"}
+    assert s.state.genre == "metal" and dict(s.state.blend) == even

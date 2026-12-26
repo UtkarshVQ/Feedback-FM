@@ -10,7 +10,8 @@ const reading = () => document.body.classList.contains("reading");
 export function setUp(onseek) {
   seek = onseek;
   $("expand").onclick = e => { e.stopPropagation(); open(!reading()); };
-  $("stage").onclick = () => { if (!reading() && !$("expand").hidden) open(true); };
+  // Anywhere on the stage opens it, and anywhere but a line of the lyrics closes it again
+  $("stage").onclick = e => { if (!$("expand").hidden && !e.target.closest("#follow, #begin") && !(reading() && e.target.closest("#sheet button"))) open(!reading()); };
   $("follow").onclick = () => { touched = 0; centre(); };
   for (const kind of ["wheel", "touchmove", "keydown"]) $("sheet").addEventListener(kind, () => { if (!reading()) return; touched = performance.now(); $("follow").hidden = !rows.length; }, { passive: true });
   addEventListener("keydown", e => { if (e.key === "Escape") open(false); });

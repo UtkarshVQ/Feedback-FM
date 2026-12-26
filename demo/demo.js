@@ -104,7 +104,8 @@ const api = {
   "/api/taste/forget": () => { liked.clear(); show(); },
   "/api/play": ({ title }) => { const t = tape.songs.find(x => x.title === title); t ? skipTo(t.id) : no(); },
   "/api/remove": ({ track_id }) => { order = order.filter(x => x !== track_id); fill(); s.next = null; show(); plan(); },
-  "/api/tune": ({ genre }) => {
+  "/api/tune": ({ genre, blend }) => {
+    if (blend) genre = Object.entries(blend).sort((a, b) => b[1] - a[1])[0][0];  // the nearest thing that was recorded
     if (!genre) no();
     const all = tape.order.filter(id => (genre === "for you" || songs.get(id).genre === genre) && id !== s.now.track.id);
     s.state = { ...copy(tape.states[genre] ?? s.state), revision: s.state.revision + 1 };
@@ -130,7 +131,7 @@ const $ = id => document.getElementById(id);
 document.body.classList.add("demo");
 $("tapenote").hidden = false;
 // On a wide page the suggestions take the place of the station's controls, which a recording can't follow
-const wide = matchMedia("(min-width: 900px)");
+const wide = matchMedia("(min-width: 1180px)");
 const place = () => wide.matches ? document.querySelector(".station").append($("tapenote")) : $("say").before($("tapenote"));
 wide.onchange = place;
 place();
