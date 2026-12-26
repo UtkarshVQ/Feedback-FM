@@ -22,7 +22,7 @@ const events = {
   speech: e => { answered(); player.speech(e); },
   speech_end: e => player.speechEnd(e.id),
   caption: e => { captions.set(e.id, e.text); if (player.speaking?.id === e.id || !on) speaking(e.host, e.text); },
-  hush: () => { player.hush(); if (waiting) player.setThinking(true); },
+  hush: () => { player.hush(); if (waiting) player.setThinking(answersAloud()); },
   paused: () => player.setPaused(true),
   resumed: () => player.setPaused(false),
   listener: e => entry(e),
@@ -30,6 +30,7 @@ const events = {
   tuned: e => entry({ id: e.time, text: "", ...e }),
   heard: e => { answered(); entry(e); if (!on) speaking(e.lines.at(-1)?.host, said(e.lines)); },
   saved: e => toast(`Saved ${e.title}`),
+  liked: e => { if (e.liked !== null) toast(e.liked ? `Noted. More like ${e.title} will turn up` : `Noted. Less like ${e.title} from now on`); },
   rj: e => { if (e.mode !== "on") player.hush(); },
 };
 function handle(e) {
@@ -78,9 +79,9 @@ function show() {
   const t = snap.now.track, s = snap.state;
   if (drawn.title !== t.id) {
     drawn.title = t.id;
-    $("title").textContent = t.title;
+    $("title").textContent = $("dtitle").textContent = t.title;
     document.title = `${t.title} · AI Radio`;
-    $("seek").max = t.seconds;
+    $("seek").max = $("dseek").max = t.seconds;
     $("length").textContent = clock(t.seconds);
     document.querySelector(".player").classList.toggle("wordless", !t.lines.length && !t.lyrics);
     words.setSong(t);
@@ -89,6 +90,9 @@ function show() {
     drawSong();
   }
   $("about").textContent = `${t.genre[0].toUpperCase()}${t.genre.slice(1)} · ${Math.round(t.bpm)} BPM · ${t.key}`;
+  $("dabout").textContent = $("about").textContent;
+  $("band").textContent = t.band ? `Tonight's band: ${t.band}` : "";
+  document.querySelectorAll("[data-like]").forEach(b => { b.ariaPressed = String(t.liked === (b.dataset.like === "yes")); });
   $("save").disabled = t.saved;
   $("save").lastChild.textContent = t.saved ? "Saved" : "Save song";
   showPlay();
@@ -106,13 +110,17 @@ function show() {
     "RJ starts to answer after": secs(m.rj_voice_s), "Changes are heard after": secs(m.change_audible_s), "Making a song takes": secs(m.making_s), "Songs played": m.songs_played,
     "From the shelf": m.saved_played, "Silence so far": secs(m.dead_air_s), "Things that went wrong": m.failures, "Songs rejected": m.rejected,
   }).flatMap(([k, v]) => [make("dt", { textContent: k }), make("dd", { textContent: v })]));
+  const { likes, dislikes, ratings } = snap.taste;
+  $("taste").textContent = !ratings ? "Nothing yet. Use the thumbs next to the play button, and songs lean your way." :
+    [likes.length && `Likes ${likes.join(", ")}.`, dislikes.length && `Doesn't like ${dislikes.join(", ")}.`].filter(Boolean).join(" ") || `${ratings} ${ratings === 1 ? "thumb" : "thumbs"} so far, and no clear pattern yet.`;
+  $("forget").hidden = !ratings;
 }
 const secs = v => v == null ? "not known yet" : `${v}s`;
 
 function showPlay() {
   const going = on && !snap?.paused;
-  for (const id of ["playicon", "wplayicon"]) $(id).setAttribute("d", going ? PAUSE : PLAY);
-  for (const id of ["play", "wplay"]) $(id).ariaLabel = $(id).title = going ? "Pause" : "Play";
+  for (const id of ["playicon", "wplayicon", "dplayicon"]) $(id).setAttribute("d", going ? PAUSE : PLAY);
+  for (const id of ["play", "wplay", "dockplay"]) $(id).ariaLabel = $(id).title = going ? "Pause" : "Play";
 }
 
 function showStatus() {
@@ -183,7 +191,7 @@ function showStation(s) {
   redraw("topics", s.topics, () => s.topics.map(t => make("button", { textContent: `${t}  ×`, ariaLabel: `Stop singing about ${t}`, onclick: () => tune({ remove_topics: [t] }) })));
   $("topic").placeholder = s.topics.length ? "Something else" : "A wedding you were late for";
   $("station").textContent = s.name || s.genre[0].toUpperCase() + s.genre.slice(1);
-  const list = [`${s.name ? `${s.genre[0].toUpperCase()}${s.genre.slice(1)}, ` : ""}${s.bpm} BPM in ${s.key}`];
+  const list = s.genre === "for you" ? ["A bit of everything, leaning towards what you like", ...(s.bpm !== 116 ? [`About ${s.bpm} BPM`] : [])] : [`${s.name ? `${s.genre[0].toUpperCase()}${s.genre.slice(1)}, ` : ""}${s.bpm} BPM in ${s.key}`];
   if (s.moods.length) list.push(`Mood: ${s.moods.join(", ")}`);
   if (s.instruments.length) list.push(`Playing: ${s.instruments.join(", ")}`);
   if (s.lead) list.push(`In front: ${s.lead}`);
@@ -222,7 +230,7 @@ setInterval(() => {
   if (!snap) return;
   const { track, began, in_at } = snap.now, now = (snap.paused ? snap.time : Date.now() / 1000 + player.skew);
   const at = Math.min(track.seconds, in_at + Math.max(0, now - began));
-  if (!dragging) { $("seek").value = at; $("at").textContent = clock(at); }
+  if (!dragging) { $("seek").value = $("dseek").value = at; $("dseek").style.setProperty("--part", `${100 * at / track.seconds}%`); $("at").textContent = clock(at); }
   drawWave((dragging ? +$("seek").value : at) / track.seconds);
   let i = track.lines.findIndex(l => at < l.end + .3);
   if (i < 0) i = track.lines.length;
@@ -249,7 +257,8 @@ function showDial(genre) {
       b.dataset.spot = spot;
       return b;
     };
-    scale.replaceChildren(...mine.map(n => stop(n, `my ${n}`, "mine")), ...snap.genres.map(g => stop(g, g)));
+    const [forYou, ...genres] = snap.genres;
+    scale.replaceChildren(stop("For you", forYou, "foryou"), ...mine.map(n => stop(n, `my ${n}`, "mine")), ...genres.map(g => stop(g, g)));
   }
   if (genre === tunedTo || turning) return;
   centre(genre, tunedTo ? "smooth" : "instant");
@@ -278,7 +287,7 @@ function landed() {
   centre(genre, "smooth");
   if (genre === tunedTo) return;
   tunedTo = genre;
-  spot.className ? post("/api/station", { name: spot.textContent }).catch(oops) : tune({ genre });
+  genre.startsWith("my ") ? post("/api/station", { name: spot.textContent }).catch(oops) : tune({ genre });
 }
 let grip = null, moved = false;
 scale.onpointerdown = e => { if (e.pointerType === "mouse") { grip = { x: e.clientX, left: scale.scrollLeft }; } moved = false; };
@@ -354,7 +363,9 @@ async function post(url, body) {
 }
 const tune = changes => post("/api/tune", changes).catch(oops);
 
-function thinking() { waiting = true; $("talkto").classList.add("thinking"); player.setThinking(true); }
+// With the RJ off or only writing there is nothing to listen for, so the music stays up
+const answersAloud = () => snap?.rj === "on";
+function thinking() { waiting = true; $("talkto").classList.add("thinking"); player.setThinking(answersAloud()); }
 function answered() { if (!waiting) return; waiting = false; $("talkto").classList.remove("thinking"); player.setThinking(false); }
 function say(text) { player.hush(); thinking(); return post("/api/say", { text }).catch(oops); }
 
@@ -416,6 +427,43 @@ $("play").onclick = async () => {
 $("wplay").onclick = () => $("play").click();
 $("wskip").onclick = () => $("skip").click();
 $("wprevious").onclick = () => $("previous").click();
+$("dockplay").onclick = () => $("play").click();
+$("dskip").onclick = () => $("skip").click();
+$("dprevious").onclick = () => $("previous").click();
+document.querySelectorAll("[data-like]").forEach(b => { b.onclick = () => {
+  const yes = b.dataset.like === "yes", { id, liked } = snap.now.track;
+  post("/api/like", { track_id: id, liked: liked === yes ? null : yes }).catch(oops);
+}; });
+$("forget").onclick = () => confirm("Forget everything the thumbs have taught it?") && post("/api/taste/forget").catch(oops);
+
+// ---- the bar at the bottom, for when the player has scrolled away ----
+
+const dock = $("dock"), host = document.querySelector(".host"), gap = make("div");
+let playerSeen = true, hostSeen = false;
+function showDock() {
+  const open = !$("panel").hidden, up = open || !playerSeen;
+  dock.classList.toggle("up", up);
+  dock.inert = !up;
+  document.body.classList.toggle("docked", up);
+  $("ask").classList.toggle("unneeded", !open && hostSeen);  // the real one is on the screen already
+}
+// The same card moves into the bar and back, so the conversation and half-typed words stay as they are
+function openAsk(open) {
+  if (open === !$("panel").hidden) return;
+  if (open) { gap.style.height = `${host.offsetHeight}px`; host.replaceWith(gap); $("panel").append(host); } else gap.replaceWith(host);
+  $("panel").hidden = !open;
+  $("ask").ariaExpanded = String(open);
+  $("ask").firstChild.textContent = open ? "Close" : "Ask for anything";
+  $("talk").scrollTop = $("talk").scrollHeight;
+  open ? $("text").focus() : $("ask").focus();
+  showDock();
+}
+$("ask").onclick = () => openAsk($("panel").hidden);
+addEventListener("keydown", e => { if (e.key === "Escape" && !document.querySelector("dialog[open], :popover-open")) openAsk(false); });
+addEventListener("pointerdown", e => { if (!$("panel").hidden && !dock.contains(e.target) && !e.target.closest("dialog, [popover]")) openAsk(false); });
+new IntersectionObserver(([e]) => { playerSeen = e.isIntersecting; showDock(); }).observe(document.querySelector(".deck"));
+new IntersectionObserver(([e]) => { if ($("panel").hidden) { hostSeen = e.isIntersecting; showDock(); } }, { threshold: .4 }).observe($("say"));
+
 $("lyrics").onclick = () => { words.openWords(); };
 words.setUp(position => post("/api/seek", { track_id: snap.now.track.id, position }).catch(oops));
 design.setUp({ post, toast, switchOn });
@@ -425,6 +473,8 @@ $("skip").onclick = async () => { await switchOn(); post("/api/next").catch(oops
 $("previous").onclick = async () => { await switchOn(); post("/api/previous").catch(oops); };
 $("seek").oninput = e => { dragging = true; $("at").textContent = clock(+e.target.value); };
 $("seek").onchange = e => post("/api/seek", { track_id: snap.now.track.id, position: +e.target.value }).catch(oops).finally(() => { dragging = false; });
+$("dseek").oninput = () => { dragging = true; };
+$("dseek").onchange = e => post("/api/seek", { track_id: snap.now.track.id, position: +e.target.value }).catch(oops).finally(() => { dragging = false; });
 $("crossfade").oninput = showFade;
 $("crossfade").onchange = e => { e.target.blur(); post("/api/crossfade", { seconds: +e.target.value }).catch(oops); };
 $("save").onclick = () => post("/api/save", { track_id: snap.now.track.id }).catch(oops);

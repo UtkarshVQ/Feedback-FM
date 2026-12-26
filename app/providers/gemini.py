@@ -37,13 +37,13 @@ CHANGES = {
     "add_instruments": WORDS, "remove_instruments": WORDS, "exclude": WORDS, "station_type": {"type": "string", "enum": [t.value for t in StationType]},
     "add_topics": WORDS, "remove_topics": WORDS, "clean_mode": FLAG, "sound": TEXT, "add_lyric_style": WORDS,
     "lead": TEXT, "singer": {"type": "string", "enum": list(get_args(Singer))}}
-ACTIONS = ["undo", "more_like_this", "keep_vibe", "skip", "previous", "pause", "resume", "save", "play", "remove", "host", "station", "rj"]
+ACTIONS = ["undo", "more_like_this", "keep_vibe", "skip", "previous", "pause", "resume", "save", "play", "remove", "host", "station", "rj", "dislike"]
 MESSAGE = {"type": "object", "required": ["wishes", "reply"], "properties": {
     "wishes": {**WORDS, "description": "every separate thing they want, and the field for it"},  # small models skip parts of a long message unless they list them first
     **CHANGES, "action": {"type": "string", "enum": ["none", *ACTIONS]},
     "target": TEXT, "unclear": TEXT, "reply": LINES}}
 TALK = {"type": "object", "required": ["reply"], "properties": {"reply": LINES}}
-SONG = {"type": "object", "required": ["title", "lyrics", "names_real_people"], "properties": {"title": TEXT, "lyrics": TEXT, "names_real_people": FLAG}}
+SONG = {"type": "object", "required": ["title", "lyrics", "names_real_people", "band"], "properties": {"title": TEXT, "lyrics": TEXT, "band": TEXT, "names_real_people": FLAG}}
 
 VOICE = """You write for the RJ of a small internet radio station that makes its own songs. {cast}
 How the RJ talks:
@@ -65,20 +65,22 @@ You also decide what changes. {fields}
 
 FIELDS = """Only fill in what the listener asked for and leave everything else out.
 The station has: genre, bpm (50-200), key, moods, instruments, exclusions, lead, singer, topics, sound, lyric_style, station_type (vocal = normal songs, unhinged = comedy songs, instrumental = nobody sings).
-- genre: one of these if it fits: {genres}. Otherwise a short name of a real genre.
+- genre: one of these if it fits: {genres}. Otherwise a short name of a real genre. "for you" is a bit of everything, chosen by what they have liked: for "surprise me", "anything", "whatever I like".
 - "keep it slow" or "tempo at 75" is about bpm, even in passing. A bit faster is tempo_factor 1.07, faster 1.15, much faster 1.3; slower is the reverse. Use bpm OR tempo_factor.
 - An artist, song, film, place or feeling is a description: work out the genre, tempo, instruments and a `sound` that match it, and never write the artist's name in any field. Daft Punk is french house with a vocoder, not punk.
 - sound: under 15 vivid words about production and playing, for a music model: "filtered disco loops, robotic vocoder hook". Rewrite it whole when you change it. Leave it out for simple requests.
 - If they ask again for something the station already has, they couldn't hear it: put it first in `sound`, much more strongly: "robotic vocoder lead, vocoder on every line".
 - instruments: plain names such as {instruments}. A vocoder counts as an instrument.
+- "lose the shouting", "no screaming" is exclude: shouting. Never put vocals or singing in exclude: nobody singing at all is station_type instrumental.
 - "less X" or "quieter X" is remove_instruments. "No X", "I hate X" is exclude. Drums can only be turned down.
 - lead: the one instrument that should stand out or play the tune ("a sax solo", "guitar up front"). "none" takes it back.
 - singer: only if they say who should sing. "any" takes it back.
 - moods: such as {moods}.
 - topics: what songs should be about, in a few words. remove_topics takes them away again ("all" for every one). lyric_style: wishes about the writing, such as "intricate internal rhymes".
 - Refuse topics that are hateful, sexual about minors, or that mock a real private person: leave the topic out and say no in your own way.
-- action: undo (the last change to the sound: "put it back how it was"), skip (next song now), previous (the last song again, or this one from the top), pause ("stop", "hold on"), resume, save (keep the song that's playing), more_like_this, keep_vibe, play (target = a title from the known songs, even if they only say part of it), remove (target = a waiting title), host (target = rakim, luna or both), station (target = one of the listener's own stations, when they ask for it by name), rj (target = off to be rid of the hosts, muted for writing only, on to have them back). A song that isn't in the known songs can't be played: say so and offer to make something like it.
+- action: undo (the last change to the sound: "put it back how it was"), skip (next song now), previous (the last song again, or this one from the top), pause ("stop", "hold on"), resume, save (keep the song that's playing), dislike (they can't stand the song that's playing: "I hate this one"), more_like_this, keep_vibe, play (target = a title from the known songs, even if they only say part of it), remove (target = a waiting title), host (target = rakim, luna or both), station (target = one of the listener's own stations, when they ask for it by name), rj (target = off to be rid of the hosts, muted for writing only, on to have them back). A song that isn't in the known songs can't be played: say so and offer to make something like it.
 - An action and changes can go together: "more of this but slower".
+- If they are vague but the direction is clear ("a bit much", "I'm falling asleep", "less cheesy", "my nan is here", "make it nice"), act on your best guess now rather than ask.
 - If they contradict themselves or you truly can't tell, put the reason in `unclear`, change nothing that is in doubt, and ask one short question."""
 
 SONGWRITER = """You write songs for the radio. Original, singable, and written by someone who has lived somewhere.
@@ -88,6 +90,7 @@ SONGWRITER = """You write songs for the radio. Original, singable, and written b
 - The second verse moves the story on. The bridge, if any, changes how you hear the chorus.
 - Avoid stock lyric words: neon, echoes, whispers, shadows, embers, ignite, shimmering, midnight, city lights, chasing dreams, hearts on fire, rise above, fading, tapestry, symphony, endless, and lines shaped like "not X, but Y" or lists of three.
 - Never use the name of a real person, band, brand or song, and don't quote or closely echo existing lyrics.
+- band: how it is played, under 25 words, for the music model: "smoky tenor sax riff, glassy FM bells, round sine bass, brushed drums, tape-warm". Every instrument the station asks for is in it, in whichever kind suits this song: a synth can be any synth there is. Up to two more may join if they make the mix better. Vivid and concrete. Combinations nobody expects are welcome if they work together.
 - Format: section tags on their own lines, a blank line between sections, only sung words elsewhere: {tags}"""
 
 COMEDY = """
@@ -195,7 +198,7 @@ class Gemini:
 
     # ---- the songwriter ----
 
-    async def write_lyrics(self, state: StationState, seconds: float, seed: int, avoid=()) -> Lyrics:
+    async def write_lyrics(self, state: StationState, seconds: float, seed: int, avoid=(), band: str = "", star: str = "", taste: dict[str, list[str]] | None = None) -> Lyrics:
         rng = random.Random(seed)
         topic = rng.choice(state.topics) if state.topics else None
         short, comedy = seconds <= lyrics.SHORT_S, state.station_type is StationType.unhinged
@@ -210,6 +213,16 @@ class Gemini:
             ask.append(f"The listener wants: {'; '.join(state.lyric_style)}.")
         if state.sound:
             ask.append(f"It will sound like: {state.sound}.")
+        if state.instruments:
+            ask.append(f"The station asks for: {', '.join(state.instruments)}." + (f" This song is built around the {star}: put it first in `band`, with at most three others." if star else ""))
+        if band:
+            ask.append(f"One idea for the band, to keep, bend or replace: {band}.")
+        if state.exclusions:
+            ask.append(f"Never in the band: {', '.join(state.exclusions)}.")
+        if taste and taste.get("likes"):
+            ask.append(f"The listener tends to like: {', '.join(taste['likes'])}. A lean, not a rule.")
+        if taste and taste.get("dislikes"):
+            ask.append(f"And tends to dislike: {', '.join(taste['dislikes'])}.")
         if state.singer in ("woman", "man"):
             ask.append(f"A {state.singer} sings it.")
         elif state.singer in ("duet", "choir"):
@@ -229,7 +242,7 @@ class Gemini:
             title, text = str(out.get("title", "")).strip().strip('"')[:60], tidy_lyrics(str(out.get("lyrics", "")))
             wrong = self._faults(title, text, state, bool(out.get("names_real_people")), short)
             if not wrong:
-                return Lyrics(title=title, text=text, topic=topic)
+                return Lyrics(title=title, text=text, topic=topic, band=without_artists(" ".join(str(out.get("band", "")).split()))[:240])
             why = f"\n\nYour last try had problems: {'; '.join(wrong)}. Here it is, fix those and keep what works:\n{title}\n{text}"
         raise ProviderError(f"lyrics not good enough: {'; '.join(wrong)}")
 

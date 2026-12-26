@@ -75,7 +75,7 @@ function tap(name) {
 function draw() {
   const focus = document.activeElement?.textContent, group = document.activeElement?.closest?.(".chips, .switch")?.id || document.activeElement?.closest?.(".kit")?.dataset.group;
   $("dname").value = d.name;
-  $("dgenre").replaceChildren(...[...new Set([d.genre, ...Object.keys(kit.genres)])].sort().map(g => new Option(capital(g), g, false, g === d.genre)));
+  $("dgenre").replaceChildren(...[...new Set([d.genre, ...Object.keys(kit.genres)])].sort().map(g => new Option(g === "for you" ? "A bit of everything" : capital(g), g, false, g === d.genre)));
   Object.assign($("dbpm"), { min: kit.bpm[0], max: kit.bpm[1], value: d.bpm });
   $("dbpmout").textContent = `${d.bpm} BPM`;
   const [note, mode] = d.key.split(" ");

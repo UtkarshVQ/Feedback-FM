@@ -7,6 +7,7 @@ import random
 import re
 
 from .. import lyrics
+from ..genres import FOR_YOU
 from ..models import Context, DjEvent, Interpretation, Line, Lyrics, StationState, StationType
 from ..rules_parser import parse
 
@@ -74,7 +75,7 @@ class MockLanguage:
     async def interpret(self, text: str, state: StationState, context: Context | None = None) -> Interpretation:
         return parse(text, state, context)
 
-    async def write_lyrics(self, state: StationState, seconds: float, seed: int, avoid=()) -> Lyrics:
+    async def write_lyrics(self, state: StationState, seconds: float, seed: int, avoid=(), band: str = "", star: str = "", taste=None) -> Lyrics:
         """A saved song, or for a listener's topic, a template built around it."""
         rng = random.Random(seed)
         topic = rng.choice(state.topics) if state.topics else None
@@ -109,7 +110,7 @@ class MockLanguage:
             ordered = [d for d in ordered if not (d.startswith("instruments") and "+" not in d)]
         changes = " and ".join(_spoken(d) for d in ordered[:2]) or "new sound"
         line = rng.choice(DJ_LINES[style][event]).format(
-            host=host, genre=state.genre, changes=changes[0].upper() + changes[1:])
+            host=host, genre="a bit of everything" if state.genre == FOR_YOU else state.genre, changes=changes[0].upper() + changes[1:])
         lines = [Line(host=host, text=line)]
         if len(cast) > 1 and event in ANSWERS["dry"]:
             other = cast[(seed + 1) % len(cast)]

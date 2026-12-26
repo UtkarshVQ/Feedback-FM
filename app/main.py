@@ -21,7 +21,7 @@ from .ears import MAX_S, RATE, Ears, is_silent
 from .genres import ALWAYS_AROUND, GENRES, HIT_OR_MISS, INSTRUMENT_GROUPS, MOODS
 from .models import MAX_BPM, MIN_BPM, Singer, StatePatch, StationState, StationType
 from .state import MAX_INSTRUMENTS, MAX_MOODS
-from .station import GENRE_NAMES, Station
+from .station import EVERYTHING, GENRE_NAMES, Station
 from .transitions import LONGEST_FADE_S
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -35,6 +35,11 @@ class Message(BaseModel):
 
 class Song(BaseModel):
     track_id: str
+
+
+class Thumb(BaseModel):
+    track_id: str
+    liked: bool | None  # None takes it back
 
 
 class Title(BaseModel):
@@ -113,7 +118,7 @@ def from_here(origin: str | None) -> bool:
 def create_app(station: Station | None = None, ears: Ears | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI):
-        app.state.station = station or Station(config.load_providers())
+        app.state.station = station or Station(config.load_providers(), state=EVERYTHING)
         app.state.ears = ears or Ears()
         await app.state.station.start()
         get_ears_ready()
@@ -271,6 +276,17 @@ def create_app(station: Station | None = None, ears: Ears | None = None) -> Fast
         if title is None:
             raise HTTPException(404, "that song is gone")
         return {"title": title}
+
+    @app.post("/api/like")
+    async def like(thumb: Thumb):
+        if not app.state.station.like(thumb.track_id, thumb.liked):
+            raise HTTPException(404, "that song is gone")
+        return {"ok": True}
+
+    @app.post("/api/taste/forget")
+    async def forget_taste():
+        app.state.station.forget_taste()
+        return {"ok": True}
 
     @app.post("/api/unsave")
     async def unsave(song: Title):

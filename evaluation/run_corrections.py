@@ -18,6 +18,7 @@ sys.path.insert(0, str(ROOT))
 from app import config  # noqa: E402
 from app.hosts import HOSTS  # noqa: E402
 from app.models import Context, Interpretation, StatePatch, StationState  # noqa: E402
+from app.promises import promised  # noqa: E402
 from app.providers.base import ProviderError  # noqa: E402
 from app.providers.gemini import Gemini, read_meaning  # noqa: E402
 from app.providers.live import Live, tidy  # noqa: E402
@@ -53,7 +54,11 @@ async def ask(who: str, provider, text: str, state: StationState) -> tuple[Inter
             words += what if kind == "words" else ""
     finally:
         await talk.close()
-    return meaning, tidy(words)
+    words = tidy(words)
+    if meaning == Interpretation(patch=StatePatch()) and promised(words):  # as the station does: see Station._keep_promise
+        late = await Gemini().interpret(f"{text}\n(You have already answered them: {json.dumps(words)}. Fill in the changes that answer promised.)", state, CONTEXT)
+        meaning = Interpretation(patch=late.patch, notes=late.notes)
+    return meaning, words
 
 
 async def main(who: str) -> None:
@@ -104,7 +109,7 @@ def write_report() -> None:
         out += ["", f"**{i + 1}. \"{text}\"** (on a {STATIONS[station].genre} station)  ", f"Should: {expect}  "]
         for who, rows in results.items():
             r = rows[i]
-            said = f' "{cell(r["said"])}"' if who != "rules" and r["said"] else ""
+            said = f' "{cell(r["said"])}"' if r["said"] else " (No answer.)"
             out.append(f"{NAMES[who]}: {'✓' if r['ok'] else '✗'} {cell(r['did'])}.{said}" + (f" *({cell('; '.join(r['wrong']))})*" if r["wrong"] else "") + "  ")
     (ROOT / "evaluation" / "CORRECTIONS.md").write_text("\n".join(out) + "\n", encoding="utf-8")
 

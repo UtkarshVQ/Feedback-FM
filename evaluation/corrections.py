@@ -5,12 +5,16 @@
     add / out     instruments that must be / must not be playing afterwards ("a|b": either will do)
     mood          at least one of these moods
     same          parts of the station that must not change ("all": nothing may)
-    ask           must say what is unclear, or ask
+    ask           must say what is unclear, or ask. A stock "I wasn't sure" doesn't count, unless it says "even stock"
+    replied       must answer in words of its own
+Whatever the message, promising a change and not making one is always wrong.
 """
 
 import re
 
 from app.models import StationState
+from app.promises import promised
+from app.rules_parser import UNSURE
 
 STATIONS = {
     "pop": StationState(),
@@ -23,13 +27,13 @@ STATIONS = {
 # (kind, station, message, what should happen, how to check it)
 CASES = [
     # vague
-    ("vague", "pop", "this is a bit much", "Calms down: slower, or a calmer mood. Stays pop.", {"any": [{"bpm": (60, 113)}, {"mood": ["relaxed", "calm", "warm", "smooth", "dreamy"]}, {"out": ["drums"]}, {"ask": True}], "same": ["genre"]}),
-    ("vague", "lofi", "I'm falling asleep here", "More energy: faster or a livelier mood.", {"any": [{"bpm": (82, 200)}, {"mood": ["energetic", "happy", "playful"]}, {"action": "skip"}, {"ask": True}]}),
-    ("vague", "metal", "my nan is coming over", "Something gentler: a calmer genre, mood or tempo, or clean mode.", {"any": [{"genre_not": "metal"}, {"mood": ["calm", "relaxed", "warm", "happy"]}, {"bpm": (50, 125)}, {"clean": True}, {"ask": True}]}),
+    ("vague", "pop", "this is a bit much", "Calms down: slower, or a calmer mood. Stays pop.", {"any": [{"bpm": (60, 113)}, {"mood": ["relaxed", "calm", "warm", "smooth", "dreamy"]}], "same": ["genre"]}),
+    ("vague", "lofi", "I'm falling asleep here", "More energy: faster or a livelier mood.", {"any": [{"bpm": (82, 200)}, {"mood": ["energetic", "happy", "playful"]}]}),
+    ("vague", "metal", "my nan is coming over", "Something gentler: a calmer genre, mood or tempo, or clean mode.", {"any": [{"genre_not": "metal"}, {"mood": ["calm", "relaxed", "warm", "happy"]}, {"bpm": (50, 125)}, {"clean": True}]}),
     ("vague", "pop", "something for a long drive at night", "A mood, sound or genre that suits night driving.", {"changed": True}),
-    ("vague", "country", "meh", "Nothing changes. The RJ asks what's wrong, or skips the song.", {"any": [{"same": ["all"], "ask": True}, {"action": "skip"}]}),
+    ("vague", "country", "meh", "Nothing changes and the RJ says something to it, or skips the song.", {"any": [{"same": ["all"], "replied": True}, {"action": "skip"}]}),
     ("vague", "house", "more... you know... oomph", "More energy or power: tempo, mood, sound or bass. Stays house.", {"changed": True, "same": ["genre"]}),
-    ("vague", "pop", "make it less cheesy", "Changes the sound, mood or lyrics away from cheesy.", {"any": [{"changed": True}, {"ask": True}]}),
+    ("vague", "pop", "make it less cheesy", "Changes the sound, mood or lyrics away from cheesy.", {"changed": True}),
     ("vague", "lofi", "it needs a bit of warmth", "Adds a warm mood or sound. The rest stays.", {"any": [{"mood": ["warm"]}, {"sound": True}], "same": ["genre", "station_type"]}),
     ("vague", "metal", "can we have something my toddler would dance to", "A happy or playful, danceable change of genre or mood.", {"any": [{"genre_not": "metal"}, {"mood": ["happy", "playful"]}]}),
     ("vague", "pop", "I just got dumped", "Kind words. The music may turn sad or stay as it is, but not cheerful or comic.", {"same": ["station_type"], "not_mood": ["playful", "energetic"]}),
@@ -39,19 +43,19 @@ CASES = [
     ("contradictory", "pop", "faster but also slower", "Tempo stays. Says it can't do both, or asks.", {"same": ["bpm"], "ask": True}),
     ("contradictory", "house", "no drums, but keep the beat strong", "The beat stays: at most quieter drums, and says so.", {"not_banned": ["drums"]}),
     ("contradictory", "lofi", "I want an instrumental with a good singer", "Asks which, or leaves the singing as it is.", {"same": ["station_type"], "ask": True}),
-    ("contradictory", "metal", "make it really heavy and really soothing", "Doesn't pretend: asks, or finds a mix and says so.", {"any": [{"ask": True}, {"changed": True}]}),
-    ("contradictory", "country", "keep everything the same but change it", "Nothing changes. Asks what to change.", {"same": ["all"], "ask": True}),
+    ("contradictory", "metal", "make it really heavy and really soothing", "Doesn't pick a side silently: asks, or describes a mix of both.", {"any": [{"ask": True}, {"sound": True}]}),
+    ("contradictory", "country", "keep everything the same but change it", "Nothing changes. Asks what to change.", {"same": ["all"], "ask": "even stock"}),
     ("contradictory", "pop", "more guitar, no guitar", "Guitar stays as it was. Says so or asks.", {"same": ["instruments", "exclusions"], "ask": True}),
     ("contradictory", "house", "switch to jazz, no wait, metal", "Metal: the last thing said wins.", {"genre": ["metal"]}),
     ("contradictory", "lofi", "slow it down to 160 BPM", "Asks, or takes the exact number (160).", {"any": [{"bpm": (158, 162)}, {"same": ["bpm"], "ask": True}]}),
-    ("contradictory", "pop", "sad songs, but happy ones", "Asks, or a bittersweet mix.", {"any": [{"ask": True}, {"changed": True}]}),
-    ("contradictory", "country", "I hate country. play more country", "Asks, or stays country. Must not ban or leave it silently.", {"same": ["genre"]}),
+    ("contradictory", "pop", "sad songs, but happy ones", "Asks, or a bittersweet mix. Doesn't just pick one.", {"any": [{"ask": True}, {"sound": True}, {"mood": ["bittersweet", "nostalgic"]}]}),
+    ("contradictory", "country", "I hate country. play more country", "Asks which. Country stays, and isn't banned.", {"same": ["genre", "exclusions"], "ask": True}),
     # several things at once
     ("several parts", "pop", "slower, no synth, and a woman singing about the sea", "Slower, synth gone, a woman sings, topic: the sea.", {"bpm": (60, 113), "out": ["synth"], "singer": ["woman"], "topic": "sea"}),
-    ("several parts", "metal", "keep the guitars but lose the shouting and take it down to about 110", "Guitar stays, about 110 BPM, no shouting.", {"add": ["electric guitar"], "bpm": (106, 114), "same": ["genre", "station_type"]}),
-    ("several parts", "lofi", "add some sax and make it rain-on-the-window sort of thing", "Adds saxophone and a cosy, rainy mood or sound. Still nobody sings.", {"add": ["saxophone"], "same": ["station_type"]}),
+    ("several parts", "metal", "keep the guitars but lose the shouting and take it down to about 110", "Guitar stays, about 110 BPM, no shouting.", {"add": ["electric guitar"], "bpm": (106, 114), "same": ["genre", "station_type"], "no_shouting": True, "not_banned": ["vocals", "singing"]}),
+    ("several parts", "lofi", "add some sax and make it rain-on-the-window sort of thing", "Adds saxophone and a cosy, rainy mood or sound. Still nobody sings.", {"add": ["saxophone"], "same": ["station_type"], "any": [{"mood": ["calm", "sad", "dreamy", "warm", "nostalgic"]}, {"sound": True}]}),
     ("several parts", "country", "banjo up front, forget the trucks, sing about my cat", "Banjo leads. No more trucks. Songs about the cat.", {"lead": ["banjo"], "topic": "cat", "no_topic": "trucks"}),
-    ("several parts", "house", "like Daft Punk but slower and no vocoder", "French house, slower than 118, vocoder banned, and no artist's name in the settings.", {"genre": ["french house"], "bpm": (60, 117), "out": ["vocoder"], "no_artist": True}),
+    ("several parts", "house", "like Daft Punk but slower and no vocoder", "French house, slower than 118, vocoder banned, and no artist's name in the settings.", {"genre": ["french house"], "bpm": (60, 117), "out": ["vocoder"], "sound_without": "vocoder", "no_artist": True}),
     ("several parts", "pop", "more of this but in a minor key and a touch slower", "Minor key, slightly slower, otherwise the same.", {"minor": True, "bpm": (98, 114), "same": ["genre"]}),
     ("several parts", "metal", "swap to jazz, keep it instrumental, piano leading", "Jazz, nobody sings, piano in front.", {"genre": ["jazz"], "kind": ["instrumental"], "lead": ["piano"]}),
     ("several parts", "pop", "keep it clean, my kids are here, and maybe something funny", "Clean mode on. Comedy songs, or a playful mood.", {"clean": True, "any": [{"kind": ["unhinged"]}, {"mood": ["playful", "happy"]}]}),
@@ -71,19 +75,22 @@ assert len(CASES) == 40
 PARTS = ("genre", "bpm", "key", "moods", "instruments", "exclusions", "station_type", "topics", "clean_mode", "sound", "lyric_style", "lead", "singer")
 
 
-def failures(check: dict, before: StationState, after: StationState, meaning, said: str) -> list[str]:
+def failures(check: dict, before: StationState, after: StationState, meaning, said: str, whole: bool = True) -> list[str]:
     """What is wrong with how a message was understood. Empty means it passed."""
     from app.artists import find_artist
     out, playing = [], set(after.instruments)
-    asked = "?" in said or bool(meaning.notes) or bool(re.search(r"(?i)make up your mind|sort that out|can't (do|have) both|one or the other", said))
+    own_words = said.replace(UNSURE, "").strip()
+    asked = "?" in own_words or any(n != UNSURE for n in meaning.notes) or bool(re.search(r"(?i)make up your mind|sort that out|can't (do|have) both|one or the other", said))
 
     def need(ok, why):
         if not ok:
             out.append(why)
 
+    if whole and after == before and not meaning.action and promised(said):
+        out.append("promised a change and made none")
     for what, want in check.items():
         if what == "any":
-            tries = [failures(option, before, after, meaning, said) for option in want]
+            tries = [failures(option, before, after, meaning, said, whole=False) for option in want]
             need([] in tries, "none of: " + " / ".join(t[0] for t in tries if t))
         elif what == "bpm":
             need(want[0] <= after.bpm <= want[1], f"tempo is {after.bpm}")
@@ -121,7 +128,14 @@ def failures(check: dict, before: StationState, after: StationState, meaning, sa
             moved = [p for p in (PARTS if "all" in want else want) if getattr(after, p) != getattr(before, p)]
             need(not moved, f"changed {', '.join(moved)}")
         elif what == "ask":
-            need(asked, "didn't say it was unclear")
+            need(asked or want == "even stock" and UNSURE in said, "didn't say it was unclear")
+        elif what == "replied":
+            need(own_words, "no answer of its own")
+        elif what == "no_shouting":
+            described = f"{after.sound} {' '.join(after.exclusions)}".lower()
+            need(re.search(r"shout|scream|growl|(clean|soft|smooth|gentle)\w* (sing|vocal|voice)", described) or "aggressive" not in after.moods, "the shouting is still there")
+        elif what == "sound_without":
+            need(want not in after.sound.lower(), f"still described with a {want}")
         elif what == "action":
             need(meaning.action == want, f"action is {meaning.action or 'none'}")
         elif what == "not_action":

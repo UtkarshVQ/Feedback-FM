@@ -8,7 +8,7 @@ finds a contradiction or nothing it knows, it says so instead of guessing.
 import re
 
 from .artists import find_artist
-from .genres import ALWAYS_AROUND, GENRES, INSTRUMENTS, MOODS
+from .genres import ALWAYS_AROUND, FOR_YOU, GENRES, INSTRUMENTS, MOODS, OPPOSITES
 from .models import Context, Interpretation, StatePatch, StationState, StationType, normalise_key
 from .safety import problem
 from .titles import match_title
@@ -88,7 +88,8 @@ ACTIONS = {
     "save": r"(save|bookmark|favou?rite|remember|keep) (this|that|it)( song| one| track| tune)?( for (later|me))?"
             r"|(add|save) (this|it|that|this song) to (my )?(favou?rites|saved( songs)?|likes|library|collection)",
     "undo": r"(undo|go back|put it back|change it back|never ?mind)( that| it| the last (one|change))?( (to )?(how|the way) it was( before)?)?",
-    "more_like_this": r"((play |give me |do )?(some )?more (like this|of this|songs like this)( one)?|(i )?(love|like) this( one| song)?)",
+    "more_like_this": r"((play |give me |do )?(some )?more (like this|of this|songs like this)( one)?|(i )?(love|like) this( one| song)?|thumbs up)",
+    "dislike": r"(i )?(really )?(hate|dislike|don'?t like|can'?t stand) (this|it)( one| song| track)?|(this|it)( one| song)? (is |'s )?(awful|terrible|rubbish)|thumbs down",
     "keep_vibe": r"(keep|hold|stay (on|with)) (this|the) (vibe|sound|mood)|(keep it|stay) like this|don'?t change (a thing|anything)",
     "previous": r"(play |go (back )?to )?(the )?(previous|last) (song|one|track)( again)?( please)?|(play (that|this|it) again|start (it |this )?(again|over)|from the (top|start))( please)?",
     "skip": r"(skip|next)( this| it)?( song| one| track)?( please)?|play (the )?next( song| one| track)?",
@@ -159,7 +160,12 @@ def _lyric_wish(text: str) -> tuple[str, str | None]:
     return text, None
 
 
+FOR_ME = re.compile(r"(?i)^(?:just |please )*(?:surprise me|(?:play|put on|give me) (?:anything|whatever|something i(?:'d| would| might)? like|whatever i like|a bit of everything|a mix)(?: you (?:like|want))?|my mix|for you)(?: please)?[.!]*$")
+
+
 def parse(text: str, state: StationState, context: Context | None = None) -> Interpretation:
+    if FOR_ME.match(text.replace("’", "'").strip()):
+        return Interpretation(patch=StatePatch(genre=FOR_YOU))
     if action := find_action(text):
         return Interpretation(patch=StatePatch(), action=action)
     tidy = re.sub(r"\s+", " ", text.replace("’", "'")).strip()
@@ -309,6 +315,17 @@ def _parse_sound(text: str, state: StationState) -> Interpretation:
     current = p.genre or state.genre
     if current in banned:
         notes.append(f"You ruled out {current}, which is what's playing. Tell me what to switch to.")
+
+    if both := set(genres) & set(banned):
+        name = sorted(both)[0]
+        notes.append(f"You asked for {name} and for no {name}. Which is it?")
+        genres, banned, p.genre = [x for x in genres if x != name], [x for x in banned if x != name], None
+    if m := re.search(r"\b(?:shout|scream|growl|yell)(?:ing|s)?\b", low):
+        if _cue(low, m.start(), m.end(), None) in ("neg", "less"):
+            banned.append("shouting")
+    if clash := next(((a, b) for a in moods for b in moods if b in OPPOSITES.get(a, [])), None):
+        notes.append(f"You asked for both {clash[0]} and {clash[1]}. Which should win?")
+        moods = [m for m in moods if m not in clash]
 
     dedupe = lambda xs: list(dict.fromkeys(xs))  # noqa: E731
     p.add_instruments, p.exclude, p.remove_instruments = dedupe(added), dedupe(banned), dedupe(lessened)

@@ -23,12 +23,15 @@
 <section class="card player">
       <h2 id="title">Connecting</h2>
       <p id="about" class="dim"></p>
+      <p id="band" class="dim"></p>
       <div class="wave"><canvas id="wave" aria-hidden="true"></canvas><input id="seek" type="range" min="0" max="1" step="0.1" value="0" aria-label="Song position"></div>
       <div class="times dim"><span id="at">0:00</span><span id="length">0:00</span></div>
       <div class="deck">
+        <button class="round thumb" data-like="no" aria-pressed="false" aria-label="Not for me" title="Not for me: skip it, and play less like it"><svg style="rotate:180deg" viewBox="0 0 24 24"><path d="M3 10.5h4V21H3zM8.5 20V10.2L12.4 3c1.5 0 2.6 1.2 2.3 2.8L14 9.5h5.2c1.3 0 2.2 1.2 1.9 2.4l-1.7 7A2.2 2.2 0 0 1 17.3 20.6H10.5z"/></svg></button>
         <button id="previous" class="round" aria-label="Previous song" title="Previous song"><svg viewBox="0 0 24 24"><path d="M5 5h2.5v14H5zM20 5v14L9 12z"/></svg></button>
         <button id="play" aria-label="Play" title="Play"><svg viewBox="0 0 24 24"><path id="playicon" d="M7 4v16l13-8z"/></svg></button>
         <button id="skip" class="round" aria-label="Next song" title="Next song"><svg viewBox="0 0 24 24"><path d="M16.5 5H19v14h-2.5zM4 5v14l11-7z"/></svg></button>
+        <button class="round thumb" data-like="yes" aria-pressed="false" aria-label="I like this" title="I like this: play more like it"><svg viewBox="0 0 24 24"><path d="M3 10.5h4V21H3zM8.5 20V10.2L12.4 3c1.5 0 2.6 1.2 2.3 2.8L14 9.5h5.2c1.3 0 2.2 1.2 1.9 2.4l-1.7 7A2.2 2.2 0 0 1 17.3 20.6H10.5z"/></svg></button>
       </div>
   <button id="lyrics" title="Show all the lyrics" aria-label="Show all the lyrics" aria-haspopup="dialog"></button>
   <footer>
@@ -91,6 +94,9 @@
   <h3>Under the hood</h3>
   <p id="livenote" class="dim"></p>
   <dl id="numbers"></dl>
+  <h3 class="taste">What it has learnt about you</h3>
+  <p id="taste" class="dim"></p>
+  <button id="forget">Forget all of it</button>
 </div>
 
 <dialog id="words" aria-label="Lyrics">
@@ -130,11 +136,11 @@
     </section>
     <section>
       <h4 class="first">Instruments <small id="dcount"></small></h4>
-      <p class="dim">Tap once to add, twice to ban, again to clear. Dashed ones are hit or miss: the band often leaves them out.</p>
+      <p class="dim">Tap once to add, twice to ban, again to clear. These are a starting point: every song picks its own kind of each one, and the band may add something that fits. Dashed ones are often missed.</p>
       <div id="dinstruments"></div>
       <div class="add"><input id="dextra" maxlength="40" placeholder="Something else, like a kazoo" aria-label="Another instrument" autocomplete="off"><button type="button" id="daddextra">Add</button></div>
       <h4>In front</h4>
-      <p class="dim">The one that carries the tune. Two or three instruments with one in front come through best.</p>
+      <p class="dim">The one every song is built around. With nobody in front, the unusual ones on your list take turns.</p>
       <div id="dlead" class="chips" role="radiogroup" aria-label="The instrument in front"></div>
       <label class="field">Sound, in your own words<input id="dsound" maxlength="160" placeholder="Dusty, late-night, played in a small room" autocomplete="off"></label>
     </section>
@@ -142,6 +148,22 @@
   <footer><button type="button" id="ddelete" class="quiet" hidden>Delete station</button><span></span><button type="button" id="dplay">Just play</button><button type="button" id="dsave" class="primary">Save and play</button></footer>
 </form>
 </dialog>
+
+<aside id="dock" aria-label="Player" inert>
+  <div id="panel" hidden></div>
+  <div class="bar">
+    <input id="dseek" type="range" min="0" max="1" step="0.1" value="0" aria-label="Song position">
+    <p><b id="dtitle"></b><small id="dabout"></small></p>
+    <div class="keys">
+      <button class="round thumb" data-like="no" aria-pressed="false" aria-label="Not for me" title="Not for me"><svg style="rotate:180deg" viewBox="0 0 24 24"><path d="M3 10.5h4V21H3zM8.5 20V10.2L12.4 3c1.5 0 2.6 1.2 2.3 2.8L14 9.5h5.2c1.3 0 2.2 1.2 1.9 2.4l-1.7 7A2.2 2.2 0 0 1 17.3 20.6H10.5z"/></svg></button>
+      <button id="dprevious" class="round" aria-label="Previous song" title="Previous song"><svg viewBox="0 0 24 24"><path d="M5 5h2.5v14H5zM20 5v14L9 12z"/></svg></button>
+      <button id="dockplay" class="round" aria-label="Play"><svg viewBox="0 0 24 24"><path id="dplayicon" d="M7 4v16l13-8z"/></svg></button>
+      <button id="dskip" class="round" aria-label="Next song" title="Next song"><svg viewBox="0 0 24 24"><path d="M16.5 5H19v14h-2.5zM4 5v14l11-7z"/></svg></button>
+      <button class="round thumb" data-like="yes" aria-pressed="false" aria-label="I like this" title="I like this"><svg viewBox="0 0 24 24"><path d="M3 10.5h4V21H3zM8.5 20V10.2L12.4 3c1.5 0 2.6 1.2 2.3 2.8L14 9.5h5.2c1.3 0 2.2 1.2 1.9 2.4l-1.7 7A2.2 2.2 0 0 1 17.3 20.6H10.5z"/></svg></button>
+    </div>
+    <button id="ask" aria-expanded="false" aria-controls="panel"><span>Ask for anything</span><svg viewBox="0 0 24 24"><path class="line" d="M6 15l6-6 6 6"/></svg></button>
+  </div>
+</aside>
 
 <div id="toast" role="status"></div>
 <script type="module" src="app.js"></script>

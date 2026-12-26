@@ -2,6 +2,8 @@
 
 from typing import NamedTuple
 
+FOR_YOU = "for you"  # not a genre: a bit of everything, leaning towards what the listener likes
+
 
 class Genre(NamedTuple):
     names: list[str]  # other names people use

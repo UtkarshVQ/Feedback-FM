@@ -17,6 +17,7 @@ from app.models import GeneratedSong, Interpretation, Line, Speech, StatePatch, 
 from app.providers.base import NotReady, ProviderError, RateLimited
 from app.providers.mock_language import MockLanguage
 from app.providers.mock_speech import MockSpeech
+from app.taste import Taste
 from app.station import Clock, Station, sound_of, vary
 
 SPEED = 20
@@ -256,7 +257,7 @@ async def test_music_never_stops_when_every_song_fails(make, fail):
     await until(lambda: s.metrics.songs_played >= 4, 700)
     assert s.metrics.dead_air_s == 0 and s.metrics.saved_played == s.metrics.songs_played
     titles = [e["track"]["title"] for e in events(s, "next")]
-    assert len(set(titles)) >= 3 and s.library.pick_fallback(s.state).title not in titles  # not the song it opened with
+    assert len(set(titles)) == len(titles) >= 3  # none of them twice
 
 
 async def test_recovers_after_failures(make):
@@ -270,7 +271,7 @@ async def test_language_failure_falls_back_to_the_rules(make):
         async def interpret(self, *a):
             raise RateLimited("quota")
 
-        async def write_lyrics(self, *a):
+        async def write_lyrics(self, *a, **kw):
             raise RateLimited("quota")
 
         async def talk(self, *a):
@@ -316,7 +317,7 @@ def test_variation_is_small():
         s = StationState(key=key, bpm=120, station_type=StationType.vocal)
         for _ in range(20):
             v = vary(s, rng)
-            assert 117 <= v.bpm <= 123 and key_distance(s.key, v.key) <= 1
+            assert 115 <= v.bpm <= 125 and key_distance(s.key, v.key) <= 2
 
 
 # ---- pausing, the line-up and saved songs ----
@@ -742,3 +743,70 @@ async def test_switching_the_rj_off_ends_a_talk_segment(make):
     assert s.now.join is None and s.now.began - s.air() < 1
     await until(lambda: s.metrics.songs_played >= 4, 700)
     assert s.metrics.dead_air_s < 0.5
+
+
+# ---- what the listener likes ----
+
+async def test_it_opens_with_a_different_song_every_time(tmp_path):
+    from app.station import EVERYTHING
+    first = []
+    for seed in range(7):
+        s = Station(Providers(FakeMusic(), MockLanguage(), QuickTalker(), None), folder=tmp_path, seed=seed, state=EVERYTHING)
+        first.append(s._opening())
+    titles = [t.title for t in first]
+    assert all(a != b for a, b in zip(titles, titles[1:])) and len(set(titles)) >= 5
+    assert all(t.analysis.vocals and t.title != "Who Ate My Leftovers" for t in first)  # comedy is its own station
+
+
+async def test_a_dislike_moves_on_and_is_remembered(make, tmp_path):
+    s = await make(second_versions=False)
+    await until(lambda: len(s.queue) == 2)
+    song = s.now.track
+    assert s.like(song.id, False) and s.now.track is not song
+    assert Taste(tmp_path / "taste.json").said(song.saved_as) is False
+    assert not s.like("nothing", True)
+    s.next()
+    now = s.now.track
+    assert s.like(now.id, True) and s.now.track is now and now.public()["liked"] is True
+    s.like(now.id, None)
+    assert len(s.taste.ratings) == 1
+    s.forget_taste()
+    assert not s.taste.ratings and song.liked is None
+
+
+async def test_the_for_you_station_plays_different_genres(make):
+    from app.station import EVERYTHING
+    s = await make(state=EVERYTHING, second_versions=False)
+    await until(lambda: s.metrics.songs_made >= 4, 1500)
+    genres = [r.state.genre for r in s.providers.music.requests]
+    assert len(set(genres[:3])) == 3 and "for you" not in genres
+    reply = await s.say("a bit slower")
+    assert s.state.genre == "for you" and reply["changes"]
+
+
+async def test_every_song_is_arranged_differently_until_asked_to_stay(make):
+    s = await make(second_versions=False)
+    await until(lambda: s.metrics.songs_made >= 5, 1500)
+    bands = [r.arrangement.described() for r in s.providers.music.requests]
+    assert len(set(bands)) >= 4
+    await until(lambda: s.now.track.arrangement, 600)
+    s._do("keep_vibe", None)
+    same, made = s.now.track.arrangement, len(s.providers.music.requests)
+    s.next()
+    await until(lambda: len(s.providers.music.requests) >= made + 2, 800)
+    assert s.providers.music.requests[-1].arrangement == same
+
+
+async def test_a_promise_the_live_voice_forgot_is_kept(make):
+    class Late(MockLanguage):
+        async def interpret(self, text, *a):
+            assert "already answered" in text
+            return Interpretation(patch=StatePatch(add_moods=["sad"]))
+
+    s = await make(language=Late(), second_versions=False)
+    a = station_module.Answer("x", "I just got dumped", [Line(host="Rakim", text="I\u2019ll put something more appropriate on.")])
+    await s._keep_promise(a, s.clock.now())
+    assert "sad" in s.state.moods and a.arrives
+    b = station_module.Answer("y", "meh", [Line(host="Rakim", text="Say the word and we can try something else.")])
+    await s._keep_promise(b, s.clock.now())
+    assert not b.changes

@@ -65,7 +65,7 @@ if __name__ == "__main__":
         from app import config
         from app.ears import Ears
         from app.main import create_app
-        from app.station import Station
+        from app.station import EVERYTHING, Station
         talks = os.environ["LANGUAGE_PROVIDER"]
         print("The RJ is using Gemini." if talks == "gemini" else "No Gemini key in .env, so the RJ only knows simple requests.")
         if os.environ["SPEECH_PROVIDER"] == "mock":
@@ -77,7 +77,7 @@ if __name__ == "__main__":
             if hasattr(thing, "load"):
                 threading.Thread(target=_warm_up, args=(thing,), daemon=True).start()
         print(f"Open http://127.0.0.1:{args.port}   (Ctrl+C to stop)")
-        uvicorn.run(create_app(Station(providers), ears), host="127.0.0.1", port=args.port, log_level="warning", timeout_graceful_shutdown=3)
+        uvicorn.run(create_app(Station(providers, state=EVERYTHING), ears), host="127.0.0.1", port=args.port, log_level="warning", timeout_graceful_shutdown=3)
     finally:
         if music:
             if os.name == "nt":  # /T also ends the real Python process behind the venv's launcher

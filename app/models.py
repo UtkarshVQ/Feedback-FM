@@ -8,6 +8,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 MIN_BPM, MAX_BPM = 50, 200
+USUAL_BPM, USUAL_KEY = 116, "C major"
 Singer = Literal["any", "woman", "man", "duet", "choir", "rap"]
 
 
@@ -33,8 +34,8 @@ class StationState(BaseModel):
 
     revision: int = 0
     genre: str = "pop"
-    bpm: int = 116
-    key: str = "C major"
+    bpm: int = USUAL_BPM
+    key: str = USUAL_KEY
     moods: tuple[str, ...] = ("happy",)
     instruments: tuple[str, ...] = ("synth", "bass", "drums")
     exclusions: tuple[str, ...] = ()
@@ -88,7 +89,7 @@ class StatePatch(BaseModel):
     singer: Singer | None = None
 
 
-Action = Literal["undo", "more_like_this", "keep_vibe", "skip", "previous", "pause", "resume", "save", "play", "remove", "host", "station", "rj"]
+Action = Literal["undo", "more_like_this", "keep_vibe", "skip", "previous", "pause", "resume", "save", "play", "remove", "host", "station", "rj", "dislike"]
 
 
 class Line(BaseModel):
@@ -113,10 +114,24 @@ class Interpretation(BaseModel):
         return self.action is not None or self.patch != StatePatch()
 
 
+class Arrangement(BaseModel):
+    """How the band plays one particular song: see arrange.py."""
+    parts: dict[str, str] = {}  # which kind of each instrument: "synth" -> "glassy FM bells"
+    guest: str = ""             # something extra that joins in
+    voice: str = ""             # empty for whoever usually sings
+    colour: str = ""
+    star: str = ""              # the instrument this song is built around, if the listener asked for any the genre doesn't usually have
+    words: str = ""             # the songwriter's own version of all that, which replaces it
+
+    def described(self) -> str:
+        return self.words or ", ".join(x for x in [*self.parts.values(), self.guest, self.colour] if x)
+
+
 class Lyrics(BaseModel):
     title: str
     text: str  # with [Verse] and [Chorus] tags
     topic: str | None = None
+    band: str = ""  # how the songwriter wants it played
 
 
 class SongRequest(BaseModel):
@@ -124,6 +139,7 @@ class SongRequest(BaseModel):
     seconds: float = 135
     seed: int = 0
     lyrics: Lyrics | None = None
+    arrangement: Arrangement | None = None
 
 
 class GeneratedSong(BaseModel):

@@ -34,11 +34,13 @@ parser.add_argument("--quant", choices=["int8", "none"], default="int8")
 parser.add_argument("--dit-offload", choices=["on", "off"], default="off",
                     help="move the DiT to system RAM between songs. Saves about 1GB of VRAM but leaks "
                          "3-7GB of system memory per song (see step0/REPORT.md), so leave it off")
+parser.add_argument("--model", choices=["acestep-v15-turbo", "acestep-v15-sft"], default="acestep-v15-turbo",
+                    help="turbo is fast. sft takes longer and follows the description more closely")
 args = parser.parse_args()
 
 os.environ.update({
     "ACESTEP_PROJECT_ROOT": str(ACESTEP_HOME),
-    "ACESTEP_CONFIG_PATH": "acestep-v15-turbo",
+    "ACESTEP_CONFIG_PATH": args.model,
     "ACESTEP_INIT_LLM": "true" if args.mode == "lm" else "false",
     "ACESTEP_LM_MODEL_PATH": "acestep-5Hz-lm-0.6B",
     "ACESTEP_LM_BACKEND": "pt",

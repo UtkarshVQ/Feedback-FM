@@ -31,8 +31,8 @@ class LanguageProvider(Protocol):
 
     async def interpret(self, text: str, state: StationState, context: Context) -> Interpretation: ...
 
-    async def write_lyrics(self, state: StationState, seconds: float, seed: int, avoid: Sequence[str] = ()) -> Lyrics:
-        """`avoid` is the titles of recent songs."""
+    async def write_lyrics(self, state: StationState, seconds: float, seed: int, avoid: Sequence[str] = (), band: str = "", star: str = "", taste: dict[str, list[str]] | None = None) -> Lyrics:
+        """`avoid` is the titles of recent songs, `band` a suggestion for how it could be played, `star` the instrument it is built around, `taste` what the listener likes and dislikes."""
         ...
 
     async def talk(self, event: DjEvent, state: StationState, details: list[str], seed: int, context: Context) -> list[Line]:

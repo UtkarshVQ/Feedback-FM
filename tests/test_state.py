@@ -75,7 +75,7 @@ def test_the_instrument_in_front():
     state, changes = apply_patch(StationState(), StatePatch(lead="banjo", singer="woman"))
     assert state.lead == "banjo" and "banjo" in state.instruments and "singer: a woman" in changes
     prompt = style_prompt(state)
-    assert prompt.startswith("banjo solo") and prompt.count("banjo") == 3 and "female lead vocal" in prompt
+    assert "driven by banjo. The banjo plays the main riff" in prompt and "female lead vocal" in prompt
     assert apply_patch(state, StatePatch(exclude=["banjo"]))[0].lead == ""
     assert apply_patch(state, StatePatch(lead="none"))[0].lead == ""
     assert apply_patch(state, StatePatch(genre="jazz"))[0].singer == "any"

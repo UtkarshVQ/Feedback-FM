@@ -71,7 +71,7 @@ class AceStep:
             await self._fetch(old, None)
         limit = time_limit(request.seconds, sings)
         task = (await self._call("POST", "/release_task", json={
-            "prompt": style_prompt(state), "lyrics": request.lyrics.text if sings and request.lyrics else "[Instrumental]",
+            "prompt": style_prompt(state, request.arrangement), "lyrics": request.lyrics.text if sings and request.lyrics else "[Instrumental]",
             "vocal_language": "en", "audio_duration": request.seconds, "bpm": state.bpm, "key_scale": state.key, "time_signature": "4",
             "thinking": sings,  # the language model plans vocal songs; instrumentals are better and faster without it
             "use_cot_caption": False, "use_cot_language": False, "inference_steps": 8, "batch_size": 1,

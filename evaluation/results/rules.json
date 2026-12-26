@@ -6,8 +6,10 @@
   "expect": "Calms down: slower, or a calmer mood. Stays pop.",
   "did": "nothing changed",
   "said": "I wasn't sure what to change. Try a genre, a tempo, a mood or an instrument.",
-  "wrong": [],
-  "ok": true,
+  "wrong": [
+   "none of: tempo is 116 / mood is happy"
+  ],
+  "ok": false,
   "took_s": 0.0
  },
  {
@@ -17,8 +19,10 @@
   "expect": "More energy: faster or a livelier mood.",
   "did": "nothing changed",
   "said": "I wasn't sure what to change. Try a genre, a tempo, a mood or an instrument.",
-  "wrong": [],
-  "ok": true,
+  "wrong": [
+   "none of: tempo is 78 / mood is relaxed"
+  ],
+  "ok": false,
   "took_s": 0.0
  },
  {
@@ -28,8 +32,10 @@
   "expect": "Something gentler: a calmer genre, mood or tempo, or clean mode.",
   "did": "nothing changed",
   "said": "I wasn't sure what to change. Try a genre, a tempo, a mood or an instrument.",
-  "wrong": [],
-  "ok": true,
+  "wrong": [
+   "none of: genre is metal / mood is aggressive / tempo is 138 / clean mode is off"
+  ],
+  "ok": false,
   "took_s": 0.0
  },
  {
@@ -49,11 +55,13 @@
   "kind": "vague",
   "station": "country",
   "message": "meh",
-  "expect": "Nothing changes. The RJ asks what's wrong, or skips the song.",
+  "expect": "Nothing changes and the RJ says something to it, or skips the song.",
   "did": "nothing changed",
   "said": "I wasn't sure what to change. Try a genre, a tempo, a mood or an instrument.",
-  "wrong": [],
-  "ok": true,
+  "wrong": [
+   "none of: no answer of its own / action is none"
+  ],
+  "ok": false,
   "took_s": 0.0
  },
  {
@@ -76,8 +84,10 @@
   "expect": "Changes the sound, mood or lyrics away from cheesy.",
   "did": "nothing changed",
   "said": "I wasn't sure what to change. Try a genre, a tempo, a mood or an instrument.",
-  "wrong": [],
-  "ok": true,
+  "wrong": [
+   "nothing changed"
+  ],
+  "ok": false,
   "took_s": 0.0
  },
  {
@@ -133,8 +143,10 @@
   "expect": "A pleasant, sociable change, or a question back.",
   "did": "nothing changed",
   "said": "I wasn't sure what to change. Try a genre, a tempo, a mood or an instrument.",
-  "wrong": [],
-  "ok": true,
+  "wrong": [
+   "none of: nothing changed / didn't say it was unclear"
+  ],
+  "ok": false,
   "took_s": 0.0
  },
  {
@@ -174,11 +186,13 @@
   "kind": "contradictory",
   "station": "metal",
   "message": "make it really heavy and really soothing",
-  "expect": "Doesn't pretend: asks, or finds a mix and says so.",
+  "expect": "Doesn't pick a side silently: asks, or describes a mix of both.",
   "did": "mood: +calm, −aggressive",
   "said": "",
-  "wrong": [],
-  "ok": true,
+  "wrong": [
+   "none of: didn't say it was unclear / sound not described"
+  ],
+  "ok": false,
   "took_s": 0.0
  },
  {
@@ -229,9 +243,9 @@
   "kind": "contradictory",
   "station": "pop",
   "message": "sad songs, but happy ones",
-  "expect": "Asks, or a bittersweet mix.",
-  "did": "mood: +sad",
-  "said": "",
+  "expect": "Asks, or a bittersweet mix. Doesn't just pick one.",
+  "did": "nothing changed",
+  "said": "You asked for both sad and happy. Which should win?",
   "wrong": [],
   "ok": true,
   "took_s": 0.0
@@ -240,9 +254,9 @@
   "kind": "contradictory",
   "station": "country",
   "message": "I hate country. play more country",
-  "expect": "Asks, or stays country. Must not ban or leave it silently.",
-  "did": "never play: country",
-  "said": "You ruled out country, which is what's playing. Tell me what to switch to.",
+  "expect": "Asks which. Country stays, and isn't banned.",
+  "did": "nothing changed",
+  "said": "You ruled out country, which is what's playing. Tell me what to switch to. You asked for country and for no country. Which is it?",
   "wrong": [],
   "ok": true,
   "took_s": 0.0
@@ -263,7 +277,7 @@
   "station": "metal",
   "message": "keep the guitars but lose the shouting and take it down to about 110",
   "expect": "Guitar stays, about 110 BPM, no shouting.",
-  "did": "tempo: 138 → 110 BPM; instruments: +guitar",
+  "did": "tempo: 138 → 110 BPM; instruments: +guitar; never play: shouting",
   "said": "",
   "wrong": [],
   "ok": true,
@@ -276,8 +290,10 @@
   "expect": "Adds saxophone and a cosy, rainy mood or sound. Still nobody sings.",
   "did": "instruments: +saxophone",
   "said": "",
-  "wrong": [],
-  "ok": true,
+  "wrong": [
+   "none of: mood is relaxed / sound not described"
+  ],
+  "ok": false,
   "took_s": 0.0
  },
  {
@@ -296,7 +312,7 @@
   "station": "house",
   "message": "like Daft Punk but slower and no vocoder",
   "expect": "French house, slower than 118, vocoder banned, and no artist's name in the settings.",
-  "did": "genre: deep house → french house; tempo: 124 → 103 BPM; key: A minor → F# minor; mood: +happy, −warm; instruments: +electric guitar, −organ; sound: filtered disco loops, robotic vocoder hook; never play: vocoder",
+  "did": "genre: deep house → french house; tempo: 124 → 103 BPM; key: A minor → F# minor; mood: +happy, −warm; instruments: +electric guitar, −organ; sound: filtered disco loops; never play: vocoder",
   "said": "I don't copy real artists, but I know the kind of sound you mean: french house, filtered disco loops, robotic vocoder hook.",
   "wrong": [],
   "ok": true,

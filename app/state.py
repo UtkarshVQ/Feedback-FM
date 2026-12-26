@@ -1,8 +1,10 @@
 """Merges a StatePatch into a station's state and says what changed, in plain words."""
 
+import re
+
 from .artists import without_artists
-from .genres import ALWAYS_AROUND, GENRES, OPPOSITES, family
-from .models import StatePatch, StationState
+from .genres import ALWAYS_AROUND, FOR_YOU, GENRES, INSTRUMENTS, OPPOSITES, family
+from .models import USUAL_BPM, USUAL_KEY, StatePatch, StationState
 
 MAX_MOODS, MAX_INSTRUMENTS, MAX_TOPICS, MAX_LYRIC_STYLE = 3, 6, 5, 3
 
@@ -30,6 +32,8 @@ def apply_patch(state: StationState, patch: StatePatch) -> tuple[StationState, l
             usual = GENRES[genre]
             new["bpm"], new["key"] = usual.bpm, usual.key
             new["moods"], new["instruments"] = tuple(usual.moods), tuple(usual.instruments)
+        elif genre == FOR_YOU:  # every song brings its own
+            new["bpm"], new["key"], new["moods"], new["instruments"] = USUAL_BPM, USUAL_KEY, (), ()
         new["sound"], new["lead"], new["singer"], new["name"] = "", "", "any", ""  # described the old one
 
     if patch.bpm:
@@ -64,6 +68,7 @@ def apply_patch(state: StationState, patch: StatePatch) -> tuple[StationState, l
 
     if patch.sound is not None:
         new["sound"] = without_artists(patch.sound)[:160]
+    new["sound"] = without_banned(new["sound"], new["exclusions"])
     new["lyric_style"] = _merge(new["lyric_style"], patch.add_lyric_style, [], MAX_LYRIC_STYLE)
     if patch.station_type:
         new["station_type"] = patch.station_type
@@ -76,6 +81,15 @@ def apply_patch(state: StationState, patch: StatePatch) -> tuple[StationState, l
     if updated == state:
         return state, []
     return updated.model_copy(update={"revision": state.revision + 1}), describe(state, updated)
+
+
+def without_banned(sound: str, exclusions) -> str:
+    """"filtered disco loops, robotic vocoder hook" with the vocoder banned is "filtered disco loops"."""
+    names = {w for x in exclusions for n in family(x) for w in (n, *INSTRUMENTS.get(n, []))}
+    if not names or not sound:
+        return sound
+    bad = re.compile(r"(?i)(?<!no )(?<!without )\b(?:" + "|".join(sorted(map(re.escape, names), key=len, reverse=True)) + r")\b")
+    return ", ".join(p for p in re.split(r"\s*,\s*", sound) if not bad.search(p))
 
 
 def describe(old: StationState, new: StationState) -> list[str]:

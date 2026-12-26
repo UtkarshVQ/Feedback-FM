@@ -4,13 +4,16 @@ Either kind plays when nothing new is ready, or when somebody asks for it by nam
 """
 
 import json
+import random
 import re
 import shutil
+from collections.abc import Callable
 from pathlib import Path
 
 from pydantic import BaseModel
 
 from .analysis import SongAnalysis
+from .genres import FOR_YOU
 from .models import StationState, StationType
 
 ASSETS = Path(__file__).resolve().parent.parent / "assets"
@@ -98,12 +101,25 @@ class Library:
                     pass  # playing right now: the missing card is enough to forget it
         return True
 
-    def pick_fallback(self, state: StationState, recent: list[str] = ()) -> SavedTrack:
+    def pick_opening(self, state: StationState, before: list[str], rng: random.Random, fondness: Callable[[SavedTrack], float]) -> SavedTrack:
+        """Any song that suits the station, but none of the ones it opened with lately."""
+        fits = [t for t in self.everything if t.comedy == (state.station_type is StationType.unhinged) and t.vocals == state.has_vocals
+                and (t.clean or not state.clean_mode) and (state.genre in (FOR_YOU, t.genre)) and fondness(t) > -1]
+        fits = fits if len(fits) > 1 else [t for t in self.everything if not t.comedy and t.vocals and (t.clean or not state.clean_mode)]
+        fresh = [t for t in fits if t.file not in before] or [t for t in fits if t.file != (before or [""])[-1]] or fits or self.everything
+        return rng.choices(fresh, [2.0 ** (2 * fondness(t)) for t in fresh])[0]
+
+    def pick_fallback(self, state: StationState, recent: list[str] = (), rng: random.Random | None = None,
+                      fondness: Callable[[SavedTrack], float] = lambda t: 0) -> SavedTrack:
         """The closest saved track, avoiding recent ones. Always returns something."""
 
         def distance(t: SavedTrack) -> float:
-            score = 0.0 if t.genre == state.genre else 2.0
-            score += abs(t.bpm - state.bpm) / 40
+            score = 0.0
+            if state.genre != FOR_YOU:
+                score = (0.0 if t.genre == state.genre else 2.0) + abs(t.bpm - state.bpm) / 40
+            if rng:  # so the closest few take turns
+                liking = fondness(t)
+                score += rng.uniform(0, 0.8 if state.genre != FOR_YOU else 2.0) - liking + 8 * (liking <= -1)
             score += 5 * sum(1 for x in state.exclusions if x == t.genre or x in t.instruments)
             score += 4 * (t.vocals and not state.has_vocals)  # vocals would surprise people
             score += 3 * (t.comedy != (state.station_type is StationType.unhinged))
