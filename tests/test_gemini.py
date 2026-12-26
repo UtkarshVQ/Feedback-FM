@@ -129,3 +129,19 @@ async def test_an_overloaded_model_is_covered_by_its_sister():
 
     lines = await Gemini("key", httpx.MockTransport(server)).talk("break", StationState(), ["next: X (pop)"], 1, Context())
     assert len(set(asked)) == 2 and "[sigh]" in lines[0].text
+
+
+def test_a_wish_that_was_listed_but_not_filled_in_still_counts():
+    from app.providers.gemini import from_wishes, read_meaning
+    out = {"wishes": ["lead: banjo", "remove_topics: trucks", "add_topics: my cat", "tempo_factor: 0.93", "clean_mode: true", "station_type: unhinged", "nonsense", "reply: hi"],
+           "lead": "banjo", "add_topics": ["my cat"]}
+    patch = read_meaning(from_wishes(out)).patch
+    assert (patch.lead, patch.remove_topics, patch.add_topics, patch.tempo_factor, patch.clean_mode, patch.station_type) == ("banjo", ["trucks"], ["my cat"], 0.93, True, "unhinged")
+    assert read_meaning(from_wishes({"wishes": ["bpm: very slow"], "genre": "jazz"})).patch.genre == "jazz"
+
+
+async def test_an_unreadable_song_is_asked_for_once_more():
+    song = {"title": "Kettle On", "lyrics": GOOD, "names_real_people": False}
+    assert (await gemini("{oops", song).write_lyrics(StationState(), 75, 1)).title == "Kettle On"
+    with pytest.raises(ProviderError):
+        await gemini("{oops").write_lyrics(StationState(), 75, 1)

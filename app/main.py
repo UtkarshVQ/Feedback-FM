@@ -15,7 +15,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import config
+from . import blind, config
 from . import hosts as cast
 from .ears import MAX_S, RATE, Ears, is_silent
 from .genres import ALWAYS_AROUND, GENRES, HIT_OR_MISS, INSTRUMENT_GROUPS, MOODS
@@ -343,5 +343,6 @@ def create_app(station: Station | None = None, ears: Ears | None = None) -> Fast
                     raise result
             radio.unsubscribe(events)
 
+    app.include_router(blind.routes())
     app.mount("/", StaticFiles(directory=WEB, html=True), name="web")
     return app

@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Blind test · AI Radio</title>
+<link rel="stylesheet" href="style.css">
+<style>
+  main { max-width: 720px; padding-top: 28px } #ask { font: 600 1.7rem/1.25 var(--scale); margin: 6px 0 18px; text-wrap: balance }
+  .take { display: grid; grid-template-columns: 1fr auto; gap: 10px 14px; align-items: center; border-top: 1px solid var(--edge); padding: 16px 0 } .take b { grid-column: 1 / -1 } audio { width: 100%; height: 40px }
+  .foot { display: flex; justify-content: space-between; align-items: center; gap: 12px } #results li { display: grid; grid-template-columns: 1fr auto; gap: 14px; padding: 8px 0; border-top: 1px solid var(--edge) } #score { font: 600 2rem/1.2 var(--scale) }
+</style>
+<header style="max-width:720px"><h1>Blind test</h1><a href="/" style="color:var(--lit)">Back to the radio</a></header>
+<main>
+  <section class="card" id="test" hidden>
+    <p class="dim" id="where"></p>
+    <p id="ask"></p>
+    <p class="dim">Both songs have the same words and start from the same station. Only one was made with this request. Listen to as much as you need.</p>
+    <div class="take"><b>Song A</b><audio id="a" controls preload="none"></audio><button data-pick="a" class="primary">It's this one</button></div>
+    <div class="take"><b>Song B</b><audio id="b" controls preload="none"></audio><button data-pick="b" class="primary">It's this one</button></div>
+    <div class="foot"><button data-pick="neither">I can't tell</button><button id="back" class="quiet">Back to the last pair</button></div>
+  </section>
+  <section class="card" id="done" hidden><p id="score"></p><p class="dim" id="meaning"></p><ul id="results" style="margin:18px 0"></ul><button id="again">Start over</button></section>
+  <section class="card" id="none" hidden><h3>No songs to compare yet</h3><p>Make them with <code>.venv\Scripts\python evaluation\make_pairs.py</code>. It takes about fifteen minutes and needs the music server.</p></section>
+</main>
+<div id="toast" role="status"></div>
+<script type="module">
+const $ = id => document.getElementById(id);
+let all = [], at = 0;
+const send = (url, body) => fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body ?? {}) }).then(r => { if (!r.ok) throw new Error("That didn't work. Is the radio running?"); });
+const oops = e => { $("toast").textContent = e.message; $("toast").classList.add("up"); setTimeout(() => $("toast").classList.remove("up"), 3500); };
+document.querySelectorAll("audio").forEach(x => { x.onplay = () => document.querySelectorAll("audio").forEach(y => y !== x && y.pause()); });
+
+async function load() {
+  const got = await fetch("/api/blind").then(r => r.json());
+  all = got.pairs;
+  at = Math.max(0, all.findIndex(p => !p.picked));
+  $("none").hidden = all.length > 0;
+  $("test").hidden = !all.length || !!got.results;
+  $("done").hidden = !got.results;
+  got.results ? results(got.results) : all.length && show();
+}
+function show() {
+  const p = all[at];
+  $("where").textContent = `${at + 1} of ${all.length}. Station: ${p.genre}`;
+  $("ask").textContent = `“${p.request}”`;
+  for (const x of ["a", "b"]) $(x).src = `/api/blind/${p.id}/${x}`;
+  $("back").hidden = at === 0;
+}
+function results(list) {
+  const right = list.filter(r => r.right).length, half = Math.round(list.length / 2);
+  $("score").textContent = `You found ${right} of ${list.length}`;
+  $("meaning").textContent = `Guessing would find about ${half}. The more you find, the better the band does what it's asked.`;
+  $("results").replaceChildren(...list.map(r => { const li = document.createElement("li"), a = document.createElement("span"), b = document.createElement("span"); a.textContent = r.request; b.textContent = r.right ? "Heard it" : r.neither ? "Couldn't tell" : "Picked the other one"; b.className = r.right ? "" : "dim"; li.append(a, b); return li; }));
+}
+document.querySelectorAll("[data-pick]").forEach(b => { b.onclick = async () => {
+  document.querySelectorAll("audio").forEach(x => x.pause());
+  try { await send("/api/blind", { id: all[at].id, choice: b.dataset.pick }); all[at].picked = b.dataset.pick; at + 1 < all.length && all.some(p => !p.picked) ? (at += 1, show()) : await load(); } catch (e) { oops(e); }
+}; });
+$("back").onclick = () => { at -= 1; show(); };
+$("again").onclick = () => send("/api/blind/again").then(load).catch(oops);
+load().catch(oops);
+</script>
+</html>

@@ -176,7 +176,7 @@ MOODS = {
     "happy": ["happier", "cheerful", "joyful", "sunny", "brighter", "uplifting"],
     "sad": ["sadder", "melancholy", "melancholic", "moody", "heartbroken"],
     "dark": ["darker", "ominous", "spooky", "creepy"],
-    "warm": ["warmer", "cozy", "cosy"],
+    "warm": ["warmer", "warmth", "cozy", "cosy"],
     "dreamy": ["dreamier", "ethereal", "floaty", "spacey"],
     "dramatic": ["epic", "intense"],
     "aggressive": ["angry", "heavier", "harder"],

@@ -220,3 +220,24 @@ def test_the_rj_and_own_stations():
     asked = lambda text: (lambda m: (m.action, m.target))(parse(text, StationState(), Context(stations=["Rainy Porch"])))  # noqa: E731
     assert asked("turn off the rj") == ("rj", "off") and asked("mute luna") == ("rj", "muted") and asked("bring back the hosts") == ("rj", "on")
     assert asked("play my station rainy porch") == asked("switch to Rainy Porch") == ("station", "Rainy Porch")
+
+
+def test_changing_your_mind_and_dropping_a_subject():
+    assert parse("switch to jazz, no wait, metal", BASE).patch.genre == "metal" and parse("put it back how it was", BASE).action == "undo"
+    about = StationState(topics=("trucks", "rain"))
+    patch = parse("forget the trucks, sing about my cat", about).patch
+    assert patch.remove_topics == ["trucks"] and patch.add_topics == ["my cat"]
+    assert parse("no more drums", about).patch.remove_topics == []
+    patch = parse("slower, no synth, and a woman singing about the sea", SINGING).patch
+    assert (patch.singer, patch.add_topics, patch.exclude) == ("woman", ["the sea"], ["synth"])
+
+
+def test_the_backup_rules_keep_understanding_most_of_the_difficult_messages():
+    """The 40 messages the station is judged by: see evaluation/."""
+    from evaluation.corrections import CASES, STATIONS, failures
+    passed = 0
+    for _, station, text, _, check in CASES:
+        before, m = STATIONS[station], parse(text, STATIONS[station])
+        new = apply_patch(before, m.patch)[0].model_copy(update={"revision": 0})
+        passed += not failures(check, before, new, m, " ".join(m.notes))
+    assert passed >= 34

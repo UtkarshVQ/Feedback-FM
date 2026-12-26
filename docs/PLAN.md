@@ -91,15 +91,29 @@ Done:
 
 ## Step 5: player and radio interface
 Done:
-- `web/`: a dark, warm page of cards. The dial is a lit strip of genres under a fixed needle, with static only while it turns. Cover art is drawn from the title (`web/art.js`), the position bar is the song's own shape, and lyrics follow the singing.
+- `web/`: a dark, warm page of cards. The dial is a lit strip of genres under a fixed needle, with static only while it turns. The position bar is the song's own shape, and lyrics follow the singing.
 - Each message shows how it was understood and when it will be heard.
 - Station type, topics, clean mode, two takes to compare, saved songs, and who is on air, in which manner and voice (with samples).
 - The page's own controls go through the same checks as the RJ, without a word from them.
 
+### After the third listen
+- Cover art is gone: it said nothing about the song. Clicking the lyrics opens all of them over the whole window (`web/words.js`), following the singing; clicking a line goes there. `scripts/time_lyrics.py` timed the songs that come with the radio.
+- **Own stations** (`web/design.js`, `app/stations.py`): the whole station can be set at once, saved, and found on the dial. Two new parts: `lead`, the instrument in front, and `singer`.
+- **Instruments, measured:** in odd line-ups of three, about 8 of 24 chosen instruments could be heard; listing them first in the prompt was no better. One lead instrument, named first and twice, stood out in 40-50% of songs (17% by chance). The page says so and marks the least reliable ones.
+- **The RJ** can be on, in writing only, or off. In the last two, speech is turned into text on this computer, nobody talks between songs, and nothing is prepared for it.
+- **Voices:** tone and accent are chosen separately. An accent is built into a voice and can't be changed by asking, so each tone is five voices picked by measuring how alike they sound.
+
 ## Step 6: evaluation
-- 40 test corrections (vague, contradictory); expected answers written or approved by the owner.
-- Long-run test: dead air, failures, memory growth, disk use.
-- Blind-rating page: request accuracy, and these transitions against plain crossfades.
+Built:
+- `evaluation/corrections.py`: 40 vague, contradictory, many-part and easily misread messages with what should happen, for the owner to approve. `run_corrections.py` scores the live voice, written Gemini and the backup rules: see [CORRECTIONS.md](../evaluation/CORRECTIONS.md).
+- `evaluation/long_run.py`: a pretend listener asks, skips, pauses and changes the RJ while silence, failures, memory and disk are measured: see [LONG_RUN.md](../evaluation/LONG_RUN.md). The time to the RJ's first word and the time until a change is heard are measured separately.
+- `evaluation/make_pairs.py` and `/blind.html`: 12 requests, each as a song made with it and one without. The listener says which is which, and finds out at the end. (Comparing transitions was dropped with the AI blend.)
+
+Found and fixed:
+- A closed connection to the music server lost a finished song now and then ("ReadError" in the log).
+- Written Gemini said it would change things without changing them. It now lists every wish first, and anything it listed but forgot to fill in still counts: 37 of 40 instead of 31, for about a second more.
+- About one lyric in nine came back unreadable, and a stock one was sung instead. It is now asked for once more.
+- The backup rules now follow "no wait", "forget the trucks" and "put it back how it was".
 
 ## Step 7: demo mode and README
 Replays a recorded session without a GPU, for free hosting. Clean mode is always on in the demo.

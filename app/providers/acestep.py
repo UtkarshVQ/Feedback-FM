@@ -15,6 +15,7 @@ from ..prompts import style_prompt
 from .base import NotReady, ProviderError
 
 POLL_S = 0.5
+MOST_MISSED = 5  # bad answers in a row
 
 
 def time_limit(seconds: float, has_vocals: bool) -> float:
@@ -26,7 +27,8 @@ class AceStep:
     name = "acestep"
 
     def __init__(self, url: str | None = None, transport: httpx.AsyncBaseTransport | None = None):
-        self._http = httpx.AsyncClient(base_url=url or os.getenv("ACESTEP_URL", "http://127.0.0.1:8001"), timeout=30, transport=transport)
+        self._http = httpx.AsyncClient(base_url=url or os.getenv("ACESTEP_URL", "http://127.0.0.1:8001"), timeout=30, transport=transport,
+                                       limits=httpx.Limits(keepalive_expiry=2))  # the server hangs up after 5 quiet seconds: let go first
         self._abandoned: str | None = None  # a job we gave up on but which still has the GPU
 
     async def _call(self, method: str, path: str, **kw) -> httpx.Response:
@@ -41,9 +43,19 @@ class AceStep:
 
     async def _wait(self, task: str, limit_s: float) -> dict | None:
         """The finished job, or None if it is still going when time runs out."""
-        deadline = time.monotonic() + limit_s
+        deadline, missed = time.monotonic() + limit_s, 0
         while time.monotonic() < deadline:
-            job = (await self._call("POST", "/query_result", json={"task_id_list": [task]})).json()["data"][0]
+            try:
+                job = (await self._call("POST", "/query_result", json={"task_id_list": [task]})).json()["data"][0]
+                missed = 0
+            except NotReady:
+                raise
+            except ProviderError:  # the song is still being made: one bad answer isn't worth losing it
+                missed += 1
+                if missed > MOST_MISSED:
+                    raise
+                await asyncio.sleep(POLL_S)
+                continue
             if job["status"] != 0:
                 return job
             await asyncio.sleep(POLL_S)

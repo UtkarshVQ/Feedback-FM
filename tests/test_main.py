@@ -137,6 +137,20 @@ async def test_acestep_fetches_the_song_and_tidies_up(tmp_path):
     assert json.loads(seen[0][2])["thinking"] is False and json.loads(seen[0][2])["lyrics"] == "[Instrumental]"
 
 
+async def test_one_bad_answer_does_not_lose_a_song(tmp_path, monkeypatch):
+    monkeypatch.setattr("app.providers.acestep.POLL_S", 0.01)
+    good, asked = acestep()._http._transport, []
+
+    async def shaky(request):
+        if request.url.path == "/query_result":
+            asked.append(1)
+            if len(asked) < 3:
+                raise httpx.ReadError("hung up")
+        return await good.handle_async_request(request)
+    song = await AceStep("http://music", transport=httpx.MockTransport(shaky)).generate(SongRequest(state=StationState()), tmp_path)
+    assert song.path.exists() and len(asked) == 3
+
+
 async def test_acestep_failures(tmp_path, monkeypatch):
     with pytest.raises(ProviderError, match="song failed"):
         await acestep(status=2).generate(SongRequest(state=StationState()), tmp_path)

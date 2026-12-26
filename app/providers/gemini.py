@@ -38,7 +38,8 @@ CHANGES = {
     "add_topics": WORDS, "remove_topics": WORDS, "clean_mode": FLAG, "sound": TEXT, "add_lyric_style": WORDS,
     "lead": TEXT, "singer": {"type": "string", "enum": list(get_args(Singer))}}
 ACTIONS = ["undo", "more_like_this", "keep_vibe", "skip", "previous", "pause", "resume", "save", "play", "remove", "host", "station", "rj"]
-MESSAGE = {"type": "object", "required": ["reply"], "properties": {
+MESSAGE = {"type": "object", "required": ["wishes", "reply"], "properties": {
+    "wishes": {**WORDS, "description": "every separate thing they want, and the field for it"},  # small models skip parts of a long message unless they list them first
     **CHANGES, "action": {"type": "string", "enum": ["none", *ACTIONS]},
     "target": TEXT, "unclear": TEXT, "reply": LINES}}
 TALK = {"type": "object", "required": ["reply"], "properties": {"reply": LINES}}
@@ -58,6 +59,8 @@ How the RJ talks:
 
 UNDERSTAND = """
 You also decide what changes. {fields}
+- wishes: first list every separate thing they want changed, with its field and value: ["add_instruments: strings", "bpm: 118", "exclude: organ", "add_topics: the sea", "remove_topics: trucks"]. Empty if they only chat. Then fill in the field for every one of them: a wish without its field does not happen.
+- If they correct themselves in mid-sentence ("jazz, no wait, metal"), the last thing said wins.
 - reply: what the RJ says back. Say in passing what is about to change, in words a person would use, never settings or numbers off a form."""
 
 FIELDS = """Only fill in what the listener asked for and leave everything else out.
@@ -74,7 +77,7 @@ The station has: genre, bpm (50-200), key, moods, instruments, exclusions, lead,
 - moods: such as {moods}.
 - topics: what songs should be about, in a few words. remove_topics takes them away again ("all" for every one). lyric_style: wishes about the writing, such as "intricate internal rhymes".
 - Refuse topics that are hateful, sexual about minors, or that mock a real private person: leave the topic out and say no in your own way.
-- action: undo, skip (next song now), previous (the last song again, or this one from the top), pause ("stop", "hold on"), resume, save (keep the song that's playing), more_like_this, keep_vibe, play (target = a title from the known songs, even if they only say part of it), remove (target = a waiting title), host (target = rakim, luna or both), station (target = one of the listener's own stations, when they ask for it by name), rj (target = off to be rid of the hosts, muted for writing only, on to have them back). A song that isn't in the known songs can't be played: say so and offer to make something like it.
+- action: undo (the last change to the sound: "put it back how it was"), skip (next song now), previous (the last song again, or this one from the top), pause ("stop", "hold on"), resume, save (keep the song that's playing), more_like_this, keep_vibe, play (target = a title from the known songs, even if they only say part of it), remove (target = a waiting title), host (target = rakim, luna or both), station (target = one of the listener's own stations, when they ask for it by name), rj (target = off to be rid of the hosts, muted for writing only, on to have them back). A song that isn't in the known songs can't be played: say so and offer to make something like it.
 - An action and changes can go together: "more of this but slower".
 - If they contradict themselves or you truly can't tell, put the reason in `unclear`, change nothing that is in doubt, and ask one short question."""
 
@@ -100,6 +103,10 @@ And baby, I can smell it on your breath, I think
 Who ate my leftovers
 [Outro]
 And I live alone"""
+
+
+class BadAnswer(ProviderError):
+    """Not something we can read. It happens now and then, and rarely twice in a row."""
 
 
 class Gemini:
@@ -144,18 +151,18 @@ class Gemini:
             text = "".join(c.get("text", "") for s in data["steps"] if s.get("type") == "model_output" for c in s.get("content", []) if c.get("type") == "text")
             out = json.loads(text)
         except (ValueError, KeyError, TypeError, AttributeError) as e:
-            raise ProviderError("Gemini's answer made no sense") from e
+            raise BadAnswer("Gemini's answer made no sense") from e
         if not isinstance(out, dict):
-            raise ProviderError("Gemini's answer made no sense")
+            raise BadAnswer("Gemini's answer made no sense")
         return out
 
     # ---- the RJ ----
 
     async def interpret(self, text: str, state: StationState, context: Context) -> Interpretation:
         system = _voice(context, REPLY) + UNDERSTAND.format(fields=field_guide())
-        out = await self._ask(system, f"{_situation(state, context)}\n\nThe listener just said: {json.dumps(text)}", MESSAGE, 700, REPLY_LIMIT_S)
+        out = await self._ask(system, f"{_situation(state, context)}\n\nThe listener just said: {json.dumps(text)}", MESSAGE, 1200, REPLY_LIMIT_S, "low")
         lines = _lines(out, context)
-        return read_meaning(out, lines)
+        return read_meaning(from_wishes(out), lines)
 
     async def talk(self, event: DjEvent, state: StationState, details: list[str], seed: int, context: Context) -> list[Line]:
         if event == "break":
@@ -212,9 +219,13 @@ class Gemini:
         if avoid:
             ask.append(f"Don't reuse these titles or their ideas: {', '.join(avoid)}.")
         system = SONGWRITER.format(tags=tags) + (COMEDY if comedy else "")
-        why = ""
+        why, wrong = "", []
         for _ in range(2):  # one chance to fix what's wrong
-            out = await self._ask(system, "\n".join(ask) + why, SONG, 1500, 25, "low")
+            try:
+                out = await self._ask(system, "\n".join(ask) + why, SONG, 1500, 25, "low")
+            except BadAnswer as e:
+                wrong = [str(e)]
+                continue
             title, text = str(out.get("title", "")).strip().strip('"')[:60], tidy_lyrics(str(out.get("lyrics", "")))
             wrong = self._faults(title, text, state, bool(out.get("names_real_people")), short)
             if not wrong:
@@ -262,6 +273,21 @@ BREAKS = ["something small that happened to you this week, which you're still th
 
 def field_guide() -> str:
     return FIELDS.format(genres=", ".join(GENRES), instruments=", ".join(INSTRUMENTS), moods=", ".join(MOODS))
+
+
+def from_wishes(out: dict) -> dict:
+    """Fill in what the model listed as a wish and then forgot to put in its field."""
+    out = dict(out)
+    for wish in out.get("wishes") or []:
+        field, colon, value = (x.strip(" \"'[]") for x in str(wish).partition(":"))
+        if not colon or not value or field not in (*CHANGES, "action", "target"):
+            continue
+        if CHANGES.get(field) is WORDS:
+            have = [str(x).lower() for x in out.get(field) or []]
+            out[field] = [*(out.get(field) or []), *(v.strip() for v in value.split(",") if v.strip() and v.strip().lower() not in have)]
+        elif out.get(field) in (None, "", "none", 0):
+            out[field] = value
+    return out
 
 
 def read_meaning(out: dict, lines: list[Line] = ()) -> Interpretation:

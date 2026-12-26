@@ -87,7 +87,7 @@ ACTIONS = {
     "resume": rf"(ok(ay)? )?(play|resume|unpause|unmute|continue|carry on|go on|go ahead|start|start again|keep going|i'?m back|press play|hit play|back on){_REST}( again)?",
     "save": r"(save|bookmark|favou?rite|remember|keep) (this|that|it)( song| one| track| tune)?( for (later|me))?"
             r"|(add|save) (this|it|that|this song) to (my )?(favou?rites|saved( songs)?|likes|library|collection)",
-    "undo": r"(undo|go back|put it back|change it back|never ?mind)( that| it| the last (one|change))?",
+    "undo": r"(undo|go back|put it back|change it back|never ?mind)( that| it| the last (one|change))?( (to )?(how|the way) it was( before)?)?",
     "more_like_this": r"((play |give me |do )?(some )?more (like this|of this|songs like this)( one)?|(i )?(love|like) this( one| song)?)",
     "keep_vibe": r"(keep|hold|stay (on|with)) (this|the) (vibe|sound|mood)|(keep it|stay) like this|don'?t change (a thing|anything)",
     "previous": r"(play |go (back )?to )?(the )?(previous|last) (song|one|track)( again)?( please)?|(play (that|this|it) again|start (it |this )?(again|over)|from the (top|start))( please)?",
@@ -190,11 +190,22 @@ def _parse_sound(text: str, state: StationState) -> Interpretation:
         topic = re.sub(r"\s+(please|thanks|pls)$", "", m["topic"].strip(" '\"")).strip()
         if topic:
             p.add_topics.append(topic[:80])
+        return " singing " if m[0].lower().startswith("singing") else " "  # "a woman singing about" also says who sings
+
+    raw = re.sub(r"(?i)^.*\b(?:no,? wait|scratch that|on second thought|actually,? no|i mean)\b[ ,.:]*(?=\w)", " ", raw)  # the last thing said wins
+
+    def drop_topic(m):
+        old = next((t for t in state.topics if m["topic"].lower() in t.lower() or t.lower() in m["topic"].lower()), None)
+        if old is None:
+            return m[0]
+        p.remove_topics.append(old)
         return " "
 
+    raw = re.sub(r"(?i)\b(?:forget|drop|enough|no more|stop|not)(?: (?:songs|singing|the ones))?(?: about)? (?:the |my )?(?P<topic>[\w' ]+?)(?=[.;!?,]| but | and | $)", drop_topic, raw)
     raw = re.sub(r"(?i)\b(?:(?:make |play |write |sing |do |give )*(?:me |us )?(?:a |an |some |the )?(?:next )?"
-                 r"(?:songs?|something|one|lyrics|tunes?|tracks?)|sing|rap) about (?P<topic>.+?)(?=[.;!?]| but |, | $)", take_topic, raw)
+                 r"(?:songs?|something|one|lyrics|tunes?|tracks?)|sing(?:ing)?|rap(?:ping)?) about (?P<topic>.+?)(?=[.;!?]| but |, | $)", take_topic, raw)
 
+    raw = re.sub(r"\s+", " ", raw)
     if artist := find_artist(raw):  # "daft punk vibes" is not punk
         used, p.genre, p.sound = artist
         raw = raw.replace(used, " ")
@@ -240,13 +251,17 @@ def _parse_sound(text: str, state: StationState) -> Interpretation:
             notes.append(f"It's already {'slow' if slow else 'fast'}, at {now} BPM. Say {'slower' if slow else 'faster'} if you want more.")
             p.bpm = None if not wanted_genre else p.bpm
 
+    def wanted(m) -> bool:
+        """Only a "no" in the same part of the sentence counts."""
+        start = max((x.end() for x in re.finditer(r",|\band\b|\bbut\b|[.;!?]", low[:m.start()])), default=0)
+        return _cue(low[start:], m.start() - start, m.end() - start, None) == "pos"
+
     for who, words in SINGER:
-        if (m := re.search(rf"\b(?:{words})\b", low)) and _cue(low, m.start(), m.end(), None) == "pos":
+        if (m := re.search(rf"\b(?:{words})\b", low)) and wanted(m):
             p.singer, vocals_on, low = who, True, low.replace(m[0], " ")
             break
     names = "|".join(sorted(map(re.escape, INSTRUMENT_NAMES), key=len, reverse=True))
-    if (m := re.search(rf"\b(?:lead|solo) ({names})\b|\b({names}) (?:up front|in front|out front|solos?|as the lead|on lead|leading|front and cent(?:er|re))\b", low)) \
-            and _cue(low, m.start(), m.end(), None) == "pos":
+    if (m := re.search(rf"\b(?:lead|solo) ({names})\b|\b({names}) (?:up front|in front|out front|solos?|as the lead|on lead|leading|front and cent(?:er|re))\b", low)) and wanted(m):
         p.lead = INSTRUMENT_NAMES[m[1] or m[2]]
 
     genres, added, banned, lessened, moods, unmoods = [], [], [], [], [], []
