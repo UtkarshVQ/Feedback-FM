@@ -17,7 +17,7 @@ from . import config
 
 class Pick(BaseModel):
     id: str
-    choice: Literal["a", "b", "neither"]
+    choice: Literal["a", "b", "neither", "absent"]
 
 
 def routes(folder: Path = config.DATA / "pairs") -> APIRouter:
@@ -39,7 +39,7 @@ def routes(folder: Path = config.DATA / "pairs") -> APIRouter:
         done = bool(songs) and all(p["id"] in picks for p in songs)
         out = {"pairs": [{"id": p["id"], "genre": p["genre"], "request": p["request"], "picked": picks.get(p["id"])} for p in songs], "results": None}
         if done:
-            out["results"] = [{"request": p["request"], "kind": p["kind"], "right": picks[p["id"]] == p["asked"], "neither": picks[p["id"]] == "neither"} for p in songs]
+            out["results"] = [{"request": p["request"], "kind": p["kind"], "right": picks[p["id"]] == p["asked"], "picked": picks[p["id"]], "asked": p["asked"]} for p in songs]
         return out
 
     @router.post("")

@@ -6,7 +6,7 @@ from fastapi.testclient import TestClient
 
 from app.config import Providers
 from app.main import create_app
-from app.models import SongRequest, StationState
+from app.models import Lyrics, SongRequest, StationState
 from app.providers.acestep import AceStep
 from app.providers.base import NotReady, ProviderError
 from app.providers.faulty import Faulty
@@ -127,14 +127,14 @@ def acestep(status=1, seen=None):
 
 async def test_acestep_fetches_the_song_and_tidies_up(tmp_path):
     seen = []
-    song = await acestep(seen=seen).generate(SongRequest(state=StationState(), seconds=90), tmp_path)
+    song = await acestep(seen=seen).generate(SongRequest(state=StationState(), seconds=90, lyrics=Lyrics(title="Hi", text="[verse]\nhi there")), tmp_path)
     assert song.path.read_bytes() == b"fLaC" and song.band.read_bytes() == b"fLaC" and song.vocal_db == [-20] and song.lyric_lines
     assert seen[-1][:2] == ("DELETE", "/radio/song")
     body = json.loads(seen[0][2])
-    assert body["thinking"] is True and body["use_random_seed"] is False
+    assert body["thinking"] is False and "hi there" in body["lyrics"] and body["use_random_seed"] is False
     seen.clear()
     await acestep(seen=seen).generate(SongRequest(state=StationState(station_type="instrumental")), tmp_path)
-    assert json.loads(seen[0][2])["thinking"] is False and json.loads(seen[0][2])["lyrics"] == "[Instrumental]"
+    assert json.loads(seen[0][2])["lyrics"] == "[Instrumental]"
 
 
 async def test_one_bad_answer_does_not_lose_a_song(tmp_path, monkeypatch):

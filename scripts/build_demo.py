@@ -23,12 +23,11 @@ NOTE = """<section id="tapenote" class="card" hidden>
 """
 STYLE = """
 /* The demo */
-#tapenote p { max-width: 70ch; margin-bottom: 12px } .demo #casting, .demo #whotitle, .demo #whotitle + .switch, .demo #opendesign, .demo #settings, .demo #gear, .demo #save, .demo #addtopic, .demo .check, .demo [data-kind]:not([aria-checked=true]) { display: none !important }
+#tapenote p { max-width: 70ch; margin-bottom: 12px } .demo #casting, .demo #talkto, .demo #hint, .demo .host > .chips, .demo #whotitle, .demo #whotitle + .switch, .demo #opendesign, .demo #settings, .demo #gear, .demo #save, .demo #addtopic, .demo .check, .demo [data-kind]:not([aria-checked=true]) { display: none !important }
 """
 
 
-def build(out: Path) -> None:
-    recording = ROOT / "demo" / "recording"
+def build(out: Path, recording: Path = ROOT / "demo" / "recording") -> None:
     if not (recording / "recording.json").exists():
         sys.exit("Nothing recorded yet. Run scripts/record_demo.py first.")
     if out.exists():

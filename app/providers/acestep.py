@@ -18,9 +18,9 @@ POLL_S = 0.5
 MOST_MISSED = 5  # bad answers in a row
 
 
-def time_limit(seconds: float, has_vocals: bool) -> float:
-    """About twice what each length took in testing (see step0/REPORT.md)."""
-    return 45 + 0.8 * seconds if has_vocals else 25 + 0.3 * seconds
+def time_limit(seconds: float) -> float:
+    """More than twice what each length takes: about 17s for a minute of music, 37s for two."""
+    return 40 + 0.5 * seconds
 
 
 class AceStep:
@@ -69,12 +69,12 @@ class AceStep:
                 raise ProviderError("an earlier song is still stuck on the GPU")
             self._abandoned = None
             await self._fetch(old, None)
-        limit = time_limit(request.seconds, sings)
+        limit = time_limit(request.seconds)
         task = (await self._call("POST", "/release_task", json={
             "prompt": style_prompt(state, request.arrangement), "lyrics": request.lyrics.text if sings and request.lyrics else "[Instrumental]",
             "vocal_language": "en", "audio_duration": request.seconds, "bpm": state.bpm, "key_scale": state.key, "time_signature": "4",
-            "thinking": sings,  # the language model plans vocal songs; instrumentals are better and faster without it
-            "use_cot_caption": False, "use_cot_language": False, "inference_steps": 8, "batch_size": 1,
+            "thinking": False,  # no planning first: it is slower and drowns out the instruments that were asked for
+            "use_cot_caption": False, "use_cot_language": False, "inference_steps": 32, "guidance_scale": 7.0, "batch_size": 1,
             "audio_format": "flac", "use_random_seed": False, "seed": request.seed,
         })).json()["data"]["task_id"]
         try:

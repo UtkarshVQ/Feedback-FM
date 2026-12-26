@@ -1,9 +1,10 @@
 """Make the songs for the blind test: 12 requests, each as a song made with it and one without.
 
-    .venv/Scripts/python evaluation/make_pairs.py            # about 15 minutes; needs the music server on port 8001
+    .venv/Scripts/python evaluation/make_pairs.py            # about 10 minutes; needs the music server on port 8001
     .venv/Scripts/python evaluation/make_pairs.py --music http://127.0.0.1:8002
 
 Then start the radio and open http://127.0.0.1:8000/blind.html. Carries on where it left off if it is stopped.
+To do the test again with new songs, move data/pairs somewhere else first.
 Both songs of a pair have the same words, length and random seed, so the request is the only difference.
 """
 import argparse
@@ -17,6 +18,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
+from app.arrange import arrange  # noqa: E402
 from app import config  # noqa: E402
 from app.genres import GENRES  # noqa: E402
 from app.lyrics import fit  # noqa: E402
@@ -25,6 +27,7 @@ from app.providers.acestep import AceStep  # noqa: E402
 from app.providers.mock_language import MockLanguage  # noqa: E402
 from app.state import apply_patch  # noqa: E402
 from app.station import finish  # noqa: E402
+from app.taste import Taste  # noqa: E402
 
 SECONDS, OUT = 60, config.DATA / "pairs"
 REQUESTS = [  # (kind, genre to start from, what was asked for, what that changes)
@@ -59,7 +62,7 @@ async def main(url: str) -> None:
         song_words = song_words.model_copy(update={"text": fit(song_words.text, SECONDS)})
         which, began = random.choice("ab"), time.perf_counter()
         for name, state in ((which, asked), ("b" if which == "a" else "a", plain)):
-            song = await music.generate(SongRequest(state=state, seconds=SECONDS, seed=1000 + n, lyrics=song_words), OUT)
+            song = await music.generate(SongRequest(state=state, seconds=SECONDS, seed=1000 + n, lyrics=song_words, arrangement=arrange(state, Taste(), random.Random(n))), OUT)
             finish(song, state, state, song_words, 0)
             song.path.replace(OUT / f"{id_}_{name}.flac")
             if song.band:

@@ -5,7 +5,7 @@ const tape = await fetch("recording.json").then(r => r.json());
 const NOTE = "This is a recording, so it only knows the requests in the list. The real one makes a new song for anything you ask.";
 const copy = x => structuredClone(x), wall = () => Date.now() / 1000;
 const songs = new Map(tape.songs.map(s => [s.id, s]));
-const s = { ...copy(tape.snapshot), queue: [], next: null, making: null, crossfade_s: +(localStorage.demofade ?? 4), hello: tape.hello, paused: false };
+const s = { ...copy(tape.snapshot), recording: true, queue: [], next: null, making: null, crossfade_s: +(localStorage.demofade ?? 4), hello: tape.hello, paused: false };
 const played = [], liked = new Map();
 let socket = null, order = [], pausedAt = 0, timer = 0, awaiting = null;
 
@@ -129,6 +129,7 @@ window.WebSocket = class { constructor() { socket = this; setTimeout(show); } };
 const $ = id => document.getElementById(id);
 document.body.classList.add("demo");
 $("tapenote").hidden = false;
+$("text").placeholder = "Try one of the requests above";
 $("requests").replaceChildren(...tape.requests.map(r => Object.assign(document.createElement("button"), { textContent: r.text, onclick: () => { $("text").value = r.text; $("say").requestSubmit(); } })));
 
 s.now = { track: null, began: wall() + 1, in_at: 0, cue: 0, fade_s: .3, join: null };

@@ -23,6 +23,6 @@ def test_answers_stay_hidden_until_every_pair_is_done(tmp_path):
     assert c.post("/api/blind", json={"id": "p0", "choice": "a"}).status_code == 200 and c.get("/api/blind").json()["results"] is None
     assert c.post("/api/blind", json={"id": "nope", "choice": "a"}).status_code == 404
     c.post("/api/blind", json={"id": "p1", "choice": "neither"})
-    assert [(r["right"], r["neither"]) for r in c.get("/api/blind").json()["results"]] == [(True, False), (False, True)]
+    assert [(r["right"], r["picked"] == "neither") for r in c.get("/api/blind").json()["results"]] == [(True, False), (False, True)]
     c.post("/api/blind/again")
     assert c.get("/api/blind").json()["results"] is None

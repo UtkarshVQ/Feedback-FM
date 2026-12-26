@@ -1,6 +1,19 @@
 # AI radio
 
-A nonstop AI radio station with a host you can talk to. Under construction: see [docs/PLAN.md](docs/PLAN.md).
+A nonstop radio station that writes and plays its own songs, with a host you can talk to. Say "slower, and more sax" and the RJ answers out loud, then plays something new that fits. It runs on your own PC, and every service it uses is free.
+
+- **Endless original songs**, sung, with lyrics that follow along. Every song is arranged differently.
+- **Two RJs**, Rakim and Luna, who talk, listen, can be interrupted, and can be switched off.
+- **It learns.** Use the thumbs and it leans towards what you like, without you having to describe it.
+- **Your own stations**: thirty genres, or put one together from tempo, mood, instruments, singer and topics.
+
+Want to hear it first? The [demo](#the-demo) is a recorded evening that runs in any browser.
+
+## What you need
+
+- Windows with an NVIDIA graphics card with 8GB of memory (tested on an RTX 3060 Ti). Without one, `--mock` plays synthesizer music.
+- [uv](https://docs.astral.sh/uv/), and [ACE-Step 1.5](https://github.com/ace-step/ACE-Step-1.5) in a folder called `ACE-Step-1.5` next to this one, set up as its own README says. Or set `ACESTEP_HOME` to where it is.
+- A free [Gemini key](https://aistudio.google.com/apikey), with billing left off. Without it, the RJ understands simple requests only and the lyrics come from a small stock.
 
 ## Set up
 
@@ -9,44 +22,72 @@ uv sync
 .venv\Scripts\python scripts\get_models.py    # backup voices and hearing, about 1.4GB, once
 ```
 
-Then copy `.env.example` to `.env` and paste in a free Gemini key. Nothing else is needed. The RJs speak and listen through Gemini Live, so **while you hold the button, the sound of your voice goes to Google**, along with typed messages, the station settings, the names of your songs and the recent conversation. On the free tier Google may use all of that to improve its products. The microphone is only on while you hold the button. To keep your voice on this computer, put `LIVE=off` in `.env`: speech is then turned into text here and only the text is sent, but the RJs sound much less human.
+Copy `.env.example` to `.env` and paste in the key.
 
 ## Run it
 
 ```
-.venv\Scripts\python scripts\start.py          # real songs: needs an 8GB NVIDIA GPU and ACE-Step
-.venv\Scripts\python scripts\start.py --mock   # synthesizer songs: no GPU
+.venv\Scripts\python scripts\start.py          # real songs
+.venv\Scripts\python scripts\start.py --mock   # synthesizer songs, no graphics card
 ```
 
-Then open http://127.0.0.1:8000 and press play. You can pause, skip, go back and move around in a song like in any player, and set the crossfade between songs from off to 12 seconds. Turn the dial for another genre, hold the space bar to talk to the RJ, or type. Every two or three songs the RJs have a chat. Click the lyrics to see all of them. Without a key the RJ handles simple requests only. Saved songs play while the music model loads. Stop it with Ctrl+C.
+Open http://127.0.0.1:8000 and press play. Saved songs play for the first minute or two while the music model loads. The very first song also downloads a 320MB vocal separation model. Stop it with Ctrl+C. If there is no new music, look in `data/music_server.log`.
 
-ACE-Step lives in its own folder next to this one: see [step0/REPORT.md](step0/REPORT.md). The first song also downloads a 320MB vocal separation model. If the radio has trouble with the music server, look in `data/music_server.log`.
+## Using it
 
-### Your own stations
+- **Ask for anything.** Type, or hold the space bar and talk. A change is usually heard in about a minute, because the song has to be made first. The RJ tells you when.
+- **Thumbs.** Up plays more like it. Down skips it and plays less like it. The **For you** station at the start of the dial picks genres by them; on other stations they shape everything you left open. The settings button shows what it has learnt and can forget it. All of it stays in `data/taste.json`, except that a short summary goes to Gemini with each request for lyrics.
+- **Turn the dial** for a genre. **Design a station** makes your own, saved in `data/stations.json`. Fine-tune it by asking, then press **Save changes**.
+- **Click the lyrics** to see all of them. Click a line to go there.
+- **Click the RJ's name** for who is on air, their voice and accent, answers in writing only, or no RJ at all.
 
-**Design a station** puts one together from its parts: name, tempo, key, who sings, moods, instruments (including ones to ban), which instrument is in front, and what the songs are about. Saved stations sit at the front of the dial and live in `data/stations.json`. Fine-tune one by asking the RJ, then press **Save changes** to keep the result, or ask for a station by name.
+### Instruments
 
-The music model doesn't follow an instrument list exactly. In listening tests, about a third of the instruments asked for in unusual line-ups of three could be heard, and putting one in front made it stand out in about half the songs. The ones with a dashed outline are the least reliable.
+The music model treats instruments as suggestions, so each song is built around one of the unusual ones on your list, and they take turns. Put one **in front** to have it in every song. Names are loose: "synth" is any kind of synth, and you can type one that isn't listed. Some rarely come through: see [the measurements](docs/PLAN.md#instruments).
 
-### The RJs
+## What leaves your computer
 
-Click the name at the top to choose who is on air, their manner, tone of voice and accent, to have them answer in writing only, or to switch them off. With the RJ off, you ask and the station changes without a word. In both of those modes your voice is turned into text on this computer.
+Songs, thumbs and stations stay here. Sent to Google's Gemini: what you type, **the sound of your voice while you hold the button**, the station's settings, the names of your songs, the recent conversation and the summary of what you like. On the free tier, Google may use it to improve its products. To keep your voice here, put `LIVE=off` in `.env`, or set the RJ to writing or off: speech is then turned into text on this computer.
+
+The radio only answers to this computer. Keys stay in `.env` and never reach the browser. Old songs are deleted automatically; saved ones never are.
+
+## The demo
+
+A recorded evening: real requests, the RJ's real answers and the songs that came of them, in the real player. It is a folder of plain files, so it needs no server, graphics card or key, and any free web host will do. Clean mode was on when it was recorded.
+
+```
+.venv\Scripts\python scripts\build_demo.py --serve    # writes dist/, and shows it at http://127.0.0.1:8080
+```
+
+To put it online for free, upload the `dist` folder:
+
+- **Cloudflare Pages** or **Netlify**: create a site by dragging the folder into the browser.
+- **GitHub Pages**: push the contents of `dist` to a branch, then choose that branch under Settings, Pages.
+
+To record a new evening, delete `demo/recording`, start the music server (it starts with the radio) and run `scripts\record_demo.py`. It takes about fifteen minutes. The requests are at the top of that file.
+
+## How it works
+
+```
+browser  <──>  app/main.py  ──>  app/station.py ──> Gemini: understands, talks, writes lyrics
+(web/)         web server        the engine     ──> ACE-Step: makes the songs, in its own process
+```
+
+`station.py` keeps three songs ready and owns the clock. A request changes the station's settings, drops the songs that no longer fit and makes a new one. `arrange.py` decides how the band plays each song and `prompts.py` puts that into words for the music model. Whenever something fails, something simpler takes over: rules for Gemini, local voices for the live one, saved songs for new ones. [docs/PLAN.md](docs/PLAN.md) has every decision and why.
 
 ## Tests and tools
 
 ```
 .venv\Scripts\python -m pytest -n 6
-.venv\Scripts\python scripts\try_it.py                 # see how messages are understood
-.venv\Scripts\python scripts\hear_voices.py            # hear the RJs talk between real songs
+.venv\Scripts\python scripts\try_it.py                    # see how messages are understood
+.venv\Scripts\python scripts\hear_voices.py               # hear the RJs talk between real songs
 .venv\Scripts\python evaluation\run_corrections.py live   # 40 difficult messages: also "gemini" or "rules"
 .venv\Scripts\python evaluation\long_run.py --minutes 30  # silence, failures, memory and disk
 .venv\Scripts\python evaluation\make_pairs.py             # songs for the blind test at /blind.html
 ```
 
-Results: [evaluation/CORRECTIONS.md](evaluation/CORRECTIONS.md) and [evaluation/LONG_RUN.md](evaluation/LONG_RUN.md).
+Results: [40 messages](evaluation/CORRECTIONS.md) and [the long run](evaluation/LONG_RUN.md).
 
-## Licences to know about
+## Licences
 
-The backup voices are Chatterbox Turbo (MIT) and Kokoro (Apache 2.0). Where their voices come from: [assets/voices/README.md](assets/voices/README.md).
-
-The backup voices' sound is polished with Spotify's pedalboard, which is GPLv3. That is fine for running this yourself; if you distribute the app, the GPL applies to it.
+ACE-Step 1.5 is MIT. The backup voices are Chatterbox Turbo (MIT) and Kokoro (Apache 2.0); where their voices come from is in [assets/voices/README.md](assets/voices/README.md). Their sound is polished with Spotify's pedalboard, which is GPLv3: fine for running this yourself, but if you distribute the app, the GPL applies to it. The demo doesn't include any of that code.

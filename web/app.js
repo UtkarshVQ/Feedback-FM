@@ -126,7 +126,7 @@ function showPlay() {
 function showStatus() {
   const late = due && due.at - Date.now() / 1000;
   $("status").textContent = !snap.music_ready ? "The band is setting up. Saved songs till then."
-    : snap.paused && on ? "Paused. Still making songs."
+    : snap.paused && on ? snap.recording ? "Paused" : "Paused. Still making songs."
     : snap.awaited && due ? (due.after ? "Your change comes with the next song" : late > 5 ? `Your change arrives in about ${Math.round(late / 5) * 5}s` : "Your change arrives any moment")
     : snap.next ? `Next: ${snap.next.track.title}` : "";
 }
