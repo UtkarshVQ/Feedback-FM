@@ -116,7 +116,7 @@ class AceStep:
             raise ProviderError(f"song failed: {str(job)[:300]}")
         band = path.with_suffix(".band.flac")
         return GeneratedSong(path=path, band=band if details.get("band") else None, seconds=request.seconds, provider=self.name, title=request.lyrics.title if request.lyrics else None,
-                             lyric_lines=details.get("lines", []), vocal_db=details.get("vocal_db"), star_heard=details.get("heard"))
+                             lyric_lines=details.get("lines", []), vocal_db=details.get("vocal_db"), star_heard=details.get("heard"), parts=details.get("parts") or {})
 
     async def _fetch(self, job: dict, path: Path | None, star: str | None = None) -> dict | None:
         """Copy the song to `path` (or drop it if None), then delete the server's copy."""

@@ -21,15 +21,17 @@ export class Player {
   }
 
   switchOn() {
-    this.ctx = new AudioContext({ sampleRate: 48000, latencyHint: "playback" });
+    // Room to breathe, so the music doesn't stutter while the computer is busy making the next song
+    this.ctx = new AudioContext({ sampleRate: 48000, latencyHint: .15 });
     this.duck = new GainNode(this.ctx, { gain: 1 });
     this.master = new GainNode(this.ctx, { gain: 0.9 });
     this.limiter = new DynamicsCompressorNode(this.ctx, { threshold: -3, knee: 2, ratio: 12, attack: 0.003, release: 0.2 });
-    this.scope = new AnalyserNode(this.ctx, { fftSize: 1024 });
+    this.scope = new AnalyserNode(this.ctx, { fftSize: 1024, smoothingTimeConstant: .45 });
     this.duck.connect(this.scope);
     this.duck.connect(this.master).connect(this.limiter).connect(this.ctx.destination);
-    // The RJ has a separate output, so a pause stops the music and not the conversation
-    this.booth = new AudioContext({ latencyHint: "interactive" });
+    // The RJ has a separate output, so a pause stops the music and not the conversation. It runs at the live voice's own rate:
+    // converting that piece by piece would leave a seam at every join
+    this.booth = new AudioContext({ sampleRate: LIVE_RATE, latencyHint: "balanced" });
     this.mic = new GainNode(this.booth, { gain: 0.9 });
     this.mic.connect(this.booth.destination);
     this.meter = new AnalyserNode(this.booth, { fftSize: 512 });
@@ -49,6 +51,13 @@ export class Player {
   wave(into) {
     if (!this.scope || this.paused || !this.voices.size) return false;
     this.scope.getFloatTimeDomainData(into);
+    return true;
+  }
+
+  // How loud each pitch is right now, 0 to 255
+  tones(into) {
+    if (!this.scope || this.paused || !this.voices.size) return false;
+    this.scope.getByteFrequencyData(into);
     return true;
   }
 
@@ -274,8 +283,8 @@ export class Player {
       buffer.copyToChannel(part, 0);
       const source = new AudioBufferSourceNode(this.booth, { buffer });
       source.connect(this.mic);
-      // A little head start, so an uneven connection isn't heard
-      line.at = Math.max(line.at, this.booth.currentTime + (line.at ? 0.03 : 0.12));
+      // A head start, so an uneven connection isn't heard. If a piece comes late all the same, one pause is better than a string of them
+      if (line.at < this.booth.currentTime + .01) line.at = this.booth.currentTime + (line.at ? .25 : .15);
       source.start(line.at);
       line.at += buffer.duration;
       line.sources.add(source);

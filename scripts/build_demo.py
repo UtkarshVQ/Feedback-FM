@@ -15,6 +15,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from app.genres import GENRES  # noqa: E402
+from app.library import Library  # noqa: E402
 
 NOTE = """<div id="tapenote" hidden>
     <p class="dim">This is a recording. Try one of these:</p>
@@ -23,7 +24,7 @@ NOTE = """<div id="tapenote" hidden>
   """
 STYLE = """
 /* The demo */
-#tapenote p { font-size: .92rem; margin-bottom: 8px } .station #tapenote { margin-top: 14px } .station #requests { display: grid; justify-items: start; gap: 0 } .station #requests button { font-size: .9rem; min-height: 26px; padding: 1px 8px; margin-left: -8px; background: none; border-color: transparent; text-align: left } .station #requests button:hover { text-decoration: underline } .host:has(#talk li) #tapenote p, .demo #sound { display: none } .demo .station > :is(h4, .switch, #topics) { display: none } .demo :is(#casting, #talkto, #quick, #whotitle, #whotitle + .switch, #opendesign, #band, #insides, .mixbar, .own, #save, #addtopic, .check, [data-kind]:not([aria-checked=true])) { display: none !important }
+#tapenote p { font-size: .92rem; margin-bottom: 8px } .station #tapenote { margin-top: 14px } .station #requests { display: grid; justify-items: start; gap: 0 } .station #requests button { font-size: .9rem; min-height: 26px; padding: 1px 8px; margin-left: -8px; background: none; border-color: transparent; text-align: left } .station #requests button:hover { text-decoration: underline } .host:has(#talk li) #tapenote p, .demo #sound { display: none } .demo .station > :is(h4, .switch, #topics) { display: none } .demo :is(#casting, #talkto, #quick, #whotitle, #whotitle + .switch, #opendesign, #band, #insides, .mixbar, .own, #save, #songmenu, #ready, #saved .round:last-child, #addtopic, .check, [data-kind]:not([aria-checked=true])) { display: none !important }
 """
 
 
@@ -47,7 +48,15 @@ def build(out: Path, recording: Path = ROOT / "demo" / "recording") -> None:
     (out / "style.css").write_text((ROOT / "web" / "style.css").read_text(encoding="utf-8") + STYLE, encoding="utf-8")
     tape = json.loads((out / "recording.json").read_text(encoding="utf-8"))
     recorded = {song.get("genre") for song in tape["songs"]}
-    tape["kit"] = {"genres": {name: {"bpm": g.bpm, "moods": g.moods} for name, g in GENRES.items() if name in recorded}, "recorded": True}  # the corners of the mixer
+    library = Library()
+    saved = {t.title: t for t in library.fallbacks}
+    for song in tape["songs"]:  # who plays, for the colours behind the words
+        ours = saved.get(song["title"])
+        if ours:
+            song["instruments"], song["parts"] = ours.instruments, library.analysis[ours.file].parts
+        elif not song.get("band"):
+            song["instruments"] = GENRES[song["genre"]].instruments if song.get("genre") in GENRES else []
+    tape["kit"] = {"genres": {name: {"bpm": g.bpm, "moods": g.moods} for name, g in GENRES.items() if name in recorded}, "recorded": True}  # what the mixer offers
     (out / "recording.json").write_text(json.dumps(tape, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     files = [f for f in out.rglob("*") if f.is_file()]
     print(f"{out}: {len(files)} files, {sum(f.stat().st_size for f in files) / 1e6:.0f}MB. The largest is {max(f.stat().st_size for f in files) / 1e6:.1f}MB.")

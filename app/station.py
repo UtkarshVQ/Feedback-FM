@@ -32,7 +32,7 @@ from typing import Literal
 import soundfile as sf
 
 from . import blend, config, hosts
-from .analysis import LyricLine, SongAnalysis, analyse
+from .analysis import LyricLine, SongAnalysis, analyse, lost_words
 from .arrange import allowed, arrange, names_in, settle_genre, vary
 from .artists import without_artists
 from .audio import RATE, soften
@@ -64,12 +64,13 @@ CUT_S = 0.35            # notice players get of a skip or a seek
 BACK_S = 4.0            # "back" within this much of the start means the song before, later it means this one again
 TALK_EVERY = (2, 3)     # songs between talk segments
 TALK_IN_S = 1.2         # the band gets this long to step back before the RJ speaks
+PUT_OFF = 2             # how often a talk waits for the live voice to be free again, rather than using another voice
 TALK_OUT_S = 0.5        # and the next song starts this long after the last word
 TALK_LINE_GAP_S = 0.12
 LONGEST_TALK_S = 45
 KEEP_SPEECH = 20
 AWAY_S = 60             # with no page open for this long, pause: songs nobody hears only heat up the GPU
-MIN_PLAY_S = 20.0       # a correction never cuts a song shorter than this: a few seconds of a song sounds like a mistake
+SOON_S = 80.0           # a change with less than this left of the song gets a short first song, to be in time
 SHELF = 4               # discarded songs kept in case of an undo
 KEEP_PLAYED = 6         # finished songs kept on disk, to go back to
 RETRY_S = (2, 5, 15, 30)
@@ -145,7 +146,7 @@ class Track:
         return {"id": self.id, "title": self.title, "url": f"/audio/{self.id}", "source": self.source, "genre": self.played_as.genre, "blend": [n for n, _ in self.played_as.blend],
                 "seconds": a.end, "gain": a.gain, "bpm": a.bpm, "bpm_confidence": a.bpm_confidence, "key": a.key,
                 "key_confidence": a.key_confidence, "asked_bpm": self.played_as.bpm, "asked_key": self.played_as.key,
-                "vocals": a.vocals, "lines": [x.model_dump() for x in a.lyrics], "lyrics": self.lyrics,
+                "vocals": a.vocals, "parts": a.parts, "instruments": sorted(names_in(self.arrangement.described()) | set(self.played_as.instruments)) if self.arrangement else list(self.played_as.instruments), "lines": [x.model_dump() for x in a.lyrics], "lyrics": self.lyrics,
                 "saved": self.kept is not None, "requested": self.requested, "liked": self.liked, "band": self.arrangement.described() if self.arrangement else "",
                 "other": {"id": self.other.id, "url": f"/audio/{self.other.id}"} if self.other else None}
 
@@ -239,6 +240,9 @@ def content_of(state: StationState) -> tuple:
     return (*sound_of(state), state.topics, state.lyric_style)
 
 
+OUT_OF_WORDS = "the singer ran out of words"
+
+
 def problem_with(track: Track, asked_s: float) -> str | None:
     """Songs not worth airing."""
     a = track.analysis
@@ -248,12 +252,14 @@ def problem_with(track: Track, asked_s: float) -> str | None:
         return "nobody is singing"
     if track.played_as.has_vocals and a.looping > 0.9:
         return "stuck in a loop"
+    if track.played_as.has_vocals and lost_words(a.lyrics):
+        return OUT_OF_WORDS
     return None
 
 
 class Station:
     def __init__(self, providers: config.Providers, folder: Path = config.DATA, state: StationState | None = None,
-                 clock: Clock | None = None, seed: int | None = None, second_versions: bool = True,
+                 clock: Clock | None = None, seed: int | None = None, second_versions: bool | None = None,
                  rjs: list[hosts.Host] | None = None):
         self.providers, self.clock, self.state = providers, clock or Clock(), state or StationState()
         self.folder, self.songs_folder = folder, folder / "songs"
@@ -263,7 +269,8 @@ class Station:
         self.rjs = rjs or [hosts.with_voice(h, **settings.get("voice_choice", {}).get(h.name.lower(), {})) for h in hosts.chosen_hosts()]
         self.rj = settings.get("rj") if settings.get("rj") in RJ_MODES else "on"
         self.stations, self.taste = Stations(folder / "stations.json"), Taste(folder / "taste.json")
-        self.rng, self.second_versions = random.Random(seed), second_versions
+        self.rng = random.Random(seed)
+        self.second_versions = bool(settings.get("two_takes", False)) if second_versions is None else second_versions  # for calibration: make songs twice and ask which is better
         self.now: Playing | None = None
         self.coming: dict | None = None  # the agreed next song, once players have been told
         self.queue: list[Track] = []
@@ -280,12 +287,12 @@ class Station:
         self._recent_genres: deque[str] = deque(maxlen=10)
         self._changed_at = -math.inf
         self._recent_titles: deque[str] = deque(maxlen=8)
-        self._recent_saved: deque[str] = deque(maxlen=5)
+        self._recent_saved: deque[str] = deque(maxlen=8)
         self._wake = asyncio.Event()
         self._talking = asyncio.Lock()
         self._listeners: set[asyncio.Queue] = set()
         self._tasks: list[asyncio.Task] = []
-        self._until_talk = self.rng.choice(TALK_EVERY)
+        self._until_talk, self._put_off = self.rng.choice(TALK_EVERY), 0
         self._cue = 0
         self._paused_at: float | None = None
         self._paused_total = 0.0
@@ -574,17 +581,21 @@ class Station:
         """When a change just made will be heard, and whether another song has to come first."""
         now, t = self.now, self.air()
         left = now.when(now.track.analysis.end) - t
-        if any(content_of(x.state) == content_of(self.state) for x in self.queue):
-            wait = LEAD_S
+        if self._answers():
+            wait = 0.0
         else:
             recent = sorted(self.metrics.making_s[-5:])
             usual = recent[len(recent) // 2] if recent else USUAL_MAKE_S
             busy = max(3.0, usual - (time.perf_counter() - self._making_since)) if self.making else 0
             wait = config.COMBINE_S + busy + WORDS_S + usual + LEAD_S
         another = bool(self.coming) or wait > left or bool(now.join and now.began > t)
-        if not another and not self.leave_now:
-            wait = left  # nothing about the sound changed, so this song gets to finish
-        return {"in_s": round(wait), "another_first": another, "after_this": not another and not self.leave_now}
+        if not another:
+            wait = left  # nobody's song is cut short. The page says when the new one is ready, and can play it at once
+        return {"in_s": round(wait), "another_first": another, "after_this": not another}
+
+    def _answers(self) -> Track | None:
+        """The waiting song that has what the listener asked for."""
+        return next((x for x in self.queue if not x.requested and x.source == "new" and content_of(x.state) == content_of(self.state)), None)
 
     def _when(self, arrives: dict) -> str:
         if not self.music_ready:
@@ -592,9 +603,7 @@ class Station:
         if arrives["another_first"]:
             return ("But it has to be made first, and this song ends before it's ready. So the next song is something else, and theirs comes in after that one. "
                     "Say both things in your own words: you're looking for it, and here's another one till then. Don't say it comes after this song.")
-        if arrives["after_this"]:
-            return "The next song will have it, after this one ends."
-        return "It's ready: they'll hear it in a few seconds." if arrives["in_s"] <= LEAD_S else "It is the next song they'll hear, in under a minute. This song carries on till then."
+        return "The next song will have it. This one plays to its end first, unless they press Play now when the page says theirs is ready."
 
     def tune(self, patch: StatePatch) -> dict:
         """Changes made with the page's own controls. The RJ doesn't comment on those."""
@@ -622,7 +631,7 @@ class Station:
                 self._hold = 0
             leaving = self.leave_now
             self._switch_to(new)
-            if meaning.action == "more_like_this":
+            if meaning.action == "more_like_this":  # that is no wish for another sound
                 self.leave_now = leaving
             self._asked(text or "; ".join(changes))
         return changes, notes, spoken
@@ -756,9 +765,9 @@ class Station:
                                                      "clean_mode": self.state.clean_mode, "lyric_style": self.state.lyric_style}))
             self._hold = HOLD_AFTER_LIKE
             self._stay_close()
+            self.leave_now = False
             if self.now.track.liked is None:
                 self.like(self.now.track.id, True)
-            self.leave_now = False  # they like this one: let it play
             return f"More like {self.now.track.title}, then.", True
         if action == "dislike":
             gone = self.now.track.title
@@ -998,7 +1007,8 @@ class Station:
         if found == self.now.track.title and not self.coming:
             return f"{found} is on right now. Listen closer.", True
         if self.coming and found == self.coming["track"].title:
-            return f"{found} is already on its way.", True
+            self.next()
+            return f"{found}. Here it is.", True
         track = next((t for t in [*self.queue, *self.shelf, *reversed(self.played)] if t.title == found and t.path.exists()), None)
         if track is None:
             saved = next(s for s in self.library.everything if s.title == found)
@@ -1012,9 +1022,51 @@ class Station:
         self.next()
         return f"{found}. Here it is.", True
 
+    def queue_up(self, title: str) -> str | None:
+        """Play a song after this one, behind any others lined up the same way. Returns its title."""
+        found = match_title(title, self.song_titles())
+        if found is None or found == self.now.track.title or self.coming and self.coming["track"].title == found:
+            return None
+        track = next((t for t in [*self.queue, *self.shelf, *reversed(self.played)] if t.title == found and t.path.exists()), None)
+        track = track or self._as_track(next(s for s in self.library.everything if s.title == found))
+        for pile in (self.queue, self.shelf, self.played):
+            if track in pile:
+                pile.remove(track)
+        track.requested = True
+        at = next((i for i, t in enumerate(self.queue) if not t.requested), len(self.queue))
+        self.queue.insert(at, track)
+        self._publish("buffer", level=len(self.queue), lined_up=track.title)
+        self._wake.set()
+        return track.title
+
+    def rename(self, title: str, new: str) -> str | None:
+        """Another name for a saved song, everywhere it is shown."""
+        done = self.library.rename(title, " ".join(new.split())[:80])
+        if done:
+            for t in [*self.tracks().values()]:
+                if t.kept == title:
+                    t.kept = t.title = done
+            self._publish("renamed", title=done)
+        return done
+
+    def file_of(self, title: str) -> Path | None:
+        """The sound of any song that can be asked for by name."""
+        track = next((t for t in self.tracks().values() if t.title == title and t.path.exists()), None)
+        return track.path if track else next((s.path for s in self.library.everything if s.title == title), None)
+
+    def set_two_takes(self, on: bool) -> None:
+        self.second_versions = on
+        self._remember(two_takes=on)
+        if not on:
+            for t in self.queue:
+                t.other = None
+            self._tidy()
+        self._publish("settings")
+        self._wake.set()
+
     def song_titles(self) -> list[str]:
         """Every song that can be asked for by name."""
-        now = [self.now.track.title] if self.now else []
+        now = ([self.now.track.title] if self.now else []) + ([self.coming["track"].title] if self.coming else [])
         ours = [*now, *(t.title for t in [*self.queue, *self.played, *self.shelf]), *(t.title for t in self.library.everything)]
         return list(dict.fromkeys(ours))
 
@@ -1136,6 +1188,11 @@ class Station:
         """What goes between two songs, or None for a plain crossfade."""
         if not talk:
             return None
+        live = self.providers.live
+        if live and not live.ready and self._put_off < PUT_OFF:  # somebody who suddenly sounds different is worse than nobody
+            self._put_off += 1
+            return None
+        self._put_off = 0
         details = [f"just played: {old.title}", f"next: {new.title} ({new.played_as.genre})"]
         said = await self._intro if talk == "arrival" else await self._perform("break", details)
         voices, used = [], 0.0
@@ -1232,10 +1289,10 @@ class Station:
             asked, words, seconds = second_of.played_as, Lyrics(title=second_of.title, text=second_of.lyrics), second_of.analysis.seconds
             band = arrange(asked, self.taste, self.rng)  # the same song by a different band, or there would be nothing to compare
         else:
-            urgent = self.leave_now and not self._ready()
+            urgent = self.leave_now and not self._ready() and self.now.when(self.now.track.analysis.end) - self.air() < SOON_S
             asked = settle_genre(state, self.taste, self.rng, self._recent_genres)
             if self._hold and self._same and state.blend:  # "keep this sound": the same genre stays in front
-                asked = blend.led(state, [], self._same[0].genre)
+                asked = blend.led(state, [], self.rng, self._same[0].genre)
             band = arrange(asked, self.taste, self.rng)
             if self._hold and self._same and self._same[0].genre == asked.genre:
                 band = self._same[1]
@@ -1252,28 +1309,35 @@ class Station:
         if self.rj == "on" and self._awaited and not self._intro and not second_of:  # by the time the song is ready, so are the words for it
             self._intro = asyncio.create_task(self._perform("arrival", [f"They asked: {self._awaited}", f"The song: {words.title} ({asked.genre})"]))
         started = time.perf_counter()
-        request = SongRequest(state=asked, seconds=seconds, seed=seed, lyrics=words if words.text else None, arrangement=band)
-        try:
-            song = await self.providers.music.generate(request, self.songs_folder)
-        except ProviderError:
-            raise
-        except Exception as e:  # a bug there is still just a failed song, with the same growing pauses
-            raise ProviderError(f"{type(e).__name__}: {e}") from e
-        self.music_ready = True
-        made_in = time.perf_counter() - started
-        try:
-            track = await asyncio.to_thread(finish, song, state, asked, words, made_in)
-            track.arrangement = band
-        except Exception as e:  # an unreadable file is a failed song, not a broken station
-            _delete(song.path, song.band)
-            raise ProviderError(f"could not read the song: {type(e).__name__}: {e}") from e
-        self.metrics.songs_made += 1
-        self.metrics.cost_usd += song.cost_usd
-        self.metrics.making_s = [*self.metrics.making_s[-199:], round(made_in, 1)]
-        if reason := problem_with(track, seconds):
+        for retake in (False, True):
+            request = SongRequest(state=asked, seconds=seconds, seed=seed + 7919 * retake, lyrics=words if words.text else None, arrangement=band)
+            try:
+                song = await self.providers.music.generate(request, self.songs_folder)
+            except ProviderError:
+                raise
+            except Exception as e:  # a bug there is still just a failed song, with the same growing pauses
+                raise ProviderError(f"{type(e).__name__}: {e}") from e
+            self.music_ready = True
+            made_in = time.perf_counter() - started
+            try:
+                track = await asyncio.to_thread(finish, song, state, asked, words, made_in)
+                track.arrangement = band
+            except Exception as e:  # an unreadable file is a failed song, not a broken station
+                _delete(song.path, song.band)
+                raise ProviderError(f"could not read the song: {type(e).__name__}: {e}") from e
+            self.metrics.songs_made += 1
+            self.metrics.cost_usd += song.cost_usd
+            self.metrics.making_s = [*self.metrics.making_s[-199:], round(made_in, 1)]
+            reason = problem_with(track, seconds)
+            if not reason:
+                break
             self.metrics.rejected += 1
             _delete(track.path, track.band)
-            raise ProviderError(f"rejected {track.title}: {reason}")
+            self._publish("rejected", title=track.title, why=reason)
+            if retake or content_of(state) != content_of(self.state):
+                raise ProviderError(f"rejected {track.title}: {reason}")
+            if reason == OUT_OF_WORDS:  # the same words again, with less music to fill
+                seconds = max(config.SONG_S[0], seconds * 0.8)
         self._accept(track, second_of)
 
     def _accept(self, track: Track, second_of: Track | None) -> None:
@@ -1287,6 +1351,8 @@ class Station:
             if self._hold:
                 self._hold -= 1
             self._publish("buffer", level=len(self.queue), title=track.title, made_in_s=round(track.made_in_s, 1))
+            if self._awaited and self._answers() is track:
+                self._publish("ready", id=track.id, title=track.title)
         else:  # the station changed while it was being made
             self.metrics.discarded += 1
             self.shelf.appendleft(track)
@@ -1349,10 +1415,9 @@ class Station:
     def _prepare(self, track: Track, position: float) -> None:
         """Plan the change and prepare any talking, unless that is already under way."""
         old, p = self.now.track, self._prepared
-        urgent = self.leave_now and (track.source == "new" or track.requested)
         asked_for = bool(self._awaited and self._intro and track.source == "new" and content_of(track.state) == content_of(self.state))
-        talk = "arrival" if asked_for else "break" if self.rj == "on" and self._until_talk <= 1 and not urgent else None
-        key = (old.id, track.id, urgent, self.now.cue, talk == "arrival")
+        talk = "arrival" if asked_for else "break" if self.rj == "on" and self._until_talk <= 1 else None
+        key = (old.id, track.id, self.now.cue, talk == "arrival")
         soonest = position + LEAD_S
         if p:
             if p.key == key:
@@ -1362,9 +1427,7 @@ class Station:
             p.task.cancel()
         make = plan_talk if talk else partial(plan_fade, fade_s=self.crossfade_s)
         change = make(old.analysis, track.analysis)
-        if urgent:
-            change = make(old.analysis, track.analysis, leave_after=max(soonest, self.now.in_at + MIN_PLAY_S))
-        elif change.out_at < soonest:
+        if change.out_at < soonest:
             change = make(old.analysis, track.analysis, leave_after=soonest)
         self._prepared = Prepared(key, track, change, asyncio.create_task(self._make_join(old, track, change, talk)), talk)
 
@@ -1380,7 +1443,7 @@ class Station:
             else:
                 made = p.task.result()
         if made is None and p.talk:  # not ready in time: an ordinary crossfade instead
-            p.change = plan_fade(self.now.track.analysis, track.analysis, p.change.out_at if p.key[2] else None, self.crossfade_s)
+            p.change = plan_fade(self.now.track.analysis, track.analysis, fade_s=self.crossfade_s)
         at = max(self.air(), self.now.when(p.change.out_at))
         self._until_talk = self.rng.choice(TALK_EVERY) if made and p.talk == "break" else max(1, self._until_talk - 1)
         self._take(track)
@@ -1531,12 +1594,17 @@ class Station:
         except OSError:
             pass  # a full disk or locked log must not stop the music
 
+    def _ready_now(self) -> dict | None:
+        """The song the listener is waiting for, once it only waits for this one to end."""
+        track = self._answers() if self._awaited and not self.coming else None
+        return {"id": track.id, "title": track.title} if track else None
+
     def snapshot(self) -> dict:
         """Everything a player needs to join in."""
         return {"kind": "snapshot", "time": self.clock.wall(self.clock.now()), "state": self.state.model_dump(mode="json"),
                 "now": {"track": self.now.track.public(), "began": self._wall(self.now.began), "in_at": self.now.in_at, "cue": self.now.cue, "fade_s": self.now.fade_s,
                         "join": self.now.join.public() if self.now.join else None},
-                "crossfade_s": self.crossfade_s, "live": bool(self.providers.live and self.providers.live.ready), "awaited": self._awaited, "holding": self._hold > 0,
+                "crossfade_s": self.crossfade_s, "live": bool(self.providers.live and self.providers.live.ready), "awaited": self._awaited, "ready": self._ready_now(), "two_takes": self.second_versions, "holding": self._hold > 0,
                 "genres": GENRE_NAMES, "taste": {**self.taste.learnt(), "ratings": len(self.taste.ratings)}, "voices": {n: [{"id": i, "about": t.about, "samples": t.voices} for i, t in tones.items()] for n, tones in hosts.TONES.items()}, "accents": hosts.ACCENTS, "rj": self.rj,
                 "stations": [s.model_dump(mode="json", exclude={"revision"}) for s in self.stations.all], "paused": self.paused, "hello": self.hello, "hosts": [{"name": h.name, "style": h.style, "tone": h.tone, "accent": h.accent} for h in self.rjs],
                 "saved": [{"title": x.title, "genre": x.genre, "kept": x.kept} for x in self.library.everything],
@@ -1608,6 +1676,7 @@ def finish(song: GeneratedSong, state: StationState, asked: StationState, words:
     strength = 1.0 if asked.genre in HARSH_GENRES else 0.3
     audio = soften(_read(song.path), strength)
     a = analyse(audio, asked.bpm, asked.has_vocals, [LyricLine(**x) for x in song.lyric_lines], song.vocal_db, song.true_vocal_spans)
+    a.parts = song.parts
     sf.write(song.path, audio.clip(-1, 1), RATE)
     if song.band:
         sf.write(song.band, soften(_read(song.band), strength).clip(-1, 1), RATE)

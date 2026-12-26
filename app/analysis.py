@@ -14,6 +14,7 @@ from scipy.signal import lfilter
 from .audio import RATE
 
 SR, HOP = 22_050, 512
+PART_S = 5
 TARGET_LUFS, PEAK_CEILING = -18.0, 0.89  # any louder and quiet songs would clip
 NOTES = ["C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"]
 # How often each note of the scale turns up in major and minor music (Krumhansl-Kessler)
@@ -41,6 +42,7 @@ class SongAnalysis(BaseModel):
     vocals: list[tuple[float, float]]
     vocal_confidence: float  # 0 = no idea where the singing is
     lyrics: list[LyricLine] = []
+    parts: dict[str, list[float]] = {}  # how clearly each instrument is heard, 0 to 1, every PART_S seconds
     looping: float  # share of the song that just repeats the bars before it
 
     def gaps(self, shortest: float = 0) -> list[tuple[float, float]]:
@@ -158,6 +160,24 @@ def snap_lines(lines: list[LyricLine], vocals: list[tuple[float, float]]) -> lis
         if heard:
             out.append(LyricLine(text=line.text, start=round(heard[0][0], 2), end=round(heard[-1][1], 2)))
     return out
+
+
+def syllables(text: str) -> int:
+    """A rough count."""
+    return max(1, sum(max(1, len(re.findall(r"[aeiouy]+", w)) - (w.endswith("e") and len(w) > 3)) for w in re.findall(r"[a-z']+", text.lower())))
+
+
+def lost_words(lines: list[LyricLine]) -> bool:
+    """Whether the singer ran out of words: the last lines crammed into an instant, then half a minute of made-up singing.
+
+    In 17 songs this was true for the one the listener complained about (6 crammed lines, one stretched by 49 seconds). The others had 3 and 20 at most."""
+    if len(lines) < 6:
+        return False
+    took = [(x.end - x.start, syllables(x.text)) for x in lines]
+    usual = float(np.median([t / n for t, n in took]))
+    crammed = sum(n / max(0.05, t) > 9 for t, n in took)
+    stretched = sum(max(0.0, t - 3.5 * usual * n) for t, n in took)
+    return crammed > max(4, len(lines) * 0.17) or stretched > 32
 
 
 def sung_lines(lines: list[LyricLine]) -> list[LyricLine]:

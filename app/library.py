@@ -16,6 +16,19 @@ from .analysis import SongAnalysis
 from .genres import FOR_YOU
 from .models import StationState, StationType
 
+# Genres that can stand in for each other while something new is being made
+KIN = [{"chill rap", "trap", "lo-fi hip hop", "r&b"}, {"metal", "rock", "pop punk", "indie rock"}, {"edm", "techno", "deep house", "french house", "uk garage", "synthwave", "drum and bass", "heavy drum and bass"},
+       {"pop", "disco", "funk", "french house", "edm", "synthwave"}, {"country", "acoustic folk", "blues", "soul"}, {"jazz", "bossa nova", "soul", "blues", "r&b", "lo-fi hip hop"},
+       {"ambient", "cinematic orchestral", "lo-fi hip hop"}, {"reggae", "afrobeats", "reggaeton", "funk"}]
+
+
+def far(genre: str, wanted: dict[str, float]) -> float:
+    """How unlike the wanted genres this one is, 0 to 2."""
+    if genre in wanted:
+        return 0.4 * (1 - wanted[genre])
+    return 0.9 if any(genre in k and k & wanted.keys() for k in KIN) else 2.0
+
+
 ASSETS = Path(__file__).resolve().parent.parent / "assets"
 
 
@@ -86,6 +99,20 @@ class Library:
         (self.kept_folder / f"{slug}.json").write_text(json.dumps({"track": track.model_dump(), "analysis": analysis.model_dump()}), encoding="utf-8")
         return self._add(track, analysis)
 
+    def rename(self, title: str, new: str) -> str | None:
+        """Give a kept song another name. Its files stay where they are. None if it can't be done."""
+        track = next((t for t in self.kept if t.title == title), None)
+        if track is None or not new or any(t.title.lower() == new.lower() for t in self.everything if t is not track):
+            return None
+        card = track.path.with_suffix(".json")
+        saved = json.loads(card.read_text(encoding="utf-8"))
+        saved["track"]["title"] = new
+        fresh = card.with_suffix(".new")
+        fresh.write_text(json.dumps(saved), encoding="utf-8")
+        fresh.replace(card)
+        track.title = new
+        return new
+
     def forget(self, title: str) -> bool:
         """Remove a song from the listener's collection, files and all."""
         track = next((t for t in self.kept if t.title == title), None)
@@ -115,14 +142,16 @@ class Library:
         def distance(t: SavedTrack) -> float:
             score = 0.0
             if state.genre != FOR_YOU:
-                score = (0.0 if t.genre == state.genre else 0.6 if t.genre in dict(state.blend) else 2.0) + abs(t.bpm - state.bpm) / 40
+                score = far(t.genre, dict(state.blend) or {state.genre: 1.0}) + abs(t.bpm - state.bpm) / 60
+                # What they share decides between songs of one kind, not between kinds
+                score -= min(0.6, 0.2 * len(set(t.moods) & set(state.moods)) + 0.1 * len(set(t.instruments) & set(state.instruments)))
             if rng:  # so the closest few take turns
                 liking = fondness(t)
-                score += rng.uniform(0, 0.8 if state.genre != FOR_YOU else 2.0) - liking + 8 * (liking <= -1)
+                score += rng.uniform(0, 0.5 if state.genre != FOR_YOU else 2.0) - liking + 8 * (liking <= -1)
             score += 5 * sum(1 for x in state.exclusions if x == t.genre or x in t.instruments)
             score += 4 * (t.vocals and not state.has_vocals)  # vocals would surprise people
             score += 3 * (t.comedy != (state.station_type is StationType.unhinged))
-            score += 1 * (state.has_vocals and not t.vocals)
+            score += 0.4 * (state.has_vocals and not t.vocals)
             score += 10 * (state.clean_mode and not t.clean)
             score -= 0.5 * t.kept  # they liked it
             return score + (20 if t.file in recent else 0)

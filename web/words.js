@@ -11,12 +11,12 @@ export function setUp(onseek) {
   seek = onseek;
   $("expand").onclick = e => { e.stopPropagation(); open(!reading()); };
   // Anywhere on the stage opens it, and anywhere but a line of the lyrics closes it again
-  $("stage").onclick = e => { if (!$("expand").hidden && !e.target.closest("#follow, #begin") && !(reading() && e.target.closest("#sheet button"))) open(!reading()); };
+  $("stage").onclick = e => { if (!$("expand").hidden && !e.target.closest("#follow, #begin, #ready") && !(reading() && e.target.closest("#sheet button"))) open(!reading()); };
   $("follow").onclick = () => { touched = 0; centre(); };
   for (const kind of ["wheel", "touchmove", "keydown"]) $("sheet").addEventListener(kind, () => { if (!reading()) return; touched = performance.now(); $("follow").hidden = !rows.length; }, { passive: true });
   addEventListener("keydown", e => { if (e.key === "Escape") open(false); });
   // The player still works while reading. Anywhere else closes the lyrics
-  addEventListener("click", e => { if (reading() && !e.target.closest("#stage, #player")) open(false); }, true);
+  addEventListener("click", e => { if (reading() && !e.target.closest("#stage, #player, #songmenu")) open(false); }, true);
   new ResizeObserver(() => { if (!touched) centre("instant"); }).observe($("stage"));
   open(false);
 }

@@ -178,3 +178,17 @@ async def test_acestep_failures(tmp_path, monkeypatch):
         raise httpx.ConnectError("refused")
     with pytest.raises(NotReady):
         await AceStep("http://music", transport=httpx.MockTransport(refuse)).generate(SongRequest(state=StationState()), tmp_path)
+
+
+def test_saved_songs_can_be_lined_up_renamed_and_downloaded(client):
+    state = lambda: client.get("/api/state").json()  # noqa: E731
+    title = client.post("/api/save", json={"track_id": state()["now"]["track"]["id"]}).json()["title"]
+    assert client.post("/api/rename", json={"title": title, "new": "  My   tune "}).json() == {"title": "My tune"}
+    assert client.post("/api/rename", json={"title": "nope", "new": "x"}).status_code == 409
+    assert client.post("/api/rename", json={"title": "My tune", "new": ""}).status_code == 422
+    got = client.get("/api/download", params={"title": "My tune"})
+    assert got.headers["content-type"] == "audio/mpeg" and "My%20tune.mp3" in got.headers["content-disposition"] and len(got.content) > 100_000
+    assert client.get("/api/download", params={"title": "../.env"}).status_code == 404
+    assert client.post("/api/queue", json={"title": "Last Exit Open"}).json() == {"title": "Last Exit Open"}
+    assert state()["queue"][0]["title"] == "Last Exit Open"
+    assert client.post("/api/calibrate", json={"two_takes": True}).status_code == 200 and state()["two_takes"]

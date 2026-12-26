@@ -35,13 +35,14 @@ Open http://127.0.0.1:8000 and press play. Saved songs play for the first minute
 
 ## Using it
 
-- **Ask for anything.** Type, or hold the space bar and talk. A change is usually heard in about a minute, because the song has to be made first. The RJ tells you when.
-- **Thumbs.** Up plays more like it. Down skips it and plays less like it. **For you**, the middle of the mixer, picks genres by them; on other stations they shape everything you left open. The settings show what it has learnt and can forget it. All of it stays in `data/taste.json`, except that a short summary goes to Gemini with each request for lyrics.
-- **Mix genres.** Drag the dot on the mixer: at a corner you get that genre, between corners a mix, in the middle a bit of everything. The songs of a mix take turns leaning towards each genre, as often as the dot says. The button beside the switch chooses which of the thirty genres are corners.
-- **Mix instruments** the same way, to bring one to three of them forward.
+- **Ask for anything.** Type, or hold the space bar and talk. A new song takes about a minute to make, and the one that's playing always gets to finish. When yours is ready the RJ says so, and **Play now** glows on the lyrics if you can't wait.
+- **Thumbs.** Up plays more like it. Down skips it and plays less like it. **For you**, the mixer with nothing chosen, picks genres by them; on other stations they shape everything you left open. The settings show what it has learnt and can forget it. All of it stays in `data/taste.json`, except that a short summary goes to Gemini with each request for lyrics.
+- **Mix genres.** Pick up to five of the thirty, in any combination, and set how much of each: drag the sliders, type a number, or drag the dots on the disc. Nothing changes until you press **Tune in**, so take your time. **Put it back** forgets the changes. Each song leans on two of your genres, and they take turns as often as the percentages say.
+- **Mix instruments** the same way, to bring some of them forward.
+- **Saved songs** have a menu: play after this one, download as an MP3, rename, delete.
 - **Save this mix** keeps it as a station of your own, in `data/stations.json`. **Fine-tune** opens everything else: tempo, key, mood, singer and more.
-- **Click the lyrics** to see all of them. Click a line to go there, or anywhere else to close them. The page takes its colours and its moving background from the genre that's playing.
-- **Settings** has a dark and a light look.
+- **Click the lyrics** to see all of them. Click a line to go there, or anywhere else to close them. The page takes its colours and its moving background from the genre that's playing, and every instrument and voice splashes its own colour when it plays.
+- **Settings** has a dark and a light look. **Calibration** there makes songs in two versions and asks which is better, to teach the radio your taste. It is off unless you want it.
 - **Click the RJ's name** for who is on air, their voice and accent, answers in writing only, or no RJ at all.
 
 ### Instruments

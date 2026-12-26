@@ -7,9 +7,9 @@ import asyncio
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Annotated, Literal
-from urllib.parse import urlparse
+from urllib.parse import quote, urlparse
 
-from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, HTTPException, Query, Request, Response, WebSocket, WebSocketDisconnect
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -17,6 +17,7 @@ from pydantic import BaseModel, Field
 
 from . import blind, config
 from . import hosts as cast
+from .audio import as_mp3
 from .ears import MAX_S, RATE, Ears, is_silent
 from .genres import ALWAYS_AROUND, GENRES, HIT_OR_MISS, INSTRUMENT_GROUPS, MOODS
 from .models import MAX_BPM, MIN_BPM, Singer, StatePatch, StationState, StationType
@@ -44,6 +45,14 @@ class Thumb(BaseModel):
 
 class Title(BaseModel):
     title: str = Field(min_length=1, max_length=200)
+
+
+class Rename(Title):
+    new: str = Field(min_length=1, max_length=80)
+
+
+class Calibrate(BaseModel):
+    two_takes: bool
 
 
 class Seek(BaseModel):
@@ -79,8 +88,8 @@ class Design(BaseModel):
     instruments: list[Short] = Field([], max_length=MAX_INSTRUMENTS)
     exclusions: list[Short] = Field([], max_length=12)
     lead: Short = ""
-    blend: list[tuple[Short, float]] = Field([], max_length=3)
-    balance: list[tuple[Short, float]] = Field([], max_length=3)
+    blend: list[tuple[Short, float]] = Field([], max_length=5)
+    balance: list[tuple[Short, float]] = Field([], max_length=5)
     singer: Singer = "any"
     station_type: StationType = StationType.vocal
     topics: list[Short] = Field([], max_length=5)
@@ -305,6 +314,35 @@ def create_app(station: Station | None = None, ears: Ears | None = None) -> Fast
         if not found:
             raise HTTPException(404, message)
         return {"message": message}
+
+    @app.post("/api/queue")
+    async def queue(song: Title):
+        title = app.state.station.queue_up(song.title)
+        if title is None:
+            raise HTTPException(409, "that one is on already, or gone")
+        return {"title": title}
+
+    @app.post("/api/rename")
+    async def rename(want: Rename):
+        title = app.state.station.rename(want.title, want.new)
+        if title is None:
+            raise HTTPException(409, "there is another song by that name already")
+        return {"title": title}
+
+    @app.get("/api/download")
+    async def download(title: Annotated[str, Query(max_length=200)]):
+        """A song to keep, as an MP3 that plays anywhere."""
+        path = app.state.station.file_of(title)
+        if path is None or not path.exists():
+            raise HTTPException(404, "that song is gone")
+        name = "".join(c for c in title if c.isalnum() or c in " -_()'").strip() or "song"
+        sound = await asyncio.to_thread(as_mp3, path)
+        return Response(sound, media_type="audio/mpeg", headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(name)}.mp3"})
+
+    @app.post("/api/calibrate")
+    async def calibrate(want: Calibrate):
+        app.state.station.set_two_takes(want.two_takes)
+        return {"ok": True}
 
     @app.post("/api/hosts")
     async def set_hosts(want: Hosts):

@@ -52,3 +52,12 @@ def test_faint_leakage_is_not_singing():
 def test_a_vocal_song_without_measurements_is_not_trusted():
     a = analyse(render(SongRequest(state=StationState(), seconds=10))[0])
     assert a.vocal_confidence == 0 and a.gaps(1) == []
+
+
+def test_lost_words_are_noticed():
+    from app.analysis import LyricLine, lost_words
+    line = lambda i, s: LyricLine(text="walking all the way back home again", start=i, end=i + s)  # noqa: E731
+    fine = [line(i * 4, 3) for i in range(20)]
+    assert not lost_words(fine) and not lost_words([*fine[:-3], *(line(70 + i, 0.3) for i in range(3))])
+    assert lost_words([*fine[:-6], *(line(70 + i, 0.3) for i in range(6))])  # the last lines crammed into an instant
+    assert lost_words([*fine, line(80, 50)])  # one line held over half a minute of made-up singing

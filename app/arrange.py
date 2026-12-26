@@ -115,7 +115,7 @@ def choose(options: list[str], kind: str, taste: Taste, rng: random.Random) -> s
 def settle_genre(state: StationState, taste: Taste, rng: random.Random, recent: list[str] = ()) -> StationState:
     """The "for you" station plays a bit of everything, so every song needs a real genre. Whatever the listener asked for on top stays."""
     if state.blend:
-        return led(state, recent)
+        return led(state, recent, rng)
     if state.genre != FOR_YOU:
         return state
     fitting = [g for g, x in GENRES.items() if g not in list(recent)[-3:]
@@ -155,7 +155,8 @@ def arrange(state: StationState, taste: Taste, rng: random.Random) -> Arrangemen
         parts[i] = choose([x for x in options if not banned_in(x, state.exclusions)] or [i], "part", taste, rng)
     # Several unusual instruments at once drown each other out, so they take turns: one song each
     extra = [i for i in state.instruments if not genre or i not in genre.instruments]
-    star = state.lead or (rng.choice(extra) if extra else "")
+    wanted = {i: w for i, w in state.balance if i in state.instruments}
+    star = state.lead or (rng.choices(list(wanted), list(wanted.values()))[0] if wanted else rng.choice(extra) if extra else "")
     playing = set(state.instruments) | names_in(" ".join(parts.values()))
     guests = [x for g in [n for n, _ in state.blend] or [state.genre] for x in GUESTS.get(g, []) if not names_in(x) & playing and not banned_in(x, state.exclusions)]
     voice = ""

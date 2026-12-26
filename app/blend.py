@@ -5,13 +5,14 @@ tempo in between and players from both, so everything else treats it like any ot
 """
 
 import math
+import random
 
 from .genres import FOR_YOU, GENRES, INSTRUMENT_GROUPS, INSTRUMENTS, OPPOSITES, Genre
 from .models import StationState
 
-MOST = 3        # more than this and the music model hears porridge
-LEAST = 0.15    # a smaller share than this is dropped
-IN_FRONT = 0.45 # an instrument with this much of the balance plays the tune
+MOST = 5        # on the mixer. One song only ever joins two: with more the music model loses the beat and the plot
+LEAST = 0.04    # a smaller share than this is dropped
+IN_FRONT = 0.6  # an instrument with this much of the balance plays the tune in every song. Otherwise they take turns
 BAND = 6
 FAR = 1.6      # tempos further apart than this are counted at half or double time
 Mix = tuple[tuple[str, float], ...]
@@ -48,7 +49,15 @@ def _band(mix: Mix) -> list[str]:
             one_bass = i in INSTRUMENT_GROUPS["Bass"] and any(x in INSTRUMENT_GROUPS["Bass"] for x in band)
             if i not in band and not one_bass:
                 band.append(i)
-    return band[:BAND]
+    band = band[:BAND]
+    # Many small shares leave no room for whoever holds it together, though most of the genres have them
+    for kind in ({"drums"}, set(INSTRUMENT_GROUPS["Bass"])):
+        has = [next((i for i in GENRES[g].instruments if i in kind), None) for g, _ in mix]
+        if not kind & set(band) and sum(w for (_, w), i in zip(mix, has) if i) > 0.5:
+            if len(band) == BAND:
+                band.remove([i for i in band if i != "drums"][-1])
+            band.append(next(i for i in has if i))
+    return band
 
 
 def merged(mix: Mix) -> Genre:
@@ -70,20 +79,27 @@ def merged(mix: Mix) -> Genre:
     return Genre([], _tempo(mix), parts[0].key, moods[:3], _band(mix), ", ".join([head, *(g.sound for g in (parts[1::-1] if even else parts[:2]))]), voice, detail)
 
 
-def led(state: StationState, recent, first: str = "") -> StationState:
+def led(state: StationState, recent, rng: random.Random | None = None, first: str = "") -> StationState:
     """The next song of a mix. One song seldom lands halfway: the music model follows whichever genre comes first.
-    So the genres take turns at the front, as often as the dot says, and the others colour it."""
-    shares = dict(state.blend)
+    So the genres take turns at the front, as often as the mixer says, each with one of the others for company."""
+    shares, rng = dict(state.blend), rng or random.Random(0)
     been = [g for g in recent if g in shares]
     first = first if first in shares else max(shares, key=lambda g: shares[g] * (len(been) + 1) - been.count(g))
-    if first == state.genre:
+    others = {g: w for g, w in shares.items() if g != first}
+    second = rng.choices(list(others), list(others.values()))[0]
+    if first == state.genre and len(shares) == 2:
         return state
-    rest = [(g, w) for g, w in state.blend if g != first]
-    mix = ((first, 0.55), *((g, round(0.45 * w / sum(x for _, x in rest), 2)) for g, w in rest))
+    part = round(min(0.85, max(0.55, shares[first] / (shares[first] + shares[second]))), 2)
+    mix = ((first, part), (second, round(1 - part, 2)))
     before, now = merged(state.blend), merged(mix)
     # What the listener set by hand stays
     new = {"blend": mix, "genre": first, "bpm": now.bpm if state.bpm == before.bpm else state.bpm, "key": now.key if state.key == before.key else state.key,
-           "instruments": tuple(now.instruments) if state.instruments == tuple(before.instruments) else state.instruments}
+           "moods": tuple(now.moods) if state.moods == tuple(before.moods) else state.moods}
+    if state.balance:
+        new["instruments"], new["lead"] = with_balance(now.instruments, state.balance)
+        new["instruments"] = tuple(i for i in new["instruments"] if i not in state.exclusions)
+    elif state.instruments == tuple(before.instruments):
+        new["instruments"] = tuple(now.instruments)
     return state.model_copy(update=new)
 
 

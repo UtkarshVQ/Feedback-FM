@@ -15,7 +15,8 @@ It leaves the ACE-Step checkout untouched and adjusts six things at runtime:
 5. /radio/song, which says when each line of a finished song is sung (ACE-Step can
    work this out, but only their GUI uses it), how loud the singing is throughout, and
    where to find the band without the singer.
-6. /radio/heard, which listens to a finished song for one instrument.
+6. /radio/heard, which listens to a finished song for one instrument. /radio/song also says
+   when each instrument can be heard, for the picture on the page.
 """
 
 import argparse
@@ -129,6 +130,7 @@ def _response_with_details(*, result, params, **kw):
         try:
             details.update(separate(path, band_file(path)))
             details["band"] = band_file(path)
+            details["parts"] = listen.parts(band_file(path))
         except Exception as e:
             errors.append(f"vocals: {e}")
         _song_details[path] = {**details, "error": "; ".join(errors) or None, "took_s": round(time.time() - start, 2)}

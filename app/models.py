@@ -157,6 +157,7 @@ class GeneratedSong(BaseModel):
     lyric_lines: list[dict] = []
     vocal_db: list[float] | None = None
     star_heard: float | None = None  # how clearly the instrument the song is built around can be heard, 0 to 1
+    parts: dict[str, list[float]] = {}  # how clearly each instrument is heard, every few seconds
     true_vocal_spans: list[tuple[float, float]] | None = None
 
 

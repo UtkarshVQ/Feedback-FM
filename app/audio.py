@@ -1,5 +1,6 @@
 """Small audio helpers shared by the mocks and the asset scripts."""
 
+import io
 from pathlib import Path
 
 import numpy as np
@@ -62,3 +63,13 @@ def soften(audio: np.ndarray, strength: float = 0.3) -> np.ndarray:
         cut = np.convolve(np.pad(cut, 1, mode="edge"), [0.25, 0.5, 0.25], "valid")
         z[:, band] *= 10 ** (-cut / 20)
     return istft(z, RATE, nperseg=1024)[1].T[: len(audio)]
+
+
+def as_mp3(path: Path) -> bytes:
+    """The song as an MP3 of high quality. One that already is goes out as it is."""
+    if path.suffix == ".mp3":
+        return path.read_bytes()
+    audio, rate = sf.read(path, always_2d=True, dtype="float32")
+    out = io.BytesIO()
+    sf.write(out, audio, rate, format="MP3", subtype="MPEG_LAYER_III", compression_level=0.1)
+    return out.getvalue()

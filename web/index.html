@@ -3,13 +3,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Feedback FM</title>
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%23ff3d7f'/><g fill='none' stroke='white' stroke-width='3'><circle cx='16' cy='16' r='3.5'/><circle cx='16' cy='16' r='9' opacity='.65'/></g></svg>">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><defs><linearGradient id='g'><stop stop-color='%23a24bff'/><stop offset='1' stop-color='%23ff4f8b'/></linearGradient></defs><rect width='32' height='32' rx='8' fill='%23090614'/><path d='M6 14.5v3M11 10v12M16 5.5v21M21 10v12M26 14.5v3' fill='none' stroke='url(%23g)' stroke-width='3' stroke-linecap='round'/></svg>">
 <script>{ const l = localStorage.look ?? "dark"; document.documentElement.dataset.look = l === "auto" ? matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark" : l }</script>
 <link rel="stylesheet" href="style.css">
 
 <body class="app" data-tab="air">
 <header>
-  <h1 aria-label="Feedback FM"><span aria-hidden="true"><i>F</i><i>e</i><i>e</i><i>d</i><i>b</i><i>a</i><i>c</i><i>k</i> <b>FM</b></span></h1>
+  <h1 aria-label="Feedback FM"><svg viewBox="55 0 2052 226" aria-hidden="true"><defs><linearGradient id="neon" gradientUnits="userSpaceOnUse" x1="60" y1="0" x2="2100" y2="0"><stop/><stop offset="1"/></linearGradient></defs><path class="tail" d="M70 112v0M100 110v5M129 104v17M172 90v45M196 92v40M220 78v67M240 64v95M261 51v122M286 34v156M316 70v84M340 90v45M356 81v62M380 70v83M1466 105v14M1490 96v33M1520 80v63M1544 72v81M1902 48v129M1926 63v98M1960 92v39M1986 85v54M2006 98v29M2029 102v21M2048 110v4M2070 112v0M2093 113v0"/><path d="M409 42v162M428 29v176M448 21v25M448 99v22M466 13v33M466 99v22M486 13v33M485 99v22M531 29v164M550 28v180M568 20v26M568 98v20M568 174v30M586 23v22M586 98v20M588 174v27M604 28v16M602 99v18M605 173v23M646 28v169M664 26v179M684 18v28M684 98v21M684 174v30M704 19v27M703 99v19M704 174v31M720 99v18M722 27v19M722 174v23M763 20v182M785 12v200M805 16v32M805 173v37M826 29v35M826 155v39M847 41v140M868 66v89M910 21v181M929 13v199M947 22v24M947 98v20M946 174v32M966 29v23M965 95v25M966 170v29M982 39v152M999 52v40M1001 123v57M1036 66v129M1056 41v160M1071 27v33M1076 114v21M1086 12v34M1096 113v22M1102 27v32M1116 41v162M1138 67v130M1175 51v121M1197 26v175M1218 16v34M1218 174v35M1239 20v31M1239 175v28M1260 29v39M1260 158v37M1297 20v181M1317 29v176M1336 71v75M1357 50v46M1357 120v48M1376 23v52M1376 137v60M1398 18v33M1398 162v37M1587 29v172M1610 16v195M1630 15v30M1630 98v23M1650 98v23M1650 27v18M1669 28v16M1670 98v22M1722 30v173M1742 16v193M1766 42v81M1786 71v65M1807 44v64M1831 15v196M1854 32v167"/></svg></h1>
   <button id="cast" class="pill" popovertarget="hosts" title="Choose who is on air, how they sound, or nobody at all"><i class="dot"></i><span id="onair">Connecting</span></button>
   <button id="gear" class="round" popovertarget="settings" aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24"><path class="line" d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle class="line" cx="15" cy="7" r="2"/><circle class="line" cx="9" cy="17" r="2"/></svg></button>
 </header>
@@ -22,6 +22,8 @@
     <div id="cover"><b id="covertitle"></b><button id="begin"><svg viewBox="0 0 24 24"><path d="M7 4v16l13-8z"/></svg>Start listening</button><span id="nowords">Instrumental</span></div>
     <button id="expand" aria-controls="sheet"><svg viewBox="0 0 24 24"><path class="line" d="M7 9l5-5 5 5M7 15l5 5 5-5"/></svg><span>All lyrics</span></button>
     <button id="follow" hidden>Back to the current line</button>
+    <button id="ready" hidden><i class="dot"></i><span></span><b>Play now</b></button>
+    <div id="players" aria-hidden="true"></div>
   </div>
   <div class="card chat">
   <div class="fold"><div>
@@ -41,10 +43,10 @@
 
 <section class="card tuner" data-panel="mixer">
   <div class="cardtop"><h3 id="station">The station</h3><button id="opendesign">Fine-tune</button></div>
-  <div class="mixbar"><div class="switch" role="radiogroup" aria-label="What to mix"><button role="radio" data-mix="genres">Genres</button><button role="radio" data-mix="instruments">Instruments</button></div>
-    <button id="opencorners" class="round" popovertarget="corners" aria-label="Choose what's on the mixer" title="Choose what's on the mixer"><svg viewBox="0 0 24 24"><path class="line" d="M12 3l8 5.5-3 10H7l-3-10z"/><circle cx="12" cy="12" r="2.2"/></svg></button></div>
-  <div class="pads"><div id="genrepad"></div><div id="bandpad" hidden></div></div>
-  <p id="shares" role="status"></p>
+  <div class="switch mixbar" role="radiogroup" aria-label="What to mix"><button role="radio" data-mix="genres">Genres</button><button role="radio" data-mix="instruments">Instruments</button></div>
+  <div class="mixer"><div id="ring"></div><div><ul id="faders"></ul><p id="mixnote" class="dim"></p></div></div>
+  <div id="choices" class="chips" role="group" aria-label="What goes in the mix"></div>
+  <div id="lock" hidden><button id="tunein" class="primary">Tune in</button><button id="putback" class="quiet">Put it back</button></div>
   <div class="own"><button id="newstation"><svg viewBox="0 0 24 24"><path class="line" d="M12 5v14M5 12h14"/></svg>Save this mix</button><div id="mine" class="chips" role="group" aria-label="Your stations"></div></div>
   <div id="edited" hidden><span class="dim">Changed since you saved it.</span> <button id="keepedits">Save changes</button></div>
 </section>
@@ -64,7 +66,6 @@
 <section class="card upnext" data-panel="queue">
   <h3>Coming up</h3>
   <ul id="queue" class="songs"></ul>
-  <div id="versions"></div>
   <details><summary>Saved songs <span id="savedcount"></span></summary><ul id="saved" class="songs"></ul></details>
 </section>
 
@@ -95,10 +96,12 @@
   <button data-tab="station"><svg viewBox="0 0 24 24"><path class="line" d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle class="line" cx="15" cy="7" r="2"/><circle class="line" cx="9" cy="17" r="2"/></svg>Station</button>
 </nav>
 
-<div id="corners" popover>
-  <h3 id="cornerstitle">Genres on the mixer</h3>
-  <p class="dim">These are the corners. Neighbours are the easiest to mix, and new ones join at the end.</p>
-  <div id="cornerlist" class="chips"></div>
+<div id="songmenu" popover role="menu">
+  <b id="menutitle"></b>
+  <button role="menuitem" id="menuqueue">Play after this one</button>
+  <a role="menuitem" id="menudownload" download>Download</a>
+  <button role="menuitem" id="menurename">Rename</button>
+  <button role="menuitem" id="menudelete">Delete</button>
 </div>
 
 <div id="hosts" popover>
@@ -119,6 +122,7 @@
     <h4>What it has learnt about you</h4>
     <p id="taste"></p>
     <button id="forget">Forget all of it</button>
+    <details><summary>Calibration</summary><label class="check"><input id="twotakes" type="checkbox"> Make two takes of a song when there is time, and ask me which is better</label><div id="versions"></div></details>
     <details><summary>Under the hood</summary><p id="livenote" class="dim"></p><dl id="numbers"></dl></details>
   </div>
 </div>

@@ -31,3 +31,14 @@ export function wear(genre, second) {
     document.documentElement.style.setProperty(i ? "--h2" : "--h", worn[i]);
   });
 }
+
+// Every instrument has its own ink, on the mixer and on the stage, and a range of sound (in Hz) where it can be heard
+const INKS = {
+  vocals: [350, 300, 3400], drums: [85, 5000, 12000], percussion: [60, 6000, 13000], timpani: [40, 60, 220], bass: [290, 45, 240], "upright bass": [275, 45, 260], "synth bass": [310, 40, 200],
+  piano: [230, 260, 2200], "electric piano": [200, 220, 1600], organ: [20, 250, 2600], clavinet: [120, 500, 3000], accordion: [5, 350, 3200], "acoustic guitar": [65, 300, 3000], "electric guitar": [28, 250, 3600], guitar: [45, 280, 3200], "pedal steel": [175, 400, 3000],
+  banjo: [105, 700, 4500], synth: [165, 500, 6000], "synth pads": [195, 200, 1500], vocoder: [325, 300, 3000], strings: [250, 500, 4500], saxophone: [50, 350, 2600], trumpet: [75, 600, 4500], horns: [55, 350, 3500], brass: [35, 300, 3500], flute: [150, 800, 5000], tuba: [265, 50, 350], harmonica: [135, 600, 4000],
+};
+export const hueOfInstrument = name => INKS[name]?.[0] ?? huesOf(name)[0];
+export const rangeOf = name => INKS[name]?.slice(1) ?? [300, 4000];
+// The longest names first, so an upright bass isn't a bass as well
+export const instrumentsIn = words => Object.keys(INKS).sort((a, b) => b.length - a.length).filter(n => { const name = new RegExp(`\\b${n.replace(/s$/, "")}`, "gi"), there = name.test(words); words = words.replace(name, "_"); return there; });

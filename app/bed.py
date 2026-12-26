@@ -1,10 +1,12 @@
 """The music under the RJs: the old song carries on without its singer, quietly, while they talk."""
 
 import numpy as np
+from scipy.signal import butter, sosfilt
 
 from .analysis import SongAnalysis
 from .audio import RATE
 
+MUFFLE_HZ = 1400       # above this the band mostly disappears under the RJs
 JOIN_S = 0.03          # tiny crossfades where audio is joined on a bar line
 SING_OUT_S = 0.6       # how fast the singer fades
 BED_DB = -15
@@ -38,32 +40,76 @@ def _level(audio: np.ndarray) -> float:
     return 10 * np.log10(float((audio**2).mean()) + 1e-10) if len(audio) else -100.0
 
 
-def _band_bars(band: np.ndarray, a: SongAnalysis, at: float, count: int) -> np.ndarray:
-    """`count` bars of the band alone, starting at `at`.
+def _spectrum(mono: np.ndarray, t: float, n: int = 4096) -> np.ndarray:
+    """How strong each band of pitches is at this moment, in tens of dB."""
+    piece = mono[max(0, int(t * RATE)):][:n]
+    power = np.abs(np.fft.rfft(np.pad(piece, (0, n - len(piece))) * np.hanning(n))) ** 2
+    bins = np.clip((np.geomspace(60, 9000, 37) / RATE * n).astype(int), 1, n // 2)
+    return np.array([np.log10(power[a: max(a + 1, b)].sum() + 1e-6) for a, b in zip(bins, bins[1:])])
 
-    If the song dies away or runs out, bars from just before `at` are looped.
-    """
+
+def _fits(band: np.ndarray, grid: list[tuple[float, float]]) -> np.ndarray:
+    """How well bar j follows bar i, for every two bars: 1 and more is natural, 0 and less is not.
+
+    It does if the bar before j sounds like i, and if the sound does not leap from the end of i to the start of j."""
+    mono = band.mean(axis=1)
+    whole = np.array([np.ravel([_spectrum(mono, t) for t in np.linspace(x, y, 9)[:-1]]) for x, y in grid])
+    whole -= whole.mean(axis=0)
+    whole -= whole.mean(axis=1, keepdims=True)
+    whole /= np.linalg.norm(whole, axis=1, keepdims=True) + 1e-9
+    alike = np.full((len(grid), len(grid)), -1.0)
+    alike[:, 1:] = (whole @ whole.T)[:, :-1]
+    ends, starts = np.array([_spectrum(mono, y - 0.35, 15435) for _, y in grid]), np.array([_spectrum(mono, x, 15435) for x, _ in grid])
+    leap = np.abs(ends[:, None] - starts[None]).mean(axis=2)
+    usual = np.diag(leap, 1)
+    return alike - (leap - np.median(usual)) / (np.std(usual) + 0.05) * 0.4 if len(usual) else alike
+
+
+def _route(good: list[bool], fits: np.ndarray, first: int, count: int) -> list[int]:
+    """Which bars to play: straight on for as long as the song does, and then from the place that follows most naturally."""
+    route, jumps = [], []
+    runs = [next((k for k in range(j, len(good)) if not good[k]), len(good)) - j for j in range(len(good))]
+    i = first
+    while len(route) < count:
+        if i < len(good) and good[i]:
+            route.append(i)
+            i += 1
+            continue
+        choices = []
+        for early in range(max(1, min(3, len(route)))):  # leaving a bar or two before the end may fit better
+            last = route[-1 - early] if route else min(first, len(good)) - 1
+            for j in range(len(good)):
+                if runs[j] and last >= 0 and j != last + 1:
+                    room = min(runs[j], 6, count - len(route) + early) / min(6, count - len(route) + early)
+                    choices.append((fits[last, j] + 1.2 * room - 0.6 * jumps.count(j) - 0.1 * early, -early, j))
+        if not choices:  # nothing but quiet bars
+            return (route or [max(0, min(first, len(good) - 1))]) * count
+        _, early, i = max(choices)
+        route = route[:early] if early else route
+        jumps.append(i)
+    return route[:count]
+
+
+def _band_bars(band: np.ndarray, a: SongAnalysis, at: float, count: int) -> np.ndarray:
+    """`count` bars of the band alone, starting at `at` and carrying on as the song does.
+
+    If the song dies away or runs out, it goes on from an earlier bar that fits."""
     bars = np.asarray(a.bars)
     step = float(np.median(np.diff(bars))) if len(bars) > 1 else 240 / a.bpm
-    grid = [(x, y) for x, y in zip(bars, bars[1:])] or [(a.start + i * step, a.start + (i + 1) * step) for i in range(int((a.end - a.start) / step))]
-    usual = np.median([_level(_cut(band, x, y)) for x, y in grid]) if grid else -20
-    good = [g for g in grid if _level(_cut(band, *g)) > usual - WEAK_DB] or grid
-    ahead = []
-    for g in grid:
-        if g[0] >= at - 0.05:
-            if g not in good:
-                break
-            ahead.append(g)
-    ahead = ahead[:count]
-    if len(ahead) < count:
-        behind = [g for g in good if g[1] <= at + 0.05]
-        size = next((n for n in (8, 4, 2, 1) if n <= len(behind) and n <= count), 0)
-        loop = behind[-size:] if size else (ahead or good or [(at, at + step)])
-        missing = count - len(ahead)
-        # Finish on the end of the loop, so it leads naturally into whatever follows
-        repeats = (loop * (missing // len(loop) + 1))
-        ahead = ahead + repeats[-missing:] if len(repeats) % len(loop) == 0 else ahead + repeats[:missing]
-    return _join([(band, *g) for g in ahead])
+    grid = [(x, y) for x, y in zip(bars, bars[1:])] or [(a.start + i * step, a.start + (i + 1) * step) for i in range(max(1, int((a.end - a.start) / step)))]
+    if a.end - grid[-1][1] >= step * 0.9:
+        grid.append((grid[-1][1], grid[-1][1] + step))
+    # Between two bars the talk may start anywhere: play up to the next bar line first
+    first = next((i for i, g in enumerate(grid) if g[0] >= at - 0.05), len(grid))
+    levels = [_level(_cut(band, x, y)) for x, y in grid]
+    good = [v > np.median(levels) - WEAK_DB for v in levels]
+    lead_in = [(band, at, grid[first][0])] if first < len(grid) and 0.05 < grid[first][0] - at < step * 1.5 else [(band, at, grid[-1][1])] if first == len(grid) and grid[-1][1] - at > 0.2 else []
+    return _join([*lead_in, *((band, *grid[i]) for i in _route(good, _fits(band, grid), first, count))])
+
+
+def _muffled(audio: np.ndarray) -> np.ndarray:
+    """As if through a wall, which leaves room for a voice."""
+    return sosfilt(butter(2, MUFFLE_HZ, fs=RATE, output="sos"), audio, axis=0)
 
 
 def _smooth(t: np.ndarray, start: float, end: float) -> np.ndarray:
@@ -73,7 +119,7 @@ def _smooth(t: np.ndarray, start: float, end: float) -> np.ndarray:
 
 
 def bed(song: np.ndarray, band: np.ndarray | None, a: SongAnalysis, out_at: float, seconds: float) -> np.ndarray:
-    """The song carrying on without its singer, quietly, while the RJs talk. Its last bars go round if it runs out."""
+    """The song carrying on without its singer, quietly, while the RJs talk."""
     n = int(seconds * RATE)
     if band is not None and band.shape[1] == 6:  # saved by an older version, in three parts
         band = band[:, 0:2] + band[:, 2:4] + band[:, 4:6]
@@ -87,5 +133,6 @@ def bed(song: np.ndarray, band: np.ndarray | None, a: SongAnalysis, out_at: floa
     out = np.pad(out[:n], ((0, max(0, n - len(out))), (0, 0)))
     at = np.arange(n) / RATE
     down = _smooth(at, 0, CALM_S)
+    out = out + (_muffled(out) - out) * (0.8 * down)[:, None]
     gone = _smooth(at, seconds - 2.5, seconds)  # makes room for the next song
     return out * a.gain * (10 ** ((BED_DB * down - 14 * gone) / 20))[:, None]

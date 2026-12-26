@@ -131,9 +131,7 @@ async def test_correction_drops_old_songs_and_is_heard_in_the_next_one(make):
     assert reply["changes"] and reply["lines"] and s.queue == [] and s.metrics.discarded == 2
     await until(lambda: s.now.track.state.genre == "metal" and s.now.track.source == "new")
     assert s.now.track.id not in old
-    assert s.providers.music.requests[2].seconds <= 75  # a short first song, to arrive sooner
-    c = s.corrections[0]
-    assert c.ack_s < 0.5 and 20 <= c.audible_s < 75
+    assert s.corrections[0].ack_s < 0.5
     assert s.metrics.dead_air_s == 0
 
 
@@ -188,14 +186,60 @@ async def test_more_like_this_and_keep_vibe_stop_the_wandering(make):
     assert s._hold == float("inf")
 
 
-async def test_a_song_that_just_started_gets_a_fair_go(make):
+async def test_a_change_never_cuts_a_song_short_but_says_when_it_is_ready(make):
     s = await make(second_versions=False)
     await until(lambda: len(s.queue) == 2)
     s.next()
-    began = s.now.began
+    song = s.now.track
+    assert s.snapshot()["ready"] is None
     await s.say("switch to metal")
+    await until(lambda: s.snapshot()["ready"])
+    ready = s.snapshot()["ready"]
+    assert s.now.track is song and events(s, "ready")[0]["title"] == ready["title"]
     await until(lambda: s.coming, 300)
-    assert s.coming["at"] - began >= station_module.MIN_PLAY_S - 0.5
+    assert s.coming["track"].id == ready["id"] and s.coming["at"] >= s.now.when(song.analysis.end - 20)
+    s.request(ready["title"])  # or at once, if they press the button
+    assert s.now.track.id == ready["id"] and s.snapshot()["ready"] is None
+
+
+async def test_songs_can_be_lined_up_in_order(make):
+    s = await make(second_versions=False)
+    await until(lambda: len(s.queue) == 2)
+    made = list(s.queue)
+    assert s.queue_up("Last Exit Open") and s.queue_up("Turn It Up for Me")
+    assert [t.title for t in s.queue[:2]] == ["Last Exit Open", "Turn It Up for Me"] and s.queue[2:] == made
+    assert s.queue_up(s.now.track.title) is None
+    await s.say("switch to metal")  # new songs change, the ones they picked stay
+    assert [t.title for t in s.queue] == ["Last Exit Open", "Turn It Up for Me"]
+    s.next()
+    assert s.now.track.title == "Last Exit Open"
+
+
+async def test_a_song_whose_singer_ran_out_of_words_is_made_again(make, monkeypatch):
+    monkeypatch.setattr(station_module, "lost_words", lambda lines, n=iter([True]): next(n, False))
+    s = await make(second_versions=False)
+    await until(lambda: s.queue)
+    first, again = s.providers.music.requests[:2]
+    assert again.lyrics == first.lyrics and again.seed != first.seed and again.seconds < first.seconds
+    assert s.metrics.rejected == 1 and events(s, "rejected")[0]["why"] == station_module.OUT_OF_WORDS
+
+
+async def test_a_talk_waits_for_the_live_voice_instead_of_another_one(make):
+    live = FakeLive(lambda host, said: [])
+    s = await make(live=live, second_versions=False)
+    await until(lambda: s.queue)
+    live.ready, old, new = False, s.now.track, s.queue[0]
+    change = station_module.plan_talk(old.analysis, new.analysis)
+    for _ in range(station_module.PUT_OFF):
+        assert await s._make_join(old, new, change, "break") is None
+    assert (await s._make_join(old, new, change, "break")).voices  # it can't stay away for ever
+
+
+async def test_two_takes_are_for_calibration_only(make, tmp_path):
+    s = await make()
+    assert not s.second_versions and not s.snapshot()["two_takes"]
+    s.set_two_takes(True)
+    assert Station(s.providers, folder=tmp_path).second_versions
 
 
 # ---- the listener at the controls ----
@@ -284,7 +328,7 @@ async def test_language_failure_falls_back_to_the_rules(make):
 
 
 async def test_second_versions_only_when_the_buffer_is_full_and_ratings_count(make):
-    s = await make(FakeMusic(5))
+    s = await make(FakeMusic(5), second_versions=True)
     await until(lambda: s.queue and s.queue[0].other)
     assert len(s.queue) == 2 and s.providers.music.requests[2].lyrics == s.providers.music.requests[0].lyrics
     first, second = s.queue[0], s.queue[0].other
@@ -293,7 +337,7 @@ async def test_second_versions_only_when_the_buffer_is_full_and_ratings_count(ma
 
 
 async def test_a_correction_wins_over_a_second_version(make):
-    s = await make(FakeMusic(20))
+    s = await make(FakeMusic(20), second_versions=True)
     await until(lambda: len(s.providers.music.requests) == 3)
     await s.say("switch to metal")
     await until(lambda: s.queue)
@@ -505,12 +549,12 @@ async def test_says_when_another_song_has_to_come_first(make):
     song = s.now.track
     s.seek(song.id, 5)
     reply = await s.say("switch to metal")
-    assert not reply["arrives"]["another_first"] and 20 < reply["arrives"]["in_s"] < 60
+    assert not reply["arrives"]["another_first"] and reply["arrives"]["in_s"] == pytest.approx(s.now.when(song.analysis.end) - s.air(), abs=3)
     s.seek(song.id, song.analysis.end - 12)
     reply = await s.say("switch to jazz")
     assert reply["arrives"]["another_first"] and any(reply["lines"][-1]["text"].endswith(x) for x in station_module.MEANWHILE)
     await until(lambda: s.now.track.source == "saved", 60)  # the song till then
-    await until(lambda: s.now.track.state.genre == "jazz" and s.now.track.source == "new", 100)
+    await until(lambda: s.now.track.state.genre == "jazz" and s.now.track.source == "new", 400)
     assert s.metrics.dead_air_s == 0
 
 
