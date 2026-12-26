@@ -63,7 +63,15 @@ async def test_rate_limits_give_it_a_rest():
     for _ in range(3):
         with pytest.raises(RateLimited):
             await g.interpret("x", StationState(), Context())
-    assert len(seen) == 1  # doesn't keep knocking
+    assert len(seen) == 2  # both models once, and then it doesn't keep knocking
+
+
+async def test_the_other_model_takes_over_when_the_main_one_is_used_up():
+    seen = []
+    g = gemini(429, {"title": "Leave the Kettle On", "lyrics": GOOD, "names_real_people": False}, seen=seen)
+    for _ in range(2):
+        assert (await g.write_lyrics(StationState(), 75, 1)).text
+    assert [json.loads(r.content)["model"] == g.model for r in seen] == [True, False, False]
 
 
 @pytest.mark.parametrize("answer", [500, 403, "not json", "[]"])

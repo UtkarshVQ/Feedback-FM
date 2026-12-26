@@ -1,6 +1,6 @@
 """Record an evening for the demo: real requests, the live RJ's answers, and the songs that came of them.
 
-    .venv/Scripts/python scripts/record_demo.py            # about 15 minutes; needs the music server on port 8001 and a Gemini key
+    .venv/Scripts/python scripts/record_demo.py            # about 20 minutes; needs the music server on port 8001 and a Gemini key
     .venv/Scripts/python scripts/record_demo.py --music http://127.0.0.1:8002
 
 Writes demo/recording/ (audio and recording.json). Carries on where it left off if it is stopped; delete
@@ -28,6 +28,7 @@ from app.audio import RATE  # noqa: E402
 from app.genres import GENRES  # noqa: E402
 from app.models import StatePatch  # noqa: E402
 from app.providers.base import ProviderError  # noqa: E402
+from app.providers.mock_language import MockLanguage  # noqa: E402
 from app.providers.live import RATE as VOICE_RATE  # noqa: E402
 from app.state import apply_patch  # noqa: E402
 from app.station import EVERYTHING, Playing, Station  # noqa: E402
@@ -54,6 +55,12 @@ def keep(sound: np.ndarray, rate: int, name: str) -> dict:
     return {"id": name, "url": f"/audio/{name}.mp3", "seconds": round(len(sound) / rate, 2)}
 
 
+class NoStock(MockLanguage):
+    """In place of the stock lyrics: a demo song is written for the request, or tried again."""
+    async def write_lyrics(self, *a, **kw):
+        raise ProviderError("Gemini wrote no lyrics")
+
+
 class Recorder:
     def __init__(self, music: str, folder: Path):
         os.environ["ACESTEP_URL"], os.environ["MUSIC_PROVIDER"] = music, "acestep"
@@ -62,6 +69,7 @@ class Recorder:
         self.st = Station(config.load_providers(), folder=folder, state=BASE, second_versions=False, rjs=[hosts.HOSTS["rakim"]])
         if not self.st.providers.live:
             sys.exit("The demo needs the live voice: put a Gemini key in .env.")
+        self.st.backup_language = NoStock()
         self.st.songs_folder.mkdir(parents=True)
         self.tape = json.loads(CARD.read_text(encoding="utf-8")) if CARD.exists() else {"songs": [], "requests": [], "breaks": []}
         self.saved = {t.title: t for t in self.st.library.fallbacks}
@@ -105,6 +113,8 @@ class Recorder:
         st.state, st.queue, st.history, st._awaited, st._intro = BASE, [], [], None, None
         st._talk.clear()
         for _ in range(4):
+            self.on(st._as_track(self.saved[SHELF[0]]))  # just started, so the RJ can truthfully say theirs is next
+            st.metrics.making_s, st.leave_now = [], False
             events = st.subscribe()
             events._maxsize = 0
             reply = await self.patiently(self.answered, text)
@@ -145,7 +155,13 @@ class Recorder:
         new = st._as_track(self.saved[SHELF[0]])
         new = type(new)(**{**new.__dict__, "title": before["title"], "played_as": new.played_as.model_copy(update={"genre": before["genre"]})})
         change = plan_talk(track.analysis, new.analysis).model_copy(update={"in_at": before["start"]})
-        join = await self.patiently(st._make_join, track, new, change, "break")
+        for _ in range(4):
+            join = await self.patiently(st._make_join, track, new, change, "break")
+            words = " ".join(v["text"] for v in join.voices).lower()
+            if before["title"].lower() in words and "button" not in words and "space bar" not in words:  # the demo has none
+                break
+        else:
+            raise SystemExit(f"No usable chat before {before['title']}. Run this again.")
         sound, _ = sf.read(join.path, always_2d=True)
         self.tape["breaks"].append({"after": self.id_of(after), "before": before["id"], "change": change.model_dump(), "join": keep(sound, RATE, name), "voices": self.voices(join.voices, f"{name}_voice")})
         self.write()
@@ -167,9 +183,10 @@ class Recorder:
         if "hello" not in self.tape:
             self.tape["hello"] = self.voices(await self.patiently(self.st._perform, "welcome", []), "hello")
         by_text = {r["text"]: next(s for s in self.tape["songs"] if s["id"] == r["song"]) for r in self.tape["requests"]}
-        if len(self.tape["breaks"]) < 1:
+        made = {b["join"]["id"] for b in self.tape["breaks"]}
+        if "chat0" not in made:
             await self.chat("Sun on My Side", by_text[REQUESTS[6][0]], ["rakim"], "chat0")
-        if len(self.tape["breaks"]) < 2:
+        if "chat1" not in made:
             await self.chat("Last Exit Open", by_text[REQUESTS[0][0]], ["rakim", "luna"], "chat1")
         self.st.state, self.st.rjs, self.st.queue, self.st.history = BASE, [hosts.HOSTS["rakim"]], [], []
         genres = sorted({s["genre"] for s in self.tape["songs"]}, key=list(GENRES).index)

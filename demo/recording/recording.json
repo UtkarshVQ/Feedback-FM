@@ -1,0 +1,3360 @@
+{
+ "songs": [
+  {
+   "id": "shelf0",
+   "title": "Turn It Up for Me",
+   "url": "/audio/shelf0.mp3",
+   "source": "new",
+   "genre": "pop",
+   "seconds": 71.511,
+   "gain": 0.683,
+   "bpm": 115.99,
+   "bpm_confidence": 0.95,
+   "key": "C major",
+   "key_confidence": 0.63,
+   "asked_bpm": 116,
+   "asked_key": "C major",
+   "vocals": [
+    [
+     0.002375,
+     63.5
+    ]
+   ],
+   "lines": [
+    {
+     "text": "Friday came in through the kitchen door",
+     "start": 2.7,
+     "end": 6.06
+    },
+    {
+     "text": "Shoes in my hand on a checkered floor",
+     "start": 7.0,
+     "end": 9.92
+    },
+    {
+     "text": "You had that look like you knew the song",
+     "start": 11.0,
+     "end": 14.22
+    },
+    {
+     "text": "I had the feeling the whole day long",
+     "start": 15.0,
+     "end": 19.0
+    },
+    {
+     "text": "One more minute, one more light",
+     "start": 19.0,
+     "end": 23.12
+    },
+    {
+     "text": "Don't you let it go tonight",
+     "start": 23.12,
+     "end": 27.58
+    },
+    {
+     "text": "Turn it up, turn it up for me",
+     "start": 29.04,
+     "end": 32.18
+    },
+    {
+     "text": "Every little heartbeat on repeat",
+     "start": 32.18,
+     "end": 36.16
+    },
+    {
+     "text": "If the whole world stops, we'll keep the beat",
+     "start": 37.48,
+     "end": 39.94
+    },
+    {
+     "text": "Turn it up, turn it up for me",
+     "start": 40.82,
+     "end": 44.58
+    },
+    {
+     "text": "Turn it up, turn it up for me",
+     "start": 45.32,
+     "end": 49.1
+    },
+    {
+     "text": "Every little heartbeat on repeat",
+     "start": 49.1,
+     "end": 53.04
+    },
+    {
+     "text": "If the whole world stops, we'll keep the beat",
+     "start": 53.98,
+     "end": 56.52
+    },
+    {
+     "text": "Turn it up, turn it up for me",
+     "start": 57.44,
+     "end": 61.9
+    }
+   ],
+   "lyrics": "[Intro]\n\n[Verse 1]\nFriday came in through the kitchen door\nShoes in my hand on a checkered floor\nYou had that look like you knew the song\nI had the feeling the whole day long\n\n[Pre-Chorus]\nOne more minute, one more light\nDon't you let it go tonight\n\n[Chorus]\nTurn it up, turn it up for me\nEvery little heartbeat on repeat\nIf the whole world stops, we'll keep the beat\nTurn it up, turn it up for me\n\n[Chorus]\nTurn it up, turn it up for me\nEvery little heartbeat on repeat\nIf the whole world stops, we'll keep the beat\nTurn it up, turn it up for me\n\n[Outro]",
+   "saved": false,
+   "requested": false,
+   "liked": null,
+   "band": "",
+   "other": null,
+   "start": 0.002
+  },
+  {
+   "id": "shelf1",
+   "title": "Slow Elevator",
+   "url": "/audio/shelf1.mp3",
+   "source": "new",
+   "genre": "chill rap",
+   "seconds": 134.952,
+   "gain": 0.725,
+   "bpm": 85.01,
+   "bpm_confidence": 0.93,
+   "key": "G minor",
+   "key_confidence": 0.01,
+   "asked_bpm": 86,
+   "asked_key": "D minor",
+   "vocals": [
+    [
+     10.3,
+     90.3
+    ],
+    [
+     103.1,
+     108.6
+    ],
+    [
+     119.9,
+     124.1
+    ],
+    [
+     126.0,
+     126.6
+    ]
+   ],
+   "lines": [
+    {
+     "text": "Window seat, city going by in gold",
+     "start": 11.18,
+     "end": 13.82
+    },
+    {
+     "text": "Coffee in my left hand, half of it cold",
+     "start": 13.82,
+     "end": 16.46
+    },
+    {
+     "text": "Phone on silent, let the morning unfold",
+     "start": 16.46,
+     "end": 19.24
+    },
+    {
+     "text": "Used to run for every train, now I do what I'm told",
+     "start": 19.24,
+     "end": 22.02
+    },
+    {
+     "text": "By the weather, by the feeling, by the lean of the light",
+     "start": 22.02,
+     "end": 24.76
+    },
+    {
+     "text": "Had a hundred plans, kept one, and I'm keeping it tight",
+     "start": 24.76,
+     "end": 27.62
+    },
+    {
+     "text": "Mama said slow down, you'll arrive just right",
+     "start": 27.62,
+     "end": 30.58
+    },
+    {
+     "text": "So I'm taking the stairs in my head tonight",
+     "start": 30.58,
+     "end": 33.36
+    },
+    {
+     "text": "Slow elevator, take me up easy",
+     "start": 33.36,
+     "end": 36.42
+    },
+    {
+     "text": "No rush, no rush, let the evening keep me",
+     "start": 36.42,
+     "end": 50.72
+    },
+    {
+     "text": "Slow elevator, floor by floor",
+     "start": 50.72,
+     "end": 53.26
+    },
+    {
+     "text": "I'm not chasing it anymore",
+     "start": 53.26,
+     "end": 56.0
+    },
+    {
+     "text": "Same old corner, new paint on the door",
+     "start": 56.0,
+     "end": 58.82
+    },
+    {
+     "text": "Guy who sells oranges knows what I came for",
+     "start": 58.82,
+     "end": 61.76
+    },
+    {
+     "text": "Two for a dollar and he throws in one more",
+     "start": 61.76,
+     "end": 64.46
+    },
+    {
+     "text": "Says you look a little lighter than you looked before",
+     "start": 64.46,
+     "end": 67.14
+    },
+    {
+     "text": "Maybe I am, maybe I put something down",
+     "start": 67.14,
+     "end": 70.18
+    },
+    {
+     "text": "Carried it for years all over this town",
+     "start": 70.94,
+     "end": 73.02
+    },
+    {
+     "text": "Turns out the sky doesn't fall, turns out the ground",
+     "start": 73.02,
+     "end": 76.16
+    },
+    {
+     "text": "Holds you up fine when you're not running round",
+     "start": 76.4,
+     "end": 78.58
+    },
+    {
+     "text": "Slow elevator, take me up easy",
+     "start": 78.58,
+     "end": 81.56
+    },
+    {
+     "text": "No rush, no rush, let the evening keep me",
+     "start": 81.56,
+     "end": 84.52
+    },
+    {
+     "text": "Slow elevator, floor by floor",
+     "start": 84.52,
+     "end": 87.08
+    },
+    {
+     "text": "I'm not chasing it anymore",
+     "start": 87.08,
+     "end": 90.06
+    }
+   ],
+   "lyrics": "[Intro]\n\n[Verse 1 - rap]\nWindow seat, city going by in gold\nCoffee in my left hand, half of it cold\nPhone on silent, let the morning unfold\nUsed to run for every train, now I do what I'm told\nBy the weather, by the feeling, by the lean of the light\nHad a hundred plans, kept one, and I'm keeping it tight\nMama said slow down, you'll arrive just right\nSo I'm taking the stairs in my head tonight\n\n[Chorus]\nSlow elevator, take me up easy\nNo rush, no rush, let the evening keep me\nSlow elevator, floor by floor\nI'm not chasing it anymore\n\n[Verse 2 - rap]\nSame old corner, new paint on the door\nGuy who sells oranges knows what I came for\nTwo for a dollar and he throws in one more\nSays you look a little lighter than you looked before\nMaybe I am, maybe I put something down\nCarried it for years all over this town\nTurns out the sky doesn't fall, turns out the ground\nHolds you up fine when you're not running round\n\n[Chorus]\nSlow elevator, take me up easy\nNo rush, no rush, let the evening keep me\nSlow elevator, floor by floor\nI'm not chasing it anymore\n\n[Outro]",
+   "saved": false,
+   "requested": false,
+   "liked": null,
+   "band": "",
+   "other": null,
+   "start": 0.0
+  },
+  {
+   "id": "shelf2",
+   "title": "Carry Me Over",
+   "url": "/audio/shelf2.mp3",
+   "source": "new",
+   "genre": "drum and bass",
+   "seconds": 134.515,
+   "gain": 0.558,
+   "bpm": 167.98,
+   "bpm_confidence": 0.87,
+   "key": "F minor",
+   "key_confidence": 0.5,
+   "asked_bpm": 174,
+   "asked_key": "F minor",
+   "vocals": [
+    [
+     11.3,
+     50.4
+    ],
+    [
+     52.0,
+     56.4
+    ],
+    [
+     57.8,
+     61.1
+    ],
+    [
+     63.5,
+     109.4
+    ],
+    [
+     111.1,
+     120.8
+    ],
+    [
+     123.5,
+     126.4
+    ]
+   ],
+   "lines": [
+    {
+     "text": "Streetlights bend on the water",
+     "start": 12.2,
+     "end": 13.48
+    },
+    {
+     "text": "Rain in the morning air",
+     "start": 13.48,
+     "end": 15.72
+    },
+    {
+     "text": "I was a stone, I was sinking",
+     "start": 16.34,
+     "end": 18.42
+    },
+    {
+     "text": "You were already there",
+     "start": 20.08,
+     "end": 22.48
+    },
+    {
+     "text": "Hold on, hold on",
+     "start": 22.48,
+     "end": 27.82
+    },
+    {
+     "text": "I can feel the tide",
+     "start": 27.82,
+     "end": 31.26
+    },
+    {
+     "text": "Carry me over, carry me through",
+     "start": 33.48,
+     "end": 36.1
+    },
+    {
+     "text": "All of the rivers are running to you",
+     "start": 36.1,
+     "end": 39.28
+    },
+    {
+     "text": "Lighter than air now, nothing to lose",
+     "start": 39.68,
+     "end": 40.68
+    },
+    {
+     "text": "Carry me over, carry me through",
+     "start": 41.88,
+     "end": 43.58
+    },
+    {
+     "text": "Miles of night behind us",
+     "start": 68.52,
+     "end": 71.1
+    },
+    {
+     "text": "Sky going silver and wide",
+     "start": 71.1,
+     "end": 72.86
+    },
+    {
+     "text": "Everything heavy is falling",
+     "start": 73.8,
+     "end": 76.28
+    },
+    {
+     "text": "Off at the turn of the tide",
+     "start": 76.28,
+     "end": 79.32
+    },
+    {
+     "text": "Hold on, hold on",
+     "start": 81.04,
+     "end": 85.08
+    },
+    {
+     "text": "I can feel the tide",
+     "start": 85.08,
+     "end": 90.44
+    },
+    {
+     "text": "Carry me over, carry me through",
+     "start": 93.18,
+     "end": 96.08
+    },
+    {
+     "text": "All of the rivers are running to you",
+     "start": 96.08,
+     "end": 99.32
+    },
+    {
+     "text": "Lighter than air now, nothing to lose",
+     "start": 100.28,
+     "end": 101.96
+    },
+    {
+     "text": "Carry me over, carry me through",
+     "start": 101.96,
+     "end": 104.54
+    }
+   ],
+   "lyrics": "[Intro]\n\n[Verse 1]\nStreetlights bend on the water\nRain in the morning air\nI was a stone, I was sinking\nYou were already there\n\n[Build]\nHold on, hold on\nI can feel the tide\n\n[Chorus]\nCarry me over, carry me through\nAll of the rivers are running to you\nLighter than air now, nothing to lose\nCarry me over, carry me through\n\n[Instrumental Break]\n\n[Verse 2]\nMiles of night behind us\nSky going silver and wide\nEverything heavy is falling\nOff at the turn of the tide\n\n[Build]\nHold on, hold on\nI can feel the tide\n\n[Chorus]\nCarry me over, carry me through\nAll of the rivers are running to you\nLighter than air now, nothing to lose\nCarry me over, carry me through\n\n[Outro]",
+   "saved": false,
+   "requested": false,
+   "liked": null,
+   "band": "",
+   "other": null,
+   "start": 0.002
+  },
+  {
+   "id": "shelf3",
+   "title": "Last Exit Open",
+   "url": "/audio/shelf3.mp3",
+   "source": "new",
+   "genre": "rock",
+   "seconds": 145.992,
+   "gain": 0.546,
+   "bpm": 128.0,
+   "bpm_confidence": 0.94,
+   "key": "E major",
+   "key_confidence": 0.92,
+   "asked_bpm": 128,
+   "asked_key": "E major",
+   "vocals": [
+    [
+     9.6,
+     19.7
+    ],
+    [
+     20.7,
+     23.6
+    ],
+    [
+     25.4,
+     58.1
+    ],
+    [
+     62.0,
+     64.7
+    ],
+    [
+     65.9,
+     68.4
+    ],
+    [
+     69.5,
+     72.2
+    ],
+    [
+     73.2,
+     76.0
+    ],
+    [
+     77.9,
+     140.9
+    ]
+   ],
+   "lines": [
+    {
+     "text": "Headlights on the county line",
+     "start": 10.6,
+     "end": 12.16
+    },
+    {
+     "text": "Your old jacket next to mine",
+     "start": 12.16,
+     "end": 15.9
+    },
+    {
+     "text": "We said a year, we stayed for ten",
+     "start": 16.68,
+     "end": 19.56
+    },
+    {
+     "text": "I can't hear that clock again",
+     "start": 19.56,
+     "end": 23.36
+    },
+    {
+     "text": "And the radio's breaking up",
+     "start": 23.36,
+     "end": 28.5
+    },
+    {
+     "text": "But I know every word",
+     "start": 28.5,
+     "end": 30.5
+    },
+    {
+     "text": "Take the last exit open",
+     "start": 34.09,
+     "end": 37.42
+    },
+    {
+     "text": "Leave the porch light on",
+     "start": 38.2,
+     "end": 40.98
+    },
+    {
+     "text": "We were never broken",
+     "start": 40.98,
+     "end": 44.7
+    },
+    {
+     "text": "We were only gone too long",
+     "start": 45.24,
+     "end": 48.66
+    },
+    {
+     "text": "Take the last exit open",
+     "start": 48.66,
+     "end": 52.6
+    },
+    {
+     "text": "Drive until it's dawn",
+     "start": 54.6,
+     "end": 57.7
+    },
+    {
+     "text": "Dust and diesel, summer rain",
+     "start": 61.44,
+     "end": 64.62
+    },
+    {
+     "text": "Every town has got your name",
+     "start": 64.62,
+     "end": 68.46
+    },
+    {
+     "text": "I had a map, I let it fly",
+     "start": 68.46,
+     "end": 72.06
+    },
+    {
+     "text": "Out the window, into the sky",
+     "start": 72.06,
+     "end": 75.86
+    },
+    {
+     "text": "And the radio's breaking up",
+     "start": 75.86,
+     "end": 81.02
+    },
+    {
+     "text": "But I know every word",
+     "start": 81.02,
+     "end": 83.04
+    },
+    {
+     "text": "Take the last exit open",
+     "start": 86.08,
+     "end": 89.88
+    },
+    {
+     "text": "Leave the porch light on",
+     "start": 90.12,
+     "end": 93.56
+    },
+    {
+     "text": "We were never broken",
+     "start": 93.56,
+     "end": 97.16
+    },
+    {
+     "text": "We were only gone too long",
+     "start": 97.66,
+     "end": 101.06
+    },
+    {
+     "text": "Take the last exit open",
+     "start": 101.06,
+     "end": 104.98
+    },
+    {
+     "text": "Drive until it's dawn",
+     "start": 105.02,
+     "end": 108.18
+    },
+    {
+     "text": "Take the last exit open",
+     "start": 123.68,
+     "end": 127.42
+    },
+    {
+     "text": "Leave the porch light on",
+     "start": 128.2,
+     "end": 131.14
+    },
+    {
+     "text": "We were never broken",
+     "start": 131.14,
+     "end": 134.98
+    },
+    {
+     "text": "Drive until it's dawn",
+     "start": 135.44,
+     "end": 139.44
+    }
+   ],
+   "lyrics": "[Intro]\n\n[Verse 1]\nHeadlights on the county line\nYour old jacket next to mine\nWe said a year, we stayed for ten\nI can't hear that clock again\n\n[Pre-Chorus]\nAnd the radio's breaking up\nBut I know every word\n\n[Chorus]\nTake the last exit open\nLeave the porch light on\nWe were never broken\nWe were only gone too long\nTake the last exit open\nDrive until it's dawn\n\n[Verse 2]\nDust and diesel, summer rain\nEvery town has got your name\nI had a map, I let it fly\nOut the window, into the sky\n\n[Pre-Chorus]\nAnd the radio's breaking up\nBut I know every word\n\n[Chorus]\nTake the last exit open\nLeave the porch light on\nWe were never broken\nWe were only gone too long\nTake the last exit open\nDrive until it's dawn\n\n[Guitar Solo]\n\n[Chorus]\nTake the last exit open\nLeave the porch light on\nWe were never broken\nDrive until it's dawn\n\n[Outro]",
+   "saved": false,
+   "requested": false,
+   "liked": null,
+   "band": "",
+   "other": null,
+   "start": 0.001
+  },
+  {
+   "id": "shelf4",
+   "title": "Teeth of the Storm",
+   "url": "/audio/shelf4.mp3",
+   "source": "new",
+   "genre": "metal",
+   "seconds": 145.912,
+   "gain": 0.61,
+   "bpm": 135.32,
+   "bpm_confidence": 0.17,
+   "key": "D minor",
+   "key_confidence": 0.14,
+   "asked_bpm": 138,
+   "asked_key": "D minor",
+   "vocals": [
+    [
+     15.5,
+     96.0
+    ],
+    [
+     101.4,
+     102.2
+    ],
+    [
+     114.8,
+     132.7
+    ]
+   ],
+   "lines": [
+    {
+     "text": "Black clouds over the harbour wall",
+     "start": 14.94,
+     "end": 18.78
+    },
+    {
+     "text": "They told me kneel, they told me crawl",
+     "start": 18.78,
+     "end": 22.28
+    },
+    {
+     "text": "I kept the fire they tried to drown",
+     "start": 22.28,
+     "end": 25.92
+    },
+    {
+     "text": "I'm still the last one standing now",
+     "start": 26.02,
+     "end": 30.12
+    },
+    {
+     "text": "Hear it coming, hear it climb",
+     "start": 32.66,
+     "end": 34.26
+    },
+    {
+     "text": "Into the teeth of the storm",
+     "start": 34.26,
+     "end": 36.82
+    },
+    {
+     "text": "I was born where the lightning is born",
+     "start": 36.82,
+     "end": 42.18
+    },
+    {
+     "text": "Break every bone, I will rise, I will rise",
+     "start": 42.18,
+     "end": 48.28
+    },
+    {
+     "text": "Into the teeth of the storm",
+     "start": 48.28,
+     "end": 51.32
+    },
+    {
+     "text": "Iron and ashes, salt and rust",
+     "start": 52.36,
+     "end": 56.18
+    },
+    {
+     "text": "Every crown will turn to dust",
+     "start": 56.18,
+     "end": 59.68
+    },
+    {
+     "text": "You built a cage, I bent the bars",
+     "start": 59.68,
+     "end": 63.34
+    },
+    {
+     "text": "I learned to navigate by scars",
+     "start": 63.34,
+     "end": 67.46
+    },
+    {
+     "text": "Hear it coming, hear it climb",
+     "start": 67.46,
+     "end": 71.66
+    },
+    {
+     "text": "Into the teeth of the storm",
+     "start": 71.66,
+     "end": 74.6
+    },
+    {
+     "text": "I was born where the lightning is born",
+     "start": 74.6,
+     "end": 79.5
+    },
+    {
+     "text": "Break every bone, I will rise, I will rise",
+     "start": 79.5,
+     "end": 86.16
+    },
+    {
+     "text": "Into the teeth of the storm",
+     "start": 86.16,
+     "end": 89.4
+    },
+    {
+     "text": "RISE",
+     "start": 93.88,
+     "end": 94.86
+    },
+    {
+     "text": "RISE",
+     "start": 100.86,
+     "end": 101.84
+    },
+    {
+     "text": "Into the teeth of the storm",
+     "start": 114.12,
+     "end": 117.06
+    },
+    {
+     "text": "I was born where the lightning is born",
+     "start": 117.06,
+     "end": 122.2
+    },
+    {
+     "text": "Break every bone, I will rise, I will rise",
+     "start": 122.2,
+     "end": 128.8
+    },
+    {
+     "text": "Into the teeth of the storm",
+     "start": 128.8,
+     "end": 131.6
+    }
+   ],
+   "lyrics": "[Intro - heavy riff]\n\n[Verse 1]\nBlack clouds over the harbour wall\nThey told me kneel, they told me crawl\nI kept the fire they tried to drown\nI'm still the last one standing now\n\n[Pre-Chorus]\nHear it coming, hear it climb\n\n[Chorus - anthemic]\nInto the teeth of the storm\nI was born where the lightning is born\nBreak every bone, I will rise, I will rise\nInto the teeth of the storm\n\n[Verse 2]\nIron and ashes, salt and rust\nEvery crown will turn to dust\nYou built a cage, I bent the bars\nI learned to navigate by scars\n\n[Pre-Chorus]\nHear it coming, hear it climb\n\n[Chorus - anthemic]\nInto the teeth of the storm\nI was born where the lightning is born\nBreak every bone, I will rise, I will rise\nInto the teeth of the storm\n\n[Breakdown]\nRISE\nRISE\n\n[Chorus - anthemic]\nInto the teeth of the storm\nI was born where the lightning is born\nBreak every bone, I will rise, I will rise\nInto the teeth of the storm\n\n[Outro]",
+   "saved": false,
+   "requested": false,
+   "liked": null,
+   "band": "",
+   "other": null,
+   "start": 0.262
+  },
+  {
+   "id": "shelf5",
+   "title": "Sun on My Side",
+   "url": "/audio/shelf5.mp3",
+   "source": "new",
+   "genre": "afrobeats",
+   "seconds": 134.511,
+   "gain": 0.722,
+   "bpm": 102.81,
+   "bpm_confidence": 0.55,
+   "key": "F# minor",
+   "key_confidence": 0.06,
+   "asked_bpm": 104,
+   "asked_key": "F# minor",
+   "vocals": [
+    [
+     8.6,
+     10.3
+    ],
+    [
+     13.3,
+     14.9
+    ],
+    [
+     18.4,
+     19.8
+    ],
+    [
+     20.8,
+     39.4
+    ],
+    [
+     40.7,
+     44.1
+    ],
+    [
+     45.4,
+     48.7
+    ],
+    [
+     50.0,
+     53.4
+    ],
+    [
+     55.8,
+     76.7
+    ],
+    [
+     78.2,
+     90.9
+    ],
+    [
+     92.5,
+     104.8
+    ],
+    [
+     106.2,
+     109.7
+    ],
+    [
+     110.9,
+     118.9
+    ],
+    [
+     120.8,
+     122.5
+    ],
+    [
+     125.5,
+     127.2
+    ]
+   ],
+   "lines": [
+    {
+     "text": "Morning come easy, open the blind",
+     "start": 18.9,
+     "end": 21.84
+    },
+    {
+     "text": "You dey my window, you dey my mind",
+     "start": 22.86,
+     "end": 27.16
+    },
+    {
+     "text": "Market is singing, street full of gold",
+     "start": 27.56,
+     "end": 31.18
+    },
+    {
+     "text": "Dance like the summer never get old",
+     "start": 31.18,
+     "end": 35.8
+    },
+    {
+     "text": "I got the sun on my side (sun on my side)",
+     "start": 35.8,
+     "end": 39.62
+    },
+    {
+     "text": "You and the ocean, wide open sky",
+     "start": 39.62,
+     "end": 44.02
+    },
+    {
+     "text": "Nobody hurry, nobody cry",
+     "start": 45.18,
+     "end": 48.6
+    },
+    {
+     "text": "I got the sun on my side (sun on my side)",
+     "start": 49.58,
+     "end": 54.04
+    },
+    {
+     "text": "Move to the left now, move to the right",
+     "start": 55.36,
+     "end": 59.18
+    },
+    {
+     "text": "Sweet like a mango, warm like the night",
+     "start": 60.04,
+     "end": 63.3
+    },
+    {
+     "text": "Call up your sister, call up your friend",
+     "start": 65.07,
+     "end": 69.02
+    },
+    {
+     "text": "Play it again when we get to the end",
+     "start": 69.83,
+     "end": 72.94
+    },
+    {
+     "text": "I got the sun on my side (sun on my side)",
+     "start": 73.35,
+     "end": 76.96
+    },
+    {
+     "text": "You and the ocean, wide open sky",
+     "start": 78.03,
+     "end": 81.4
+    },
+    {
+     "text": "Nobody hurry, nobody cry",
+     "start": 82.38,
+     "end": 86.04
+    },
+    {
+     "text": "I got the sun on my side (sun on my side)",
+     "start": 86.04,
+     "end": 91.44
+    },
+    {
+     "text": "Oh, let it carry you",
+     "start": 93.58,
+     "end": 96.44
+    },
+    {
+     "text": "Oh, let it carry you home",
+     "start": 98.28,
+     "end": 100.74
+    },
+    {
+     "text": "I got the sun on my side (sun on my side)",
+     "start": 101.52,
+     "end": 105.36
+    },
+    {
+     "text": "You and the ocean, wide open sky",
+     "start": 105.36,
+     "end": 109.42
+    },
+    {
+     "text": "Nobody hurry, nobody cry",
+     "start": 109.42,
+     "end": 113.32
+    },
+    {
+     "text": "I got the sun on my side (sun on my side)",
+     "start": 114.08,
+     "end": 118.08
+    }
+   ],
+   "lyrics": "[Intro]\n\n[Verse 1]\nMorning come easy, open the blind\nYou dey my window, you dey my mind\nMarket is singing, street full of gold\nDance like the summer never get old\n\n[Chorus]\nI got the sun on my side (sun on my side)\nYou and the ocean, wide open sky\nNobody hurry, nobody cry\nI got the sun on my side (sun on my side)\n\n[Verse 2]\nMove to the left now, move to the right\nSweet like a mango, warm like the night\nCall up your sister, call up your friend\nPlay it again when we get to the end\n\n[Chorus]\nI got the sun on my side (sun on my side)\nYou and the ocean, wide open sky\nNobody hurry, nobody cry\nI got the sun on my side (sun on my side)\n\n[Bridge]\nOh, let it carry you\nOh, let it carry you home\n\n[Chorus]\nI got the sun on my side (sun on my side)\nYou and the ocean, wide open sky\nNobody hurry, nobody cry\nI got the sun on my side (sun on my side)\n\n[Outro]",
+   "saved": false,
+   "requested": false,
+   "liked": null,
+   "band": "",
+   "other": null,
+   "start": 0.005
+  },
+  {
+   "id": "shelf6",
+   "title": "Who Ate My Leftovers",
+   "url": "/audio/shelf6.mp3",
+   "source": "new",
+   "genre": "r&b",
+   "seconds": 40.79,
+   "gain": 0.667,
+   "bpm": 86.28,
+   "bpm_confidence": 0.11,
+   "key": "G major",
+   "key_confidence": 0.13,
+   "asked_bpm": 84,
+   "asked_key": "D minor",
+   "vocals": [
+    [
+     0.0006666666666666666,
+     3.4
+    ],
+    [
+     5.3,
+     9.1
+    ],
+    [
+     10.6,
+     36.7
+    ]
+   ],
+   "lines": [
+    {
+     "text": "Midnight kitchen, cold blue light",
+     "start": 1.36,
+     "end": 3.2
+    },
+    {
+     "text": "Someone took my rice last night",
+     "start": 5.08,
+     "end": 9.02
+    },
+    {
+     "text": "I wrote my name in marker pen",
+     "start": 10.58,
+     "end": 12.24
+    },
+    {
+     "text": "Now it's gone again",
+     "start": 14.14,
+     "end": 17.82
+    },
+    {
+     "text": "Who ate my leftovers, baby",
+     "start": 19.32,
+     "end": 22.48
+    },
+    {
+     "text": "Don't say maybe",
+     "start": 23.26,
+     "end": 24.54
+    },
+    {
+     "text": "There's sauce on your sleeve",
+     "start": 24.54,
+     "end": 27.77
+    },
+    {
+     "text": "And I live alone",
+     "start": 31.0,
+     "end": 33.9
+    }
+   ],
+   "lyrics": "[Verse]\nMidnight kitchen, cold blue light\nSomeone took my rice last night\nI wrote my name in marker pen\nNow it's gone again\n\n[Chorus]\nWho ate my leftovers, baby\nDon't say maybe\nThere's sauce on your sleeve\nAnd I live alone\n\n[Outro]",
+   "saved": false,
+   "requested": false,
+   "liked": null,
+   "band": "",
+   "other": null,
+   "start": 0.001
+  },
+  {
+   "id": "song0",
+   "title": "Your Jacket",
+   "url": "/audio/song0.mp3",
+   "source": "new",
+   "genre": "synthwave",
+   "seconds": 131.998,
+   "gain": 0.595,
+   "bpm": 95.88,
+   "bpm_confidence": 0.45,
+   "key": "D minor",
+   "key_confidence": 0.37,
+   "asked_bpm": 95,
+   "asked_key": "D minor",
+   "vocals": [
+    [
+     0.3,
+     1.5
+    ],
+    [
+     5.3,
+     7.7
+    ],
+    [
+     11.4,
+     49.7
+    ],
+    [
+     53.9,
+     74.1
+    ],
+    [
+     76.0,
+     92.8
+    ],
+    [
+     96.5,
+     126.6
+    ]
+   ],
+   "lines": [
+    {
+     "text": "It's been a week, it's still right there",
+     "start": 0.3,
+     "end": 7.7
+    },
+    {
+     "text": "There's a receipt for gum and wine",
+     "start": 11.4,
+     "end": 18.48
+    },
+    {
+     "text": "And a phone number that isn't mine",
+     "start": 18.56,
+     "end": 20.96
+    },
+    {
+     "text": "I should've called, I should've asked",
+     "start": 21.44,
+     "end": 25.44
+    },
+    {
+     "text": "I put it on and I wore it to class",
+     "start": 25.52,
+     "end": 29.76
+    },
+    {
+     "text": "I look good in your jacket, I do",
+     "start": 30.16,
+     "end": 33.84
+    },
+    {
+     "text": "I got two compliments, and they weren't from you",
+     "start": 33.92,
+     "end": 40.08
+    },
+    {
+     "text": "You can have it back when you tell me the truth",
+     "start": 40.16,
+     "end": 45.2
+    },
+    {
+     "text": "Till then I look good in your jacket, I do",
+     "start": 45.28,
+     "end": 48.8
+    },
+    {
+     "text": "You texted Sunday, said come by",
+     "start": 53.9,
+     "end": 56.4
+    },
+    {
+     "text": "I said I'm busy, that's a lie",
+     "start": 56.48,
+     "end": 58.8
+    },
+    {
+     "text": "I was in bed with the TV on",
+     "start": 58.88,
+     "end": 61.04
+    },
+    {
+     "text": "With both of my arms in what you had on",
+     "start": 61.12,
+     "end": 63.68
+    },
+    {
+     "text": "I should've asked, I should've known",
+     "start": 64.16,
+     "end": 68.56
+    },
+    {
+     "text": "I did a twirl in the hall on my own",
+     "start": 68.64,
+     "end": 71.84
+    },
+    {
+     "text": "I look good in your jacket, I do",
+     "start": 76.0,
+     "end": 80.24
+    },
+    {
+     "text": "I got two compliments, and they weren't from you",
+     "start": 80.24,
+     "end": 82.96
+    },
+    {
+     "text": "You can have it back when you tell me the truth",
+     "start": 83.04,
+     "end": 88.24
+    },
+    {
+     "text": "Till then I look good in your jacket, I do",
+     "start": 88.32,
+     "end": 92.08
+    },
+    {
+     "text": "I rang the number, a man picked up",
+     "start": 92.4,
+     "end": 101.2
+    },
+    {
+     "text": "He said it's the dry cleaner, love",
+     "start": 101.28,
+     "end": 105.76
+    },
+    {
+     "text": "I look dumb in your jacket, I do",
+     "start": 106.16,
+     "end": 110.56
+    },
+    {
+     "text": "It was ready on Thursday, they'd pressed it for you",
+     "start": 110.64,
+     "end": 115.92
+    },
+    {
+     "text": "I'll bring it back round if you still want me to",
+     "start": 116.0,
+     "end": 121.04
+    },
+    {
+     "text": "But I look good in your jacket, I do",
+     "start": 121.12,
+     "end": 124.64
+    }
+   ],
+   "lyrics": "[Intro]\n\n[Verse 1]\nYou left your jacket on my chair\nIt's been a week, it's still right there\nThere's a receipt for gum and wine\nAnd a phone number that isn't mine\n\n[Pre-Chorus]\nI should've called, I should've asked\nI put it on and I wore it to class\n\n[Chorus]\nI look good in your jacket, I do\nI got two compliments, and they weren't from you\nYou can have it back when you tell me the truth\nTill then I look good in your jacket, I do\n\n[Verse 2]\nYou texted Sunday, said come by\nI said I'm busy, that's a lie\nI was in bed with the TV on\nWith both of my arms in what you had on\n\n[Pre-Chorus]\nI should've asked, I should've known\nI did a twirl in the hall on my own\n\n[Chorus]\nI look good in your jacket, I do\nI got two compliments, and they weren't from you\nYou can have it back when you tell me the truth\nTill then I look good in your jacket, I do\n\n[Bridge]\nI rang the number, a man picked up\nHe said it's the dry cleaner, love\n\n[Chorus]\nI look dumb in your jacket, I do\nIt was ready on Thursday, they'd pressed it for you\nI'll bring it back round if you still want me to\nBut I look good in your jacket, I do\n\n[Outro]",
+   "saved": false,
+   "requested": false,
+   "liked": null,
+   "band": "slow swelling Juno chords, round sine sub bass, soft rimshots and shaker, electronic toms, small-room, late at night",
+   "other": null,
+   "start": 0.001
+  },
+  {
+   "id": "song1",
+   "title": "Wrong Umbrella",
+   "url": "/audio/song1.mp3",
+   "source": "new",
+   "genre": "jazz",
+   "seconds": 99.755,
+   "gain": 0.748,
+   "bpm": 134.07,
+   "bpm_confidence": 0.45,
+   "key": "F minor",
+   "key_confidence": 0.78,
+   "asked_bpm": 133,
+   "asked_key": "Bb major",
+   "vocals": [
+    [
+     7.4,
+     13.1
+    ],
+    [
+     15.4,
+     43.0
+    ],
+    [
+     50.6,
+     52.0
+    ],
+    [
+     58.1,
+     88.5
+    ],
+    [
+     89.5,
+     92.2
+    ]
+   ],
+   "lines": [
+    {
+     "text": "I took the wrong umbrella home",
+     "start": 7.4,
+     "end": 17.91
+    },
+    {
+     "text": "A nice one with a wooden dome",
+     "start": 17.99,
+     "end": 21.51
+    },
+    {
+     "text": "There was a name sewn in the band",
+     "start": 21.59,
+     "end": 25.35
+    },
+    {
+     "text": "In someone's very careful hand",
+     "start": 25.43,
+     "end": 28.63
+    },
+    {
+     "text": "So if you're wet, I'm sorry, dear",
+     "start": 29.03,
+     "end": 32.23
+    },
+    {
+     "text": "I've kept it dry, I have it here",
+     "start": 32.31,
+     "end": 35.67
+    },
+    {
+     "text": "I'm in the cafe every day at three",
+     "start": 35.75,
+     "end": 39.26
+    },
+    {
+     "text": "With your umbrella next to me",
+     "start": 39.34,
+     "end": 42.86
+    },
+    {
+     "text": "On Thursday someone took a seat",
+     "start": 58.1,
+     "end": 60.7
+    },
+    {
+     "text": "With puddles underneath her feet",
+     "start": 60.78,
+     "end": 64.61
+    },
+    {
+     "text": "She had a small one, black and torn",
+     "start": 64.69,
+     "end": 69.01
+    },
+    {
+     "text": "She said I think that this is yours",
+     "start": 69.09,
+     "end": 71.73
+    },
+    {
+     "text": "She said I'm wet, I'm sorry, dear",
+     "start": 72.13,
+     "end": 75.01
+    },
+    {
+     "text": "You keep that one, I'll sit down here",
+     "start": 75.09,
+     "end": 78.69
+    },
+    {
+     "text": "And now we're in the cafe every day at three",
+     "start": 78.77,
+     "end": 83.01
+    },
+    {
+     "text": "One umbrella, her and me",
+     "start": 83.09,
+     "end": 87.72
+    }
+   ],
+   "lyrics": "[Intro]\n\n[Verse 1]\nI took the wrong umbrella home\nA nice one with a wooden dome\nThere was a name sewn in the band\nIn someone's very careful hand\n\n[Chorus]\nSo if you're wet, I'm sorry, dear\nI've kept it dry, I have it here\nI'm in the cafe every day at three\nWith your umbrella next to me\n\n[Verse 2]\nOn Thursday someone took a seat\nWith puddles underneath her feet\nShe had a small one, black and torn\nShe said I think that this is yours\n\n[Chorus]\nShe said I'm wet, I'm sorry, dear\nYou keep that one, I'll sit down here\nAnd now we're in the cafe every day at three\nOne umbrella, her and me\n\n[Outro]",
+   "saved": false,
+   "requested": false,
+   "liked": null,
+   "band": "felt upright piano, woody upright bass, slow tape-worn drum machine, soft soprano sax, wide and airy",
+   "other": null,
+   "start": 0.0
+  },
+  {
+   "id": "song4",
+   "title": "Save the Beep",
+   "url": "/audio/song4.mp3",
+   "source": "new",
+   "genre": "pop",
+   "seconds": 130.27,
+   "gain": 0.692,
+   "bpm": 114.29,
+   "bpm_confidence": 0.27,
+   "key": "C major",
+   "key_confidence": 0.71,
+   "asked_bpm": 116,
+   "asked_key": "C major",
+   "vocals": [
+    [
+     0.0,
+     3.1
+    ],
+    [
+     4.3,
+     7.3
+    ],
+    [
+     8.5,
+     40.9
+    ],
+    [
+     42.2,
+     73.9
+    ],
+    [
+     75.8,
+     82.9
+    ],
+    [
+     84.2,
+     98.0
+    ],
+    [
+     99.7,
+     107.2
+    ],
+    [
+     109.0,
+     126.3
+    ]
+   ],
+   "lines": [
+    {
+     "text": "Old phone sitting on the wooden shelf",
+     "start": 0.4,
+     "end": 12.56
+    },
+    {
+     "text": "Saved that message just to hear yourself",
+     "start": 12.64,
+     "end": 16.72
+    },
+    {
+     "text": "Three seconds of you dropping your keys",
+     "start": 16.8,
+     "end": 20.96
+    },
+    {
+     "text": "Laughing right before you started to sneeze",
+     "start": 21.04,
+     "end": 25.68
+    },
+    {
+     "text": "Save the beep",
+     "start": 26.08,
+     "end": 27.76
+    },
+    {
+     "text": "Keep the sound",
+     "start": 27.84,
+     "end": 30.56
+    },
+    {
+     "text": "Best thing that",
+     "start": 30.64,
+     "end": 36.32
+    },
+    {
+     "text": "I have found",
+     "start": 36.4,
+     "end": 39.04
+    },
+    {
+     "text": "Pressed play three times before getting dressed",
+     "start": 39.52,
+     "end": 46.08
+    },
+    {
+     "text": "That tiny voice puts my mind to rest",
+     "start": 46.16,
+     "end": 50.32
+    },
+    {
+     "text": "阳光 hits the yellow kitchen floor",
+     "start": 50.4,
+     "end": 54.88
+    },
+    {
+     "text": "You said you were walking through the door",
+     "start": 54.96,
+     "end": 58.96
+    },
+    {
+     "text": "Save the beep",
+     "start": 59.6,
+     "end": 61.2
+    },
+    {
+     "text": "Keep the sound",
+     "start": 61.28,
+     "end": 67.2
+    },
+    {
+     "text": "Best thing that",
+     "start": 67.28,
+     "end": 69.68
+    },
+    {
+     "text": "I have found",
+     "start": 69.76,
+     "end": 72.32
+    },
+    {
+     "text": "Battery is holding on today",
+     "start": 75.8,
+     "end": 82.64
+    },
+    {
+     "text": "Nothing in the world can take it away",
+     "start": 84.2,
+     "end": 91.92
+    },
+    {
+     "text": "Save the beep",
+     "start": 92.32,
+     "end": 94.0
+    },
+    {
+     "text": "Keep the sound",
+     "start": 94.08,
+     "end": 97.2
+    },
+    {
+     "text": "Best thing that",
+     "start": 97.28,
+     "end": 102.0
+    },
+    {
+     "text": "I have found",
+     "start": 102.08,
+     "end": 111.2
+    },
+    {
+     "text": "Just that click",
+     "start": 111.6,
+     "end": 113.36
+    },
+    {
+     "text": "And your hello",
+     "start": 113.44,
+     "end": 117.44
+    },
+    {
+     "text": "Ready now",
+     "start": 117.52,
+     "end": 121.68
+    },
+    {
+     "text": "Off we go",
+     "start": 121.76,
+     "end": 126.3
+    }
+   ],
+   "lyrics": "[Verse 1]\nOld phone sitting on the wooden shelf\nSaved that message just to hear yourself\nThree seconds of you dropping your keys\nLaughing right before you started to sneeze\n\n[Chorus]\nSave the beep\nKeep the sound\nBest thing that\nI have found\n\n[Verse 2]\nPressed play three times before getting dressed\nThat tiny voice puts my mind to rest\n阳光 hits the yellow kitchen floor\nYou said you were walking through the door\n\n[Chorus]\nSave the beep\nKeep the sound\nBest thing that\nI have found\n\n[Bridge]\nBattery is holding on today\nNothing in the world can take it away\n\n[Chorus]\nSave the beep\nKeep the sound\nBest thing that\nI have found\n\n[Outro]\nJust that click\nAnd your hello\nReady now\nOff we go",
+   "saved": false,
+   "requested": false,
+   "liked": null,
+   "band": "bright supersaw stabs, bouncy bass, punchy live drums, minimal with lots of space, handclaps",
+   "other": null,
+   "start": 0.0
+  },
+  {
+   "id": "song5",
+   "title": "Deep End",
+   "url": "/audio/song5.mp3",
+   "source": "new",
+   "genre": "uk garage",
+   "seconds": 95.044,
+   "gain": 0.559,
+   "bpm": 148.64,
+   "bpm_confidence": 0.14,
+   "key": "G minor",
+   "key_confidence": 0.45,
+   "asked_bpm": 150,
+   "asked_key": "G minor",
+   "vocals": [
+    [
+     2.0833333333333333e-05,
+     8.1
+    ],
+    [
+     9.2,
+     27.2
+    ],
+    [
+     29.0,
+     80.7
+    ],
+    [
+     82.9,
+     94.2
+    ]
+   ],
+   "lines": [
+    {
+     "text": "Tile floor is freezing on my toes",
+     "start": 0.08,
+     "end": 5.2
+    },
+    {
+     "text": "I hold the plastic locker key",
+     "start": 5.28,
+     "end": 7.92
+    },
+    {
+     "text": "The instructor wears a orange vest",
+     "start": 9.2,
+     "end": 11.68
+    },
+    {
+     "text": "He tells me look straight ahead",
+     "start": 11.76,
+     "end": 14.87
+    },
+    {
+     "text": "Keep the water off your face",
+     "start": 15.27,
+     "end": 22.23
+    },
+    {
+     "text": "Float across the blue floor space",
+     "start": 22.31,
+     "end": 27.11
+    },
+    {
+     "text": "My goggles leave red rings around my eyes",
+     "start": 29.0,
+     "end": 32.55
+    },
+    {
+     "text": "I kick until my shins grow tight",
+     "start": 32.55,
+     "end": 35.51
+    },
+    {
+     "text": "Someone dropped a yellow plastic ring",
+     "start": 35.59,
+     "end": 38.7
+    },
+    {
+     "text": "It sits right on the white drain",
+     "start": 38.78,
+     "end": 41.74
+    },
+    {
+     "text": "Keep the water off your face",
+     "start": 42.86,
+     "end": 46.22
+    },
+    {
+     "text": "Float across the blue floor space",
+     "start": 46.3,
+     "end": 53.82
+    },
+    {
+     "text": "I let my feet leave the bottom now",
+     "start": 53.82,
+     "end": 58.78
+    },
+    {
+     "text": "The air goes heavy in my chest",
+     "start": 58.86,
+     "end": 64.85
+    },
+    {
+     "text": "Keep the water off your face",
+     "start": 65.25,
+     "end": 69.81
+    },
+    {
+     "text": "Float across the blue floor space",
+     "start": 69.89,
+     "end": 78.77
+    },
+    {
+     "text": "Just reach out your hand",
+     "start": 79.17,
+     "end": 84.69
+    },
+    {
+     "text": "Grab the cold metal rail",
+     "start": 84.77,
+     "end": 94.2
+    }
+   ],
+   "lyrics": "[Verse 1]\nTile floor is freezing on my toes\nI hold the plastic locker key\nThe instructor wears a orange vest\nHe tells me look straight ahead\n\n[Chorus]\nKeep the water off your face\nFloat across the blue floor space\n\n[Verse 2]\nMy goggles leave red rings around my eyes\nI kick until my shins grow tight\nSomeone dropped a yellow plastic ring\nIt sits right on the white drain\n\n[Chorus]\nKeep the water off your face\nFloat across the blue floor space\n\n[Bridge]\nI let my feet leave the bottom now\nThe air goes heavy in my chest\n\n[Chorus]\nKeep the water off your face\nFloat across the blue floor space\n\n[Outro]\nJust reach out your hand\nGrab the cold metal rail",
+   "saved": false,
+   "requested": false,
+   "liked": null,
+   "band": "sliding sub bass, funky wah Clavinet and Rhodes, punchy live drums, organ stabs, glossy modern mix",
+   "other": null,
+   "start": 0.0
+  },
+  {
+   "id": "song6",
+   "title": "Slow Week",
+   "url": "/audio/song6.mp3",
+   "source": "new",
+   "genre": "bossa nova",
+   "seconds": 112.991,
+   "gain": 0.611,
+   "bpm": 124.79,
+   "bpm_confidence": 0.4,
+   "key": "G major",
+   "key_confidence": 0.53,
+   "asked_bpm": 125,
+   "asked_key": "D minor",
+   "vocals": [
+    [
+     15.4,
+     46.1
+    ],
+    [
+     47.1,
+     53.8
+    ],
+    [
+     65.3,
+     67.0
+    ],
+    [
+     68.8,
+     110.4
+    ]
+   ],
+   "lines": [
+    {
+     "text": "Monday I was late and nobody said a word",
+     "start": 15.4,
+     "end": 19.27
+    },
+    {
+     "text": "Boss was in the car park feeding chips to a bird",
+     "start": 19.35,
+     "end": 23.03
+    },
+    {
+     "text": "Tuesday it rained so I stayed in my shirt",
+     "start": 23.11,
+     "end": 26.71
+    },
+    {
+     "text": "Had cereal for dinner, had cereal for dessert",
+     "start": 26.79,
+     "end": 30.23
+    },
+    {
+     "text": "My brother sent a photo of his baby in a hat",
+     "start": 30.23,
+     "end": 30.55
+    },
+    {
+     "text": "So I called him up properly, we talked about Dad",
+     "start": 30.55,
+     "end": 34.31
+    },
+    {
+     "text": "Forty minutes on the kettle, best talk we've had",
+     "start": 34.39,
+     "end": 38.23
+    },
+    {
+     "text": "It's a slow week, I don't mind",
+     "start": 38.63,
+     "end": 67.0
+    },
+    {
+     "text": "Wednesday found a twenty in my old work jeans",
+     "start": 68.8,
+     "end": 72.69
+    },
+    {
+     "text": "Bought the good bread and a big bag of beans",
+     "start": 72.77,
+     "end": 76.21
+    },
+    {
+     "text": "Neighbour had her music on, I knew what it was",
+     "start": 76.29,
+     "end": 79.89
+    },
+    {
+     "text": "Knocked to say turn it up, she did, just because",
+     "start": 79.89,
+     "end": 83.33
+    },
+    {
+     "text": "Friday my mate came with a fish and some squash",
+     "start": 83.33,
+     "end": 83.89
+    },
+    {
+     "text": "We burned it, we ate it, we sat on the floor",
+     "start": 83.97,
+     "end": 87.25
+    },
+    {
+     "text": "He said same time next week, I said what for",
+     "start": 87.33,
+     "end": 91.57
+    },
+    {
+     "text": "It's a slow week, I don't mind",
+     "start": 91.97,
+     "end": 96.05
+    },
+    {
+     "text": "Nothing on the list and I'm still behind",
+     "start": 96.13,
+     "end": 99.64
+    },
+    {
+     "text": "Slow week, that's alright",
+     "start": 99.72,
+     "end": 103.32
+    },
+    {
+     "text": "Somebody save me a plate tonight",
+     "start": 103.4,
+     "end": 106.84
+    }
+   ],
+   "lyrics": "[Intro]\n\n[Verse 1 - rap]\nMonday I was late and nobody said a word\nBoss was in the car park feeding chips to a bird\nTuesday it rained so I stayed in my shirt\nHad cereal for dinner, had cereal for dessert\nMy brother sent a photo of his baby in a hat\nI wrote back ha, then I felt bad about that\nSo I called him up properly, we talked about Dad\nForty minutes on the kettle, best talk we've had\n\n[Chorus]\nIt's a slow week, I don't mind\nNothing on the list and I'm still behind\nSlow week, that's alright\nSomebody save me a plate tonight\n\n[Verse 2 - rap]\nWednesday found a twenty in my old work jeans\nBought the good bread and a big bag of beans\nNeighbour had her music on, I knew what it was\nKnocked to say turn it up, she did, just because\nThursday I forgot, I think I did the wash\nFriday my mate came with a fish and some squash\nWe burned it, we ate it, we sat on the floor\nHe said same time next week, I said what for\n\n[Chorus]\nIt's a slow week, I don't mind\nNothing on the list and I'm still behind\nSlow week, that's alright\nSomebody save me a plate tonight\n\n[Outro]",
+   "saved": false,
+   "requested": false,
+   "liked": null,
+   "band": "slide on an old acoustic guitar, hand drums and rim clicks, wistful grand piano, breathy jazz flute, wide and airy",
+   "other": null,
+   "start": 0.002
+  },
+  {
+   "id": "song2",
+   "title": "Monday Blues",
+   "url": "/audio/song2.mp3",
+   "source": "new",
+   "genre": "country",
+   "seconds": 96.964,
+   "gain": 0.547,
+   "bpm": 91.08,
+   "bpm_confidence": 0.8,
+   "key": "C major",
+   "key_confidence": 0.78,
+   "asked_bpm": 91,
+   "asked_key": "C major",
+   "vocals": [
+    [
+     0.0,
+     6.8
+    ],
+    [
+     8.0,
+     16.9
+    ],
+    [
+     18.3,
+     22.1
+    ],
+    [
+     23.6,
+     27.5
+    ],
+    [
+     29.1,
+     32.8
+    ],
+    [
+     34.4,
+     37.9
+    ],
+    [
+     39.7,
+     48.5
+    ],
+    [
+     49.9,
+     54.1
+    ],
+    [
+     55.2,
+     59.1
+    ],
+    [
+     60.3,
+     68.8
+    ],
+    [
+     70.3,
+     80.3
+    ],
+    [
+     81.4,
+     91.2
+    ]
+   ],
+   "lines": [
+    {
+     "text": "Yellow bowl is half way bare",
+     "start": 0.0,
+     "end": 2.64
+    },
+    {
+     "text": "Coffee pot begins to steam",
+     "start": 2.72,
+     "end": 6.08
+    },
+    {
+     "text": "You just stare into the chair",
+     "start": 6.16,
+     "end": 12.79
+    },
+    {
+     "text": "Treat it like a broken dream",
+     "start": 12.88,
+     "end": 16.63
+    },
+    {
+     "text": "Cats just hate the Monday sound",
+     "start": 18.3,
+     "end": 21.75
+    },
+    {
+     "text": "Feet hit hard upon the ground",
+     "start": 21.83,
+     "end": 27.11
+    },
+    {
+     "text": "Car is starting down the drive",
+     "start": 29.1,
+     "end": 32.55
+    },
+    {
+     "text": "You retreat beneath the bed",
+     "start": 34.4,
+     "end": 37.9
+    },
+    {
+     "text": "Barely glad to be alive",
+     "start": 39.7,
+     "end": 42.86
+    },
+    {
+     "text": "With those worries in your head",
+     "start": 42.94,
+     "end": 48.3
+    },
+    {
+     "text": "Cats just hate the Monday sound",
+     "start": 49.9,
+     "end": 53.66
+    },
+    {
+     "text": "Feet hit hard upon the ground",
+     "start": 53.74,
+     "end": 58.86
+    },
+    {
+     "text": "Sun will set on five o'clock",
+     "start": 60.3,
+     "end": 63.49
+    },
+    {
+     "text": "Wait beside the ticking clock",
+     "start": 63.57,
+     "end": 68.69
+    },
+    {
+     "text": "Cats just hate the Monday sound",
+     "start": 70.3,
+     "end": 74.53
+    },
+    {
+     "text": "Feet hit hard upon the ground",
+     "start": 74.61,
+     "end": 79.81
+    },
+    {
+     "text": "Sleep it off until the dawn",
+     "start": 81.4,
+     "end": 85.0
+    },
+    {
+     "text": "While the weekend time is gone",
+     "start": 85.08,
+     "end": 91.2
+    }
+   ],
+   "lyrics": "[Verse 1]\nYellow bowl is half way bare\nCoffee pot begins to steam\nYou just stare into the chair\nTreat it like a broken dream\n\n[Chorus]\nCats just hate the Monday sound\nFeet hit hard upon the ground\n\n[Verse 2]\nCar is starting down the drive\nYou retreat beneath the bed\nBarely glad to be alive\nWith those worries in your head\n\n[Chorus]\nCats just hate the Monday sound\nFeet hit hard upon the ground\n\n[Bridge]\nSun will set on five o'clock\nWait beside the ticking clock\n\n[Chorus]\nCats just hate the Monday sound\nFeet hit hard upon the ground\n\n[Outro]\nSleep it off until the dawn\nWhile the weekend time is gone",
+   "saved": false,
+   "requested": false,
+   "liked": null,
+   "band": "acoustic guitar, weeping pedal steel, dubby deep bass, slow tape-worn drum machine",
+   "other": null,
+   "start": 0.0
+  },
+  {
+   "id": "song3",
+   "title": "Scalding Water",
+   "url": "/audio/song3.mp3",
+   "source": "new",
+   "genre": "metal",
+   "seconds": 131.11,
+   "gain": 0.662,
+   "bpm": 133.62,
+   "bpm_confidence": 0.03,
+   "key": "A minor",
+   "key_confidence": 0.7,
+   "asked_bpm": 135,
+   "asked_key": "A minor",
+   "vocals": [
+    [
+     0.4,
+     19.0
+    ],
+    [
+     22.3,
+     78.7
+    ],
+    [
+     85.6,
+     96.6
+    ],
+    [
+     100.0,
+     105.4
+    ],
+    [
+     106.9,
+     115.1
+    ],
+    [
+     120.7,
+     129.6
+    ]
+   ],
+   "lines": [
+    {
+     "text": "Grease cakes the ceramic plate",
+     "start": 0.4,
+     "end": 3.76
+    },
+    {
+     "text": "Steam rises from the metal sink",
+     "start": 3.84,
+     "end": 7.2
+    },
+    {
+     "text": "Scrub hard until the porcelain gleams",
+     "start": 7.28,
+     "end": 10.72
+    },
+    {
+     "text": "Scrape the crust away with steel",
+     "start": 10.8,
+     "end": 13.92
+    },
+    {
+     "text": "The water burns my fingertips red",
+     "start": 13.92,
+     "end": 18.96
+    },
+    {
+     "text": "Scrub it clean under scalding water",
+     "start": 22.3,
+     "end": 25.92
+    },
+    {
+     "text": "Wash the mess of the dinner away",
+     "start": 26.0,
+     "end": 29.12
+    },
+    {
+     "text": "Scalding water takes the grime",
+     "start": 29.2,
+     "end": 33.52
+    },
+    {
+     "text": "Nothing left but the empty white",
+     "start": 33.6,
+     "end": 36.88
+    },
+    {
+     "text": "Stack the plates in vertical rows",
+     "start": 37.36,
+     "end": 40.88
+    },
+    {
+     "text": "Dry the fork with a linen cloth",
+     "start": 40.96,
+     "end": 44.0
+    },
+    {
+     "text": "Silence fills the tiled room now",
+     "start": 44.08,
+     "end": 48.0
+    },
+    {
+     "text": "My knuckles ache from the fight",
+     "start": 48.08,
+     "end": 51.76
+    },
+    {
+     "text": "The drain pipe swallows the grey mess",
+     "start": 51.84,
+     "end": 59.04
+    },
+    {
+     "text": "Scrub it clean under scalding water",
+     "start": 59.92,
+     "end": 63.84
+    },
+    {
+     "text": "Wash the mess of the dinner away",
+     "start": 63.92,
+     "end": 67.04
+    },
+    {
+     "text": "Scalding water takes the grime",
+     "start": 67.12,
+     "end": 75.6
+    },
+    {
+     "text": "Nothing left but the empty white",
+     "start": 75.68,
+     "end": 78.56
+    },
+    {
+     "text": "Turn the faucet to the left",
+     "start": 85.6,
+     "end": 88.4
+    },
+    {
+     "text": "Steam clouds up the kitchen glass",
+     "start": 88.48,
+     "end": 92.64
+    },
+    {
+     "text": "Scrub it clean under scalding water",
+     "start": 92.72,
+     "end": 95.52
+    },
+    {
+     "text": "Wash the mess of the dinner away",
+     "start": 95.6,
+     "end": 103.12
+    },
+    {
+     "text": "Scalding water takes the grime",
+     "start": 103.2,
+     "end": 111.76
+    },
+    {
+     "text": "Nothing left but the empty white",
+     "start": 111.84,
+     "end": 114.4
+    },
+    {
+     "text": "Clean plates stacked in rows",
+     "start": 114.8,
+     "end": 123.6
+    },
+    {
+     "text": "Cold water runs at the end",
+     "start": 123.68,
+     "end": 129.6
+    }
+   ],
+   "lyrics": "[Verse 1]\nGrease cakes the ceramic plate\nSteam rises from the metal sink\nScrub hard until the porcelain gleams\nScrape the crust away with steel\nThe water burns my fingertips red\n\n[Chorus]\nScrub it clean under scalding water\nWash the mess of the dinner away\nScalding water takes the grime\nNothing left but the empty white\n\n[Verse 2]\nStack the plates in vertical rows\nDry the fork with a linen cloth\nSilence fills the tiled room now\nMy knuckles ache from the fight\nThe drain pipe swallows the grey mess\n\n[Chorus]\nScrub it clean under scalding water\nWash the mess of the dinner away\nScalding water takes the grime\nNothing left but the empty white\n\n[Bridge]\nTurn the faucet to the left\nSteam clouds up the kitchen glass\n\n[Chorus]\nScrub it clean under scalding water\nWash the mess of the dinner away\nScalding water takes the grime\nNothing left but the empty white\n\n[Outro]\nClean plates stacked in rows\nCold water runs at the end",
+   "saved": false,
+   "requested": false,
+   "liked": null,
+   "band": "heavy down-tuned electric guitar, aggressive double-kick drums, grinding bass, church organ swells",
+   "other": null,
+   "start": 0.0
+  },
+  {
+   "id": "song7",
+   "title": "Left Behind at the Cafe",
+   "url": "/audio/song7.mp3",
+   "source": "new",
+   "genre": "ambient",
+   "seconds": 149.998,
+   "gain": 0.675,
+   "bpm": 62.17,
+   "bpm_confidence": 0.0,
+   "key": "D major",
+   "key_confidence": 0.95,
+   "asked_bpm": 62,
+   "asked_key": "D major",
+   "vocals": [
+    [
+     7.9,
+     10.2
+    ],
+    [
+     11.9,
+     14.9
+    ],
+    [
+     16.0,
+     18.1
+    ],
+    [
+     19.5,
+     22.1
+    ],
+    [
+     23.4,
+     47.4
+    ],
+    [
+     51.3,
+     93.1
+    ],
+    [
+     94.5,
+     139.2
+    ]
+   ],
+   "lines": [
+    {
+     "text": "The rain stopped at three",
+     "start": 7.9,
+     "end": 10.2
+    },
+    {
+     "text": "I left the black handle",
+     "start": 11.9,
+     "end": 14.72
+    },
+    {
+     "text": "Hooked on the counter edge",
+     "start": 16.0,
+     "end": 18.1
+    },
+    {
+     "text": "Beside my cooling tea",
+     "start": 19.5,
+     "end": 22.1
+    },
+    {
+     "text": "I walked out the door",
+     "start": 23.4,
+     "end": 28.24
+    },
+    {
+     "text": "Into the drying light",
+     "start": 28.24,
+     "end": 31.28
+    },
+    {
+     "text": "It waits in the corner now",
+     "start": 31.36,
+     "end": 36.0
+    },
+    {
+     "text": "Left behind at the cafe",
+     "start": 36.08,
+     "end": 39.28
+    },
+    {
+     "text": "A ghost of the storm",
+     "start": 39.36,
+     "end": 42.48
+    },
+    {
+     "text": "Gone to find its way",
+     "start": 42.56,
+     "end": 46.8
+    },
+    {
+     "text": "Someone will pick it up",
+     "start": 51.3,
+     "end": 53.44
+    },
+    {
+     "text": "When the grey clouds return",
+     "start": 53.52,
+     "end": 58.48
+    },
+    {
+     "text": "And wonder who held it tight",
+     "start": 58.56,
+     "end": 61.44
+    },
+    {
+     "text": "Watching the puddles churn",
+     "start": 61.52,
+     "end": 65.6
+    },
+    {
+     "text": "Maybe it keeps them dry",
+     "start": 65.68,
+     "end": 73.28
+    },
+    {
+     "text": "Maybe it finds a home",
+     "start": 73.36,
+     "end": 77.84
+    },
+    {
+     "text": "It waits in the corner now",
+     "start": 77.92,
+     "end": 82.08
+    },
+    {
+     "text": "Left behind at the cafe",
+     "start": 82.16,
+     "end": 85.2
+    },
+    {
+     "text": "A ghost of the storm",
+     "start": 85.28,
+     "end": 88.4
+    },
+    {
+     "text": "Gone to find its way",
+     "start": 88.48,
+     "end": 93.1
+    },
+    {
+     "text": "I did not look back",
+     "start": 94.5,
+     "end": 97.84
+    },
+    {
+     "text": "Just stepped into the sun",
+     "start": 97.92,
+     "end": 101.36
+    },
+    {
+     "text": "The letting go is done",
+     "start": 101.44,
+     "end": 108.96
+    },
+    {
+     "text": "It waits in the corner now",
+     "start": 112.16,
+     "end": 112.64
+    },
+    {
+     "text": "Left behind at the cafe",
+     "start": 112.72,
+     "end": 114.56
+    },
+    {
+     "text": "A ghost of the storm",
+     "start": 114.64,
+     "end": 118.32
+    },
+    {
+     "text": "Gone to find its way",
+     "start": 118.4,
+     "end": 122.64
+    },
+    {
+     "text": "Just a shape in the corner",
+     "start": 123.04,
+     "end": 126.88
+    },
+    {
+     "text": "Waiting for the rain again",
+     "start": 126.96,
+     "end": 131.2
+    },
+    {
+     "text": "Letting it go slowly",
+     "start": 131.28,
+     "end": 134.8
+    },
+    {
+     "text": "Finding the quiet end",
+     "start": 134.88,
+     "end": 139.2
+    }
+   ],
+   "lyrics": "[Verse 1]\nThe rain stopped at three\nI left the black handle\nHooked on the counter edge\nBeside my cooling tea\nI walked out the door\nInto the drying light\n\n[Chorus]\nIt waits in the corner now\nLeft behind at the cafe\nA ghost of the storm\nGone to find its way\n\n[Verse 2]\nSomeone will pick it up\nWhen the grey clouds return\nAnd wonder who held it tight\nWatching the puddles churn\nMaybe it keeps them dry\nMaybe it finds a home\n\n[Chorus]\nIt waits in the corner now\nLeft behind at the cafe\nA ghost of the storm\nGone to find its way\n\n[Bridge]\nI did not look back\nJust stepped into the sun\nThe letting go is done\n\n[Chorus]\nIt waits in the corner now\nLeft behind at the cafe\nA ghost of the storm\nGone to find its way\n\n[Outro]\nJust a shape in the corner\nWaiting for the rain again\nLetting it go slowly\nFinding the quiet end",
+   "saved": false,
+   "requested": false,
+   "liked": null,
+   "band": "hazy evolving pads, felt upright piano, ethereal harp, tape-warm and close, soft choral vocal layering",
+   "other": null,
+   "start": 0.001
+  }
+ ],
+ "requests": [
+  {
+   "text": "something for a long drive at night",
+   "also": "driving car road synthwave eighties",
+   "changes": [
+    "genre: for you → synthwave",
+    "tempo: 116 → 95 BPM",
+    "key: C major → C minor",
+    "mood: +nostalgic, +dreamy",
+    "instruments: +synth, +synth bass, +drums",
+    "sound: pulsing synth bass, atmospheric pads, steady hypnotic groove"
+   ],
+   "state": {
+    "revision": 1,
+    "genre": "synthwave",
+    "bpm": 95,
+    "key": "C minor",
+    "moods": [
+     "nostalgic",
+     "dreamy"
+    ],
+    "instruments": [
+     "synth",
+     "synth bass",
+     "drums"
+    ],
+    "exclusions": [],
+    "station_type": "vocal",
+    "topics": [],
+    "clean_mode": true,
+    "sound": "pulsing synth bass, atmospheric pads, steady hypnotic groove",
+    "lyric_style": [],
+    "lead": "",
+    "singer": "any",
+    "name": ""
+   },
+   "voices": [
+    {
+     "id": "answer0_0",
+     "url": "/audio/answer0_0.mp3",
+     "seconds": 5.8,
+     "host": "Rakim",
+     "text": "I hear you. Switching things up for that midnight run. You'll hear this one roll in just a moment."
+    }
+   ],
+   "arrival": [
+    {
+     "id": "arrival0_0",
+     "url": "/audio/arrival0_0.mp3",
+     "seconds": 2.15,
+     "host": "Rakim",
+     "text": "This should keep the road moving for you."
+    }
+   ],
+   "song": "song0"
+  },
+  {
+   "text": "jazz with a saxophone up front",
+   "also": "sax smooth",
+   "changes": [
+    "genre: for you → jazz",
+    "tempo: 116 → 132 BPM",
+    "key: C major → Bb major",
+    "mood: +warm",
+    "instruments: +piano, +upright bass, +drums, +saxophone",
+    "in front: saxophone"
+   ],
+   "state": {
+    "revision": 1,
+    "genre": "jazz",
+    "bpm": 132,
+    "key": "Bb major",
+    "moods": [
+     "warm"
+    ],
+    "instruments": [
+     "piano",
+     "upright bass",
+     "drums",
+     "saxophone"
+    ],
+    "exclusions": [],
+    "station_type": "vocal",
+    "topics": [],
+    "clean_mode": true,
+    "sound": "",
+    "lyric_style": [],
+    "lead": "saxophone",
+    "singer": "any",
+    "name": ""
+   },
+   "voices": [
+    {
+     "id": "answer1_0",
+     "url": "/audio/answer1_0.mp3",
+     "seconds": 5.28,
+     "host": "Rakim",
+     "text": "That's coming up next. Nothing sets the mood quite like a sax taking the lead."
+    }
+   ],
+   "arrival": [
+    {
+     "id": "arrival1_0",
+     "url": "/audio/arrival1_0.mp3",
+     "seconds": 2.78,
+     "host": "Rakim",
+     "text": "Here it is. Let's see if this clears the air."
+    }
+   ],
+   "song": "song1"
+  },
+  {
+   "text": "something my toddler would dance to",
+   "also": "kids child children happy party",
+   "changes": [
+    "genre: for you → pop",
+    "mood: +happy, +energetic, +playful",
+    "instruments: +synth, +bass, +drums"
+   ],
+   "state": {
+    "revision": 1,
+    "genre": "pop",
+    "bpm": 116,
+    "key": "C major",
+    "moods": [
+     "happy",
+     "energetic",
+     "playful"
+    ],
+    "instruments": [
+     "synth",
+     "bass",
+     "drums"
+    ],
+    "exclusions": [],
+    "station_type": "vocal",
+    "topics": [],
+    "clean_mode": true,
+    "sound": "",
+    "lyric_style": [],
+    "lead": "",
+    "singer": "any",
+    "name": ""
+   },
+   "voices": [
+    {
+     "id": "answer4_0",
+     "url": "/audio/answer4_0.mp3",
+     "seconds": 4.31,
+     "host": "Rakim",
+     "text": "Got something bouncy brewing. Should kick in with the next track in just a minute."
+    }
+   ],
+   "arrival": [
+    {
+     "id": "arrival4_0",
+     "url": "/audio/arrival4_0.mp3",
+     "seconds": 2.94,
+     "host": "Rakim",
+     "text": "Here you go. Let's see if the little one approves."
+    }
+   ],
+   "song": "song4"
+  },
+  {
+   "text": "I'm falling asleep here, wake me up",
+   "also": "energy faster tired louder",
+   "changes": [
+    "tempo: 116 → 151 BPM",
+    "mood: +energetic"
+   ],
+   "state": {
+    "revision": 1,
+    "genre": "for you",
+    "bpm": 151,
+    "key": "C major",
+    "moods": [
+     "energetic"
+    ],
+    "instruments": [],
+    "exclusions": [],
+    "station_type": "vocal",
+    "topics": [],
+    "clean_mode": true,
+    "sound": "",
+    "lyric_style": [],
+    "lead": "",
+    "singer": "any",
+    "name": ""
+   },
+   "voices": [
+    {
+     "id": "answer5_0",
+     "url": "/audio/answer5_0.mp3",
+     "seconds": 4.18,
+     "host": "Rakim",
+     "text": "Skipping this one. Pushing the tempo up so you don't drift off on me."
+    }
+   ],
+   "arrival": [
+    {
+     "id": "arrival5_0",
+     "url": "/audio/arrival5_0.mp3",
+     "seconds": 3.4,
+     "host": "Rakim",
+     "text": "Here's that jolt. Let's see if this gets your heart going."
+    }
+   ],
+   "song": "song5"
+  },
+  {
+   "text": "bossa nova with a flute, a woman singing",
+   "also": "brazil relaxed summer calm",
+   "changes": [
+    "genre: for you → bossa nova",
+    "tempo: 116 → 125 BPM",
+    "key: C major → D minor",
+    "mood: +relaxed",
+    "instruments: +acoustic guitar, +percussion, +piano, +flute",
+    "singer: a woman"
+   ],
+   "state": {
+    "revision": 1,
+    "genre": "bossa nova",
+    "bpm": 125,
+    "key": "D minor",
+    "moods": [
+     "relaxed"
+    ],
+    "instruments": [
+     "acoustic guitar",
+     "percussion",
+     "piano",
+     "flute"
+    ],
+    "exclusions": [],
+    "station_type": "vocal",
+    "topics": [],
+    "clean_mode": true,
+    "sound": "",
+    "lyric_style": [],
+    "lead": "",
+    "singer": "woman",
+    "name": ""
+   },
+   "voices": [
+    {
+     "id": "answer6_0",
+     "url": "/audio/answer6_0.mp3",
+     "seconds": 5.2,
+     "host": "Rakim",
+     "text": "Got that lined up for you. You'll hear that shift in the next track, just a moment away."
+    }
+   ],
+   "arrival": [
+    {
+     "id": "arrival6_0",
+     "url": "/audio/arrival6_0.mp3",
+     "seconds": 3.3,
+     "host": "Rakim",
+     "text": "Here it is. That flute and vocal shift you wanted."
+    }
+   ],
+   "song": "song6"
+  },
+  {
+   "text": "a country song about my cat, who hates Mondays",
+   "also": "kitten pet banjo",
+   "changes": [
+    "genre: for you → country",
+    "tempo: 116 → 90 BPM",
+    "key: C major → G major",
+    "mood: +warm",
+    "instruments: +acoustic guitar, +pedal steel, +bass, +drums",
+    "song topics: +cat hating Mondays"
+   ],
+   "state": {
+    "revision": 1,
+    "genre": "country",
+    "bpm": 90,
+    "key": "G major",
+    "moods": [
+     "warm"
+    ],
+    "instruments": [
+     "acoustic guitar",
+     "pedal steel",
+     "bass",
+     "drums"
+    ],
+    "exclusions": [],
+    "station_type": "vocal",
+    "topics": [
+     "cat hating Mondays"
+    ],
+    "clean_mode": true,
+    "sound": "",
+    "lyric_style": [],
+    "lead": "",
+    "singer": "any",
+    "name": ""
+   },
+   "voices": [
+    {
+     "id": "answer2_0",
+     "url": "/audio/answer2_0.mp3",
+     "seconds": 4.68,
+     "host": "Rakim",
+     "text": "Coming right up. Sounds like your cat and I have the exact same schedule."
+    }
+   ],
+   "arrival": [
+    {
+     "id": "arrival2_0",
+     "url": "/audio/arrival2_0.mp3",
+     "seconds": 2.87,
+     "host": "Rakim",
+     "text": "Here's that ode to your feline's weekly dread."
+    }
+   ],
+   "song": "song2"
+  },
+  {
+   "text": "metal, but it's about doing the washing up",
+   "also": "heavy dishes kitchen",
+   "changes": [
+    "genre: for you → metal",
+    "tempo: 116 → 138 BPM",
+    "key: C major → D minor",
+    "mood: +aggressive",
+    "instruments: +electric guitar, +bass, +drums",
+    "song topics: +doing the washing up",
+    "sound: heavy distorted guitars, aggressive double bass drumming, intense rhythm"
+   ],
+   "state": {
+    "revision": 1,
+    "genre": "metal",
+    "bpm": 138,
+    "key": "D minor",
+    "moods": [
+     "aggressive"
+    ],
+    "instruments": [
+     "electric guitar",
+     "bass",
+     "drums"
+    ],
+    "exclusions": [],
+    "station_type": "vocal",
+    "topics": [
+     "doing the washing up"
+    ],
+    "clean_mode": true,
+    "sound": "heavy distorted guitars, aggressive double bass drumming, intense rhythm",
+    "lyric_style": [],
+    "lead": "",
+    "singer": "any",
+    "name": ""
+   },
+   "voices": [
+    {
+     "id": "answer3_0",
+     "url": "/audio/answer3_0.mp3",
+     "seconds": 5.04,
+     "host": "Rakim",
+     "text": "Coming right up. Let's see how heavy we can make a sink full of soapy water sound."
+    }
+   ],
+   "arrival": [
+    {
+     "id": "arrival3_0",
+     "url": "/audio/arrival3_0.mp3",
+     "seconds": 3.08,
+     "host": "Rakim",
+     "text": "Time to see if blast drums help with the dishes."
+    }
+   ],
+   "song": "song3"
+  },
+  {
+   "text": "a choir singing about a lost umbrella",
+   "also": "gospel soul rain",
+   "changes": [
+    "song topics: +losing an umbrella",
+    "singer: a choir"
+   ],
+   "state": {
+    "revision": 1,
+    "genre": "for you",
+    "bpm": 116,
+    "key": "C major",
+    "moods": [],
+    "instruments": [],
+    "exclusions": [],
+    "station_type": "vocal",
+    "topics": [
+     "losing an umbrella"
+    ],
+    "clean_mode": true,
+    "sound": "",
+    "lyric_style": [],
+    "lead": "",
+    "singer": "choir",
+    "name": ""
+   },
+   "voices": [
+    {
+     "id": "answer7_0",
+     "url": "/audio/answer7_0.mp3",
+     "seconds": 6.6,
+     "host": "Rakim",
+     "text": "Coming right up. A choir taking up the tragedy of a forgotten brolly. You'll hear that one in just a moment."
+    }
+   ],
+   "arrival": [
+    {
+     "id": "arrival7_0",
+     "url": "/audio/arrival7_0.mp3",
+     "seconds": 3.81,
+     "host": "Rakim",
+     "text": "Here it is. That choir singing about your lost umbrella."
+    }
+   ],
+   "song": "song7"
+  }
+ ],
+ "breaks": [
+  {
+   "after": "shelf3",
+   "before": "song0",
+   "change": {
+    "out_at": 142.455,
+    "in_at": 0.001,
+    "fade_s": 0.03,
+    "why": "the RJ talks, song finished"
+   },
+   "join": {
+    "id": "chat1",
+    "url": "/audio/chat1.mp3",
+    "seconds": 29.46
+   },
+   "voices": [
+    {
+     "id": "chat1_voice_0",
+     "url": "/audio/chat1_voice_0.mp3",
+     "seconds": 8.87,
+     "host": "Rakim",
+     "text": "I left my umbrella on the bus Tuesday. The driver watched it roll down the aisle as the doors shut. It wasn't even raining.",
+     "after": 1.2
+    },
+    {
+     "id": "chat1_voice_1",
+     "url": "/audio/chat1_voice_1.mp3",
+     "seconds": 2.8,
+     "host": "Luna",
+     "text": "You carry an umbrella for moral support?",
+     "after": 10.19
+    },
+    {
+     "id": "chat1_voice_2",
+     "url": "/audio/chat1_voice_2.mp3",
+     "seconds": 6.92,
+     "host": "Rakim",
+     "text": "Just in case. Now I get soaked and some stranger has a free brolly. At least one of us stayed dry.",
+     "after": 13.12
+    },
+    {
+     "id": "chat1_voice_3",
+     "url": "/audio/chat1_voice_3.mp3",
+     "seconds": 2.07,
+     "host": "Luna",
+     "text": "Such an optimist, suddenly?",
+     "after": 20.16
+    },
+    {
+     "id": "chat1_voice_4",
+     "url": "/audio/chat1_voice_4.mp3",
+     "seconds": 6.5,
+     "host": "Rakim",
+     "text": "Hardly. Just trying to cope. Since we're talking about things we leave behind, here is Your Jacket.",
+     "after": 22.35
+    }
+   ]
+  },
+  {
+   "after": "shelf5",
+   "before": "song6",
+   "change": {
+    "out_at": 128.783,
+    "in_at": 0.002,
+    "fade_s": 0.03,
+    "why": "the RJ talks, song finished"
+   },
+   "join": {
+    "id": "chat0",
+    "url": "/audio/chat0.mp3",
+    "seconds": 27.92
+   },
+   "voices": [
+    {
+     "id": "chat0_voice_0",
+     "url": "/audio/chat0_voice_0.mp3",
+     "seconds": 26.1,
+     "host": "Rakim",
+     "text": "If you're awake at four in the afternoon on a Saturday, you're probably hiding from something. I saw a guy in the grocery store earlier buying just three cans of soup and a singular potato. He looked like he wanted to vanish. You're avoiding chores or people, and I don't blame you. My sink at the station is full of mugs I've been ignoring since Tuesday. Sometimes doing nothing is the only sensible choice. We might as well settle in for a Slow Week.",
+     "after": 1.2
+    }
+   ]
+  }
+ ],
+ "hello": [
+  {
+   "id": "hello_0",
+   "url": "/audio/hello_0.mp3",
+   "seconds": 7.59,
+   "host": "Rakim",
+   "text": "Hey. You found us. I'm Rakim. Just another night shift with the station's catalog. Let's see what plays next."
+  }
+ ],
+ "snapshot": {
+  "kind": "snapshot",
+  "time": 1798261411.9188564,
+  "state": {
+   "revision": 0,
+   "genre": "for you",
+   "bpm": 116,
+   "key": "C major",
+   "moods": [],
+   "instruments": [],
+   "exclusions": [],
+   "station_type": "vocal",
+   "topics": [],
+   "clean_mode": true,
+   "sound": "",
+   "lyric_style": [],
+   "lead": "",
+   "singer": "any",
+   "name": ""
+  },
+  "crossfade_s": 4.0,
+  "live": true,
+  "awaited": null,
+  "holding": false,
+  "genres": [
+   "for you",
+   "pop",
+   "chill rap",
+   "drum and bass",
+   "rock",
+   "metal",
+   "uk garage",
+   "synthwave",
+   "r&b",
+   "afrobeats",
+   "country",
+   "jazz",
+   "bossa nova",
+   "ambient"
+  ],
+  "taste": {
+   "likes": [],
+   "dislikes": [],
+   "ratings": 0
+  },
+  "voices": {
+   "rakim": [
+    {
+     "id": "deep",
+     "about": "Deep and wry",
+     "samples": {
+      "american": "en-ca-techagent-4",
+      "english": "en-gb-storyteller-4",
+      "irish": "en-ie-csagent-1",
+      "scottish": "en-gb-advisor-9",
+      "australian": "en-au-training-5"
+     }
+    },
+    {
+     "id": "easy",
+     "about": "Laid-back",
+     "samples": {
+      "american": "en-us-brio",
+      "english": "en-gb-podcaster-1",
+      "irish": "en-ie-podcaster-2",
+      "scottish": "en-gb-podcaster-8",
+      "australian": "en-au-podcaster-3"
+     }
+    }
+   ],
+   "luna": [
+    {
+     "id": "bright",
+     "about": "Bright and quick",
+     "samples": {
+      "american": "en-us-podcaster-3",
+      "english": "en-gb-podcaster-10",
+      "irish": "en-ie-training-3",
+      "scottish": "en-gb-techagent-2",
+      "australian": "en-au-training-7"
+     }
+    },
+    {
+     "id": "full",
+     "about": "Full and warm",
+     "samples": {
+      "american": "en-us-commercial-11",
+      "english": "en-gb-podcaster-2",
+      "irish": "en-ie-podcaster-4",
+      "scottish": "en-gb-advisor-11",
+      "australian": "en-au-podcaster-1"
+     }
+    }
+   ]
+  },
+  "accents": {
+   "american": "North American",
+   "english": "English",
+   "irish": "Irish",
+   "scottish": "Scottish",
+   "australian": "Australian"
+  },
+  "rj": "on",
+  "stations": [],
+  "paused": false,
+  "hosts": [
+   {
+    "name": "Rakim",
+    "style": "dry",
+    "tone": "deep",
+    "accent": "american"
+   }
+  ],
+  "saved": [],
+  "making": null,
+  "music_ready": true,
+  "can_undo": false,
+  "metrics": {
+   "songs_played": 0,
+   "saved_played": 0,
+   "songs_made": 0,
+   "discarded": 0,
+   "rejected": 0,
+   "failures": 0,
+   "dead_air_s": 0,
+   "cost_usd": 0,
+   "making_s": null,
+   "corrections": 0,
+   "rj_reply_s": null,
+   "rj_voice_s": null,
+   "change_audible_s": null,
+   "buffer": 0,
+   "buffer_seconds": {}
+  }
+ },
+ "states": {
+  "pop": {
+   "revision": 1,
+   "genre": "pop",
+   "bpm": 116,
+   "key": "C major",
+   "moods": [
+    "happy"
+   ],
+   "instruments": [
+    "synth",
+    "bass",
+    "drums"
+   ],
+   "exclusions": [],
+   "station_type": "vocal",
+   "topics": [],
+   "clean_mode": true,
+   "sound": "",
+   "lyric_style": [],
+   "lead": "",
+   "singer": "any",
+   "name": ""
+  },
+  "chill rap": {
+   "revision": 1,
+   "genre": "chill rap",
+   "bpm": 86,
+   "key": "D minor",
+   "moods": [
+    "relaxed"
+   ],
+   "instruments": [
+    "electric piano",
+    "bass",
+    "drums"
+   ],
+   "exclusions": [],
+   "station_type": "vocal",
+   "topics": [],
+   "clean_mode": true,
+   "sound": "",
+   "lyric_style": [],
+   "lead": "",
+   "singer": "any",
+   "name": ""
+  },
+  "drum and bass": {
+   "revision": 1,
+   "genre": "drum and bass",
+   "bpm": 174,
+   "key": "F minor",
+   "moods": [
+    "dreamy"
+   ],
+   "instruments": [
+    "synth pads",
+    "piano",
+    "synth bass",
+    "drums"
+   ],
+   "exclusions": [],
+   "station_type": "vocal",
+   "topics": [],
+   "clean_mode": true,
+   "sound": "",
+   "lyric_style": [],
+   "lead": "",
+   "singer": "any",
+   "name": ""
+  },
+  "rock": {
+   "revision": 1,
+   "genre": "rock",
+   "bpm": 128,
+   "key": "E major",
+   "moods": [
+    "energetic"
+   ],
+   "instruments": [
+    "electric guitar",
+    "bass",
+    "drums"
+   ],
+   "exclusions": [],
+   "station_type": "vocal",
+   "topics": [],
+   "clean_mode": true,
+   "sound": "",
+   "lyric_style": [],
+   "lead": "",
+   "singer": "any",
+   "name": ""
+  },
+  "metal": {
+   "revision": 1,
+   "genre": "metal",
+   "bpm": 138,
+   "key": "D minor",
+   "moods": [
+    "aggressive"
+   ],
+   "instruments": [
+    "electric guitar",
+    "bass",
+    "drums"
+   ],
+   "exclusions": [],
+   "station_type": "vocal",
+   "topics": [],
+   "clean_mode": true,
+   "sound": "",
+   "lyric_style": [],
+   "lead": "",
+   "singer": "any",
+   "name": ""
+  },
+  "uk garage": {
+   "revision": 1,
+   "genre": "uk garage",
+   "bpm": 132,
+   "key": "G minor",
+   "moods": [
+    "smooth"
+   ],
+   "instruments": [
+    "synth bass",
+    "electric piano",
+    "drums"
+   ],
+   "exclusions": [],
+   "station_type": "vocal",
+   "topics": [],
+   "clean_mode": true,
+   "sound": "",
+   "lyric_style": [],
+   "lead": "",
+   "singer": "any",
+   "name": ""
+  },
+  "synthwave": {
+   "revision": 1,
+   "genre": "synthwave",
+   "bpm": 100,
+   "key": "C minor",
+   "moods": [
+    "nostalgic"
+   ],
+   "instruments": [
+    "synth",
+    "synth bass",
+    "drums"
+   ],
+   "exclusions": [],
+   "station_type": "vocal",
+   "topics": [],
+   "clean_mode": true,
+   "sound": "",
+   "lyric_style": [],
+   "lead": "",
+   "singer": "any",
+   "name": ""
+  },
+  "r&b": {
+   "revision": 1,
+   "genre": "r&b",
+   "bpm": 84,
+   "key": "D minor",
+   "moods": [
+    "smooth"
+   ],
+   "instruments": [
+    "electric piano",
+    "bass",
+    "drums"
+   ],
+   "exclusions": [],
+   "station_type": "vocal",
+   "topics": [],
+   "clean_mode": true,
+   "sound": "",
+   "lyric_style": [],
+   "lead": "",
+   "singer": "any",
+   "name": ""
+  },
+  "afrobeats": {
+   "revision": 1,
+   "genre": "afrobeats",
+   "bpm": 104,
+   "key": "F# minor",
+   "moods": [
+    "happy"
+   ],
+   "instruments": [
+    "percussion",
+    "synth bass",
+    "electric guitar",
+    "drums"
+   ],
+   "exclusions": [],
+   "station_type": "vocal",
+   "topics": [],
+   "clean_mode": true,
+   "sound": "",
+   "lyric_style": [],
+   "lead": "",
+   "singer": "any",
+   "name": ""
+  },
+  "country": {
+   "revision": 1,
+   "genre": "country",
+   "bpm": 90,
+   "key": "G major",
+   "moods": [
+    "warm"
+   ],
+   "instruments": [
+    "acoustic guitar",
+    "pedal steel",
+    "bass",
+    "drums"
+   ],
+   "exclusions": [],
+   "station_type": "vocal",
+   "topics": [],
+   "clean_mode": true,
+   "sound": "",
+   "lyric_style": [],
+   "lead": "",
+   "singer": "any",
+   "name": ""
+  },
+  "jazz": {
+   "revision": 1,
+   "genre": "jazz",
+   "bpm": 132,
+   "key": "Bb major",
+   "moods": [
+    "warm"
+   ],
+   "instruments": [
+    "piano",
+    "upright bass",
+    "drums"
+   ],
+   "exclusions": [],
+   "station_type": "vocal",
+   "topics": [],
+   "clean_mode": true,
+   "sound": "",
+   "lyric_style": [],
+   "lead": "",
+   "singer": "any",
+   "name": ""
+  },
+  "bossa nova": {
+   "revision": 1,
+   "genre": "bossa nova",
+   "bpm": 125,
+   "key": "D minor",
+   "moods": [
+    "relaxed"
+   ],
+   "instruments": [
+    "acoustic guitar",
+    "percussion",
+    "piano"
+   ],
+   "exclusions": [],
+   "station_type": "vocal",
+   "topics": [],
+   "clean_mode": true,
+   "sound": "",
+   "lyric_style": [],
+   "lead": "",
+   "singer": "any",
+   "name": ""
+  },
+  "ambient": {
+   "revision": 1,
+   "genre": "ambient",
+   "bpm": 60,
+   "key": "D major",
+   "moods": [
+    "calm"
+   ],
+   "instruments": [
+    "synth pads",
+    "piano"
+   ],
+   "exclusions": [],
+   "station_type": "vocal",
+   "topics": [],
+   "clean_mode": true,
+   "sound": "",
+   "lyric_style": [],
+   "lead": "",
+   "singer": "any",
+   "name": ""
+  },
+  "for you": {
+   "revision": 0,
+   "genre": "for you",
+   "bpm": 116,
+   "key": "C major",
+   "moods": [],
+   "instruments": [],
+   "exclusions": [],
+   "station_type": "vocal",
+   "topics": [],
+   "clean_mode": true,
+   "sound": "",
+   "lyric_style": [],
+   "lead": "",
+   "singer": "any",
+   "name": ""
+  }
+ },
+ "order": [
+  "shelf0",
+  "shelf1",
+  "shelf2",
+  "shelf3",
+  "shelf4",
+  "shelf5",
+  "shelf6",
+  "song0",
+  "song1",
+  "song4",
+  "song5",
+  "song6",
+  "song2",
+  "song3",
+  "song7"
+ ],
+ "openings": [
+  "shelf0",
+  "shelf1",
+  "shelf2",
+  "shelf3",
+  "shelf4",
+  "shelf5",
+  "song0",
+  "song1",
+  "song4",
+  "song5",
+  "song6",
+  "song2",
+  "song3",
+  "song7"
+ ]
+}

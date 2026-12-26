@@ -64,7 +64,7 @@ To put it online for free, upload the `dist` folder:
 - **Cloudflare Pages** or **Netlify**: create a site by dragging the folder into the browser.
 - **GitHub Pages**: push the contents of `dist` to a branch, then choose that branch under Settings, Pages.
 
-To record a new evening, delete `demo/recording`, start the music server (it starts with the radio) and run `scripts\record_demo.py`. It takes about fifteen minutes. The requests are at the top of that file.
+To record a new evening, delete `demo/recording`, start the music server (it starts with the radio) and run `scripts\record_demo.py`. It takes about twenty minutes. The requests are at the top of that file.
 
 ## How it works
 

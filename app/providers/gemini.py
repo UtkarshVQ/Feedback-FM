@@ -121,7 +121,7 @@ class Gemini:
             raise ValueError("GEMINI_API_KEY is empty. Add your key to the .env file.")
         self.model = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
         self._http = httpx.AsyncClient(timeout=30, transport=transport)
-        self._rest_until = 0.0
+        self._rest_until = self._spent_until = 0.0  # both models at their limit, or only the main one
         self.calls, self.tokens = 0, 0
 
     async def _post(self, model: str, system: str, message: str, schema: dict, max_tokens: int, limit_s: float, thinking: str) -> httpx.Response:
@@ -136,8 +136,12 @@ class Gemini:
     async def _ask(self, system: str, message: str, schema: dict, max_tokens: int, limit_s: float, thinking: str = "minimal") -> dict:
         if time.monotonic() < self._rest_until:
             raise RateLimited("Gemini is resting after a rate limit")
-        r = await self._post(self.model, system, message, schema, max_tokens, limit_s, thinking)
-        if r.status_code in (500, 503):  # "overloaded" happens daily on the free tier, but rarely to both models
+        r = None
+        if time.monotonic() >= self._spent_until:
+            r = await self._post(self.model, system, message, schema, max_tokens, limit_s, thinking)
+            if r.status_code == 429:
+                self._spent_until = time.monotonic() + REST_S
+        if r is None or r.status_code in (429, 500, 503):  # "overloaded" happens daily on the free tier, but rarely to both models. Each has a free limit of its own
             r = await self._post(BACKUP_MODEL, system, message, schema, max_tokens, limit_s, thinking)
         self.calls += 1
         if r.status_code == 429:

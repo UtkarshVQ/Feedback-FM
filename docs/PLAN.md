@@ -151,5 +151,7 @@ The music model treats an instrument as a hint. What was measured, with a classi
 Done:
 - `scripts/record_demo.py` records an evening with the real station: eight requests, the live RJ's answers, and the songs that came of them. `scripts/build_demo.py` puts that together with the real player into `dist/`, a folder of plain files.
 - `demo/demo.js` stands in for the server inside the browser, so there is one player to maintain and no key or graphics card is needed. Clean mode is always on.
+- The recorder refuses stock lyrics, and chats that name the wrong song or a button the demo doesn't have.
+- Found while recording: Gemini's free limit is 500 requests a day for the main model, and the radio then sang stock lyrics until it reset. Now its sister model, which has a limit of its own, takes over.
 - A request that wasn't recorded gets an honest answer: this is a recording.
 - The README covers setup, use, what leaves the computer, hosting the demo and licences.
