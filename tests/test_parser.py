@@ -206,3 +206,17 @@ def test_ordinary_requests_are_not_mistaken_for_titles(text):
 def test_songs_that_pick_on_people_are_refused():
     result = parse("sing about how I want to humiliate my boss Dave", SINGING)
     assert not result.understood and "real people" in result.notes[0]
+
+
+@pytest.mark.parametrize("text, lead, singer", [
+    ("sax solo please", "saxophone", None), ("put the banjo up front", "banjo", None), ("lead guitar", "guitar", None), ("no guitar solo", None, None),
+    ("I want a female singer", None, "woman"), ("male vocals", None, "man"), ("make it a duet", None, "duet"), ("with a gospel choir", None, "choir"), ("no female vocals", None, None)])
+def test_who_is_in_front_and_who_sings(text, lead, singer):
+    patch = parse(text, StationState()).patch
+    assert (patch.lead, patch.singer) == (lead, singer)
+
+
+def test_the_rj_and_own_stations():
+    asked = lambda text: (lambda m: (m.action, m.target))(parse(text, StationState(), Context(stations=["Rainy Porch"])))  # noqa: E731
+    assert asked("turn off the rj") == ("rj", "off") and asked("mute luna") == ("rj", "muted") and asked("bring back the hosts") == ("rj", "on")
+    assert asked("play my station rainy porch") == asked("switch to Rainy Porch") == ("station", "Rainy Porch")

@@ -18,7 +18,9 @@ from pydantic import BaseModel, Field
 from . import config
 from . import hosts as cast
 from .ears import MAX_S, RATE, Ears, is_silent
-from .models import StatePatch, StationType
+from .genres import ALWAYS_AROUND, GENRES, HIT_OR_MISS, INSTRUMENT_GROUPS, MOODS
+from .models import MAX_BPM, MIN_BPM, Singer, StatePatch, StationState, StationType
+from .state import MAX_INSTRUMENTS, MAX_MOODS
 from .station import GENRE_NAMES, Station
 from .transitions import LONGEST_FADE_S
 
@@ -50,7 +52,38 @@ class Crossfade(BaseModel):
 
 class Voice(BaseModel):
     host: Literal["rakim", "luna"]
-    voice: str = Field(max_length=60)
+    tone: str | None = Field(None, max_length=20)
+    accent: str | None = Field(None, max_length=20)
+
+
+class Rj(BaseModel):
+    mode: Literal["on", "muted", "off"]
+
+
+Short = Annotated[str, Field(max_length=80)]
+
+
+class Design(BaseModel):
+    """A whole station, as put together on the page."""
+    name: str = Field("", max_length=40)
+    genre: str = Field(min_length=1, max_length=40)
+    bpm: int = Field(ge=MIN_BPM, le=MAX_BPM)
+    key: str = Field(max_length=20)
+    moods: list[Short] = Field([], max_length=MAX_MOODS)
+    instruments: list[Short] = Field([], max_length=MAX_INSTRUMENTS)
+    exclusions: list[Short] = Field([], max_length=12)
+    lead: Short = ""
+    singer: Singer = "any"
+    station_type: StationType = StationType.vocal
+    topics: list[Short] = Field([], max_length=5)
+    clean_mode: bool = False
+    sound: str = Field("", max_length=160)
+    lyric_style: list[Short] = Field([], max_length=3)
+    save: bool = False
+
+
+class Named(BaseModel):
+    name: str = Field(min_length=1, max_length=40)
 
 
 class Tuning(BaseModel):
@@ -83,8 +116,15 @@ def create_app(station: Station | None = None, ears: Ears | None = None) -> Fast
         app.state.station = station or Station(config.load_providers())
         app.state.ears = ears or Ears()
         await app.state.station.start()
+        get_ears_ready()
         yield
         await app.state.station.stop()
+
+    def get_ears_ready():
+        """Without a live RJ, speech is turned into text here. Loading that takes a few seconds, so do it before it's needed."""
+        load = getattr(app.state.ears, "load", None)
+        if load and app.state.station.rj != "on":
+            app.state.loading = asyncio.create_task(asyncio.to_thread(load))
 
     app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=[*LOCAL, "testserver"])
@@ -173,7 +213,7 @@ def create_app(station: Station | None = None, ears: Ears | None = None) -> Fast
 
     @app.post("/api/voice")
     async def voice(want: Voice):
-        if not app.state.station.set_voice(want.host, want.voice):
+        if not app.state.station.set_voice(want.host, want.tone, want.accent):
             raise HTTPException(404, "nobody here sounds like that")
         return {"ok": True}
 
@@ -182,6 +222,42 @@ def create_app(station: Station | None = None, ears: Ears | None = None) -> Fast
         if want.genre is not None and want.genre not in GENRE_NAMES:
             raise HTTPException(422, "there's nothing on that frequency")
         return app.state.station.tune(StatePatch(**want.model_dump()))
+
+    @app.get("/api/kit")
+    async def kit():
+        """Everything a station can be made of."""
+        return {"genres": {n: {"bpm": g.bpm, "key": g.key, "moods": g.moods, "instruments": g.instruments} for n, g in GENRES.items()}, "moods": list(MOODS),
+                "instruments": INSTRUMENT_GROUPS, "hit_or_miss": sorted(HIT_OR_MISS), "always_around": sorted(ALWAYS_AROUND),
+                "most": {"moods": MAX_MOODS, "instruments": MAX_INSTRUMENTS}, "bpm": [MIN_BPM, MAX_BPM]}
+
+    @app.post("/api/design")
+    async def design(want: Design):
+        try:
+            state = StationState(**want.model_dump(exclude={"save"}))
+        except ValueError as e:
+            raise HTTPException(422, "that isn't a musical key") from e
+        if want.save and not want.name.strip():
+            raise HTTPException(422, "give it a name first")
+        return app.state.station.design(state, want.save)
+
+    @app.post("/api/station")
+    async def tune_to(want: Named):
+        result = app.state.station.tune_to(want.name)
+        if result is None:
+            raise HTTPException(404, "there's no station by that name")
+        return result
+
+    @app.post("/api/station/delete")
+    async def delete_station(want: Named):
+        if not app.state.station.delete_station(want.name):
+            raise HTTPException(404, "there's no station by that name")
+        return {"ok": True}
+
+    @app.post("/api/rj")
+    async def rj(want: Rj):
+        app.state.station.set_rj(want.mode)
+        get_ears_ready()
+        return {"ok": True}
 
     @app.post("/api/remove")
     async def remove(song: Song):
@@ -229,7 +305,7 @@ def create_app(station: Station | None = None, ears: Ears | None = None) -> Fast
     @app.get("/assets/voice/{voice}")
     async def voice_sample(voice: str):
         path = ASSETS / "voices" / "live" / f"{voice}.mp3"
-        if not any(voice in v for v in cast.VOICES.values()) or not path.exists():
+        if not any(voice in t.voices.values() for tones in cast.TONES.values() for t in tones.values()) or not path.exists():
             raise HTTPException(404, "no sample of that one")
         return FileResponse(path)
 

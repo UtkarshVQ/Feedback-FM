@@ -1,6 +1,7 @@
-import { cover, face } from "./art.js";
+import * as design from "./design.js";
 import { Player } from "./player.js";
 import { Talk } from "./talk.js";
+import * as words from "./words.js";
 
 const $ = id => document.getElementById(id);
 const player = new Player(), talk = new Talk();
@@ -29,6 +30,7 @@ const events = {
   tuned: e => entry({ id: e.time, text: "", ...e }),
   heard: e => { answered(); entry(e); if (!on) speaking(e.lines.at(-1)?.host, said(e.lines)); },
   saved: e => toast(`Saved ${e.title}`),
+  rj: e => { if (e.mode !== "on") player.hush(); },
 };
 function handle(e) {
   player.setSkew(e.time);
@@ -53,7 +55,7 @@ function follow() {
   const upcoming = snap.queue[0];
   if (upcoming) player.load(upcoming).catch(() => {});
   player.forgetExcept([...ids, upcoming?.id]);
-  if (!greeted && snap.hello.length) { greeted = true; snap.hello.forEach(v => player.say(v)); }
+  if (!greeted && snap.rj === "on" && snap.hello.length) { greeted = true; snap.hello.forEach(v => player.say(v)); }
 }
 function problem(e) { toast(e.message); agreed = ""; }
 
@@ -69,7 +71,6 @@ function redraw(id, key, build) {
   drawn[id] = key;
   $(id).replaceChildren(...build());
 }
-const picture = title => make("div", { className: "cover", innerHTML: cover(title) });
 const iconButton = (label, path, action) => make("button", { className: "round", title: label, onclick: action, ariaLabel: label, innerHTML: `<svg viewBox="0 0 24 24"><path d="${path}"/></svg>` });
 const CROSS = "M6.4 5 5 6.4 10.6 12 5 17.6 6.4 19 12 13.4 17.6 19 19 17.6 13.4 12 19 6.4 17.6 5 12 10.600z", PLAY = "M7 4v16l13-8z", PAUSE = "M6 4h4.500v16H6zM13.5 4H18v16h-4.500z";
 
@@ -78,11 +79,11 @@ function show() {
   if (drawn.title !== t.id) {
     drawn.title = t.id;
     $("title").textContent = t.title;
-    $("cover").innerHTML = cover(t.title);
     document.title = `${t.title} · AI Radio`;
     $("seek").max = t.seconds;
     $("length").textContent = clock(t.seconds);
-    document.querySelector(".player").classList.toggle("wordless", !t.lines.length);
+    document.querySelector(".player").classList.toggle("wordless", !t.lines.length && !t.lyrics);
+    words.setSong(t);
     drawn.line = null;
     peaks = null;
     drawSong();
@@ -110,8 +111,8 @@ const secs = v => v == null ? "not known yet" : `${v}s`;
 
 function showPlay() {
   const going = on && !snap?.paused;
-  $("playicon").setAttribute("d", going ? PAUSE : PLAY);
-  $("play").ariaLabel = $("play").title = going ? "Pause" : "Play";
+  for (const id of ["playicon", "wplayicon"]) $(id).setAttribute("d", going ? PAUSE : PLAY);
+  for (const id of ["play", "wplay"]) $(id).ariaLabel = $(id).title = going ? "Pause" : "Play";
 }
 
 function showStatus() {
@@ -126,37 +127,44 @@ function showFade() { const v = +$("crossfade").value; $("fadefor").textContent 
 
 function showHosts() {
   const names = snap.hosts.map(h => h.name);
-  $("onair").textContent = `${names.join(" and ")} on air`;
-  redraw("face", names, () => { $("face").innerHTML = names.map(face).join(""); return [...$("face").children]; });
+  $("onair").textContent = { on: `${names.join(" and ")} on air`, muted: `${names.join(" and ")}, in writing`, off: "No RJ" }[snap.rj];
+  for (const mode of ["off", "muted"]) document.querySelector(".host").classList.toggle(`rj${mode}`, snap.rj === mode);
+  document.querySelectorAll("[data-rj]").forEach(b => { b.ariaChecked = b.dataset.rj === snap.rj; });
+  if (!holding) $("hint").textContent = HINT();
+  $("cast").classList.toggle("quietly", snap.rj !== "on");
+  $("rjnote").textContent = { on: "Talks between songs and answers out loud.", muted: "Answers in writing. Nobody talks over the music.", off: "Nobody answers. Ask for something and the station just changes." }[snap.rj];
   if (!player.speaking) $("who").textContent = names.join(" and ");
   const chosen = names.length > 1 ? "both" : names[0].toLowerCase();
   document.querySelectorAll("button[data-host]").forEach(b => { b.ariaChecked = b.dataset.host === chosen; });
-  redraw("casting", snap.hosts, () => snap.hosts.flatMap(h => {
+  $("whotitle").hidden = document.querySelector("#hosts .switch[aria-label=\"Who's on air\"]").hidden = snap.rj === "off";
+  redraw("casting", [snap.hosts, snap.rj], () => snap.rj === "off" ? [] : snap.hosts.flatMap(h => {
     const key = h.name.toLowerCase();
     return [make("h4", { textContent: `${h.name}'s manner` }),
       make("div", { className: "switch" }, ...["dry", "lively"].map(style => make("button", { textContent: style === "dry" ? "Dry" : "Lively", ariaChecked: h.style === style, role: "radio",
         onclick: () => post("/api/hosts", { names: snap.hosts.map(x => x.name.toLowerCase()), styles: { [key]: style } }).catch(oops) }))),
-      make("h4", { textContent: `${h.name}'s voice` }),
-      make("div", { className: "voices" }, ...snap.voices[key].map(v => make("div", {},
-        make("label", {}, make("input", { type: "radio", name: key, checked: v.id === h.voice, onchange: () => post("/api/voice", { host: key, voice: v.id }).catch(oops) }), v.about),
-        make("button", { textContent: "Hear it", ariaLabel: `Hear ${v.about}`, onclick: () => sample(v.id) }))))];
+      ...(snap.rj === "muted" ? [] : [make("h4", { textContent: `${h.name}'s voice` }),
+      make("div", { className: "switch" }, ...snap.voices[key].map(v => make("button", { textContent: v.about, ariaChecked: v.id === h.tone, role: "radio", onclick: () => recast(key, { tone: v.id }, v.samples[h.accent]) }))),
+      make("h4", { textContent: `${h.name}'s accent` }),
+      make("div", { className: "chips" }, ...Object.entries(snap.accents).map(([id, name]) => make("button", { textContent: name, ariaPressed: String(id === h.accent),
+        onclick: () => recast(key, { accent: id }, snap.voices[key].find(v => v.id === h.tone).samples[id]) })))])];
   }));
 }
 const demo = new Audio();
 demo.onended = demo.onpause = () => player.setVolume(+$("volume").value);
+function recast(host, change, voice) { post("/api/voice", { host, ...change }).then(() => sample(voice), oops); }  // and hear them say something
 function sample(id) { demo.src = `/assets/voice/${id}`; demo.volume = +$("volume").value; player.setVolume(.08); demo.play(); }
 
 function showQueue() {
   const coming = [...(snap.next ? [{ ...snap.next.track, agreed: true }] : []), ...snap.queue];
   redraw("queue", [coming.map(q => [q.id, q.requested, q.agreed]), snap.making], () => {
-    const rows = coming.map(q => make("li", {}, picture(q.title),
+    const rows = coming.map(q => make("li", {},
       make("p", {}, q.title, make("br"), make("small", { textContent: `${clock(q.seconds)} · ${q.agreed ? "Up next" : q.requested ? "You asked for this" : q.genre}` })),
       ...(q.agreed ? [] : [iconButton(`Play ${q.title} now`, PLAY, () => { switchOn(); post("/api/play", { title: q.title }).catch(oops); }),
                            iconButton(`Remove ${q.title}`, CROSS, () => post("/api/remove", { track_id: q.id }).catch(oops))])));
-    if (snap.making) rows.push(make("li", { className: "making" }, make("div", { className: "cover" }), make("p", {}, snap.making, make("br"), make("small", { textContent: "Being made" }))));
-    return rows.length ? rows : [make("li", { className: "making dim" }, make("div", { className: "cover" }), "Writing the next one")];
+    if (snap.making) rows.push(make("li", { className: "making" }, make("p", {}, snap.making, make("br"), make("small", { textContent: "Being made" }))));
+    return rows.length ? rows : [make("li", { className: "making dim" }, make("p", { textContent: "Writing the next one" }))];
   });
-  redraw("saved", snap.saved.map(x => x.title), () => snap.saved.map(x => make("li", {}, picture(x.title), make("p", {}, x.title, make("br"), make("small", { textContent: x.genre })),
+  redraw("saved", snap.saved.map(x => x.title), () => snap.saved.map(x => make("li", {}, make("p", {}, x.title, make("br"), make("small", { textContent: x.genre })),
     iconButton(`Play ${x.title}`, PLAY, () => { switchOn(); post("/api/play", { title: x.title }).catch(oops); }),
     ...(x.kept ? [iconButton(`Delete ${x.title} from your saved songs`, CROSS, () => confirm(`Delete ${x.title} from your saved songs?`) && post("/api/unsave", { title: x.title }).catch(oops))] : []))));
   const pair = snap.queue.find(q => q.other);
@@ -174,12 +182,20 @@ function showStation(s) {
   $("clean").checked = s.clean_mode;
   redraw("topics", s.topics, () => s.topics.map(t => make("button", { textContent: `${t}  ×`, ariaLabel: `Stop singing about ${t}`, onclick: () => tune({ remove_topics: [t] }) })));
   $("topic").placeholder = s.topics.length ? "Something else" : "A wedding you were late for";
-  const list = [`${s.bpm} BPM in ${s.key}`, `Mood: ${s.moods.join(", ")}`, `Playing: ${s.instruments.join(", ")}`];
+  $("station").textContent = s.name || s.genre[0].toUpperCase() + s.genre.slice(1);
+  const list = [`${s.name ? `${s.genre[0].toUpperCase()}${s.genre.slice(1)}, ` : ""}${s.bpm} BPM in ${s.key}`];
+  if (s.moods.length) list.push(`Mood: ${s.moods.join(", ")}`);
+  if (s.instruments.length) list.push(`Playing: ${s.instruments.join(", ")}`);
+  if (s.lead) list.push(`In front: ${s.lead}`);
+  if (s.singer !== "any" && s.station_type !== "instrumental") list.push(`Sung by ${{ woman: "a woman", man: "a man", duet: "a man and a woman", choir: "a choir", rap: "a rapper" }[s.singer]}`);
   if (s.sound) list.push(s.sound);
   if (s.lyric_style.length) list.push(`Lyrics: ${s.lyric_style.join(", ")}`);
   if (s.exclusions.length) list.push(`Never: ${s.exclusions.join(", ")}`);
   $("sound").textContent = list.join(". ") + ".";
-  showDial(s.genre);
+  const { revision, ...mine } = s, saved = snap.stations.find(x => x.name === s.name);
+  $("edited").hidden = !saved || JSON.stringify(saved) === JSON.stringify(mine);
+  $("opendesign").textContent = saved ? "Edit station" : "Design a station";
+  showDial(saved ? `my ${s.name}` : s.genre);
 }
 
 // The song as a row of bars. Quiet and even until it has loaded.
@@ -210,9 +226,10 @@ setInterval(() => {
   drawWave((dragging ? +$("seek").value : at) / track.seconds);
   let i = track.lines.findIndex(l => at < l.end + .3);
   if (i < 0) i = track.lines.length;
+  words.follow(at);
   if (drawn.line !== i) {
     drawn.line = i;
-    $("lyrics").replaceChildren(...[-1, 0, 1].map(d => make("p", { className: d ? "" : "now", textContent: track.lines[i + d]?.text ?? "" })));
+    $("lyrics").replaceChildren(...[-1, 0, 1].map(d => make("span", { className: d ? "" : "now", textContent: track.lines.length ? track.lines[i + d]?.text ?? "" : d ? "" : "Show the lyrics" })));
   }
   showStatus();
 }, 200);
@@ -222,16 +239,24 @@ setInterval(() => {
 const scale = $("scale");
 let turning = false, settle = 0, tunedTo = "";
 function showDial(genre) {
-  if (!scale.children.length) {
-    scale.replaceChildren(...snap.genres.map(g => make("button", { textContent: g, tabIndex: -1, role: "option", onclick: e => { if (!moved) { turn(); e.currentTarget.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" }); } } })));
-    addEventListener("resize", () => centre(tunedTo));
+  const mine = snap.stations.map(s => s.name), names = JSON.stringify(mine);
+  if (drawn.dial !== names && !turning) {  // the listener's own stations come first
+    if (drawn.dial === undefined) addEventListener("resize", () => centre(tunedTo));
+    drawn.dial = names;
+    tunedTo = "";
+    const stop = (text, spot, className = "") => {
+      const b = make("button", { textContent: text, title: text, className, tabIndex: -1, role: "option", onclick: e => { if (!moved) { turn(); e.currentTarget.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" }); } } });
+      b.dataset.spot = spot;
+      return b;
+    };
+    scale.replaceChildren(...mine.map(n => stop(n, `my ${n}`, "mine")), ...snap.genres.map(g => stop(g, g)));
   }
   if (genre === tunedTo || turning) return;
   centre(genre, tunedTo ? "smooth" : "instant");
   tunedTo = genre;
 }
 function centre(genre, behavior = "instant") {
-  const b = [...scale.children].find(x => x.textContent === genre);
+  const b = [...scale.children].find(x => x.dataset.spot === genre);
   [...scale.children].forEach(x => { x.ariaSelected = x === b; });
   if (b) scale.scrollTo({ left: b.offsetLeft + b.offsetWidth / 2 - scale.clientWidth / 2, behavior });
 }
@@ -249,9 +274,11 @@ function landed() {
   if (grip) { settle = setTimeout(landed, 300); return; }
   turning = false;
   player.static(false);
-  const genre = underNeedle().textContent;
+  const spot = underNeedle(), genre = spot.dataset.spot;
   centre(genre, "smooth");
-  if (genre !== tunedTo) { tunedTo = genre; tune({ genre }); }
+  if (genre === tunedTo) return;
+  tunedTo = genre;
+  spot.className ? post("/api/station", { name: spot.textContent }).catch(oops) : tune({ genre });
 }
 let grip = null, moved = false;
 scale.onpointerdown = e => { if (e.pointerType === "mouse") { grip = { x: e.clientX, left: scale.scrollLeft }; } moved = false; };
@@ -283,9 +310,19 @@ const said = lines => lines.length > 1 ? lines.map(l => `${l.host}: ${l.text}`).
 function speaking(host, text) { if (host) $("who").textContent = host; if (text) $("rj").textContent = text; }
 player.onspeak = line => {
   document.querySelector(".host").classList.toggle("live", !!line);
-  document.querySelectorAll("#face svg").forEach(f => f.classList.toggle("talking", f.dataset.host === line?.host));
   if (line) speaking(line.host, line.live ? captions.get(line.id) : line.text);
 };
+
+// The needle swings up quickly and falls back slowly, like a real one
+let swing = 0;
+(function sway() {
+  const level = player.voiceLevel();
+  if (level > 0 || swing > .002) {
+    swing += (level - swing) * (level > swing ? .3 : .08);
+    $("vuneedle").style.transform = `rotate(${-46 + 92 * swing}deg)`;
+  }
+  requestAnimationFrame(sway);
+})();
 
 function entry({ id, text, lines = [], changes = [], notes = [], arrives }) {
   let e = entries.get(id);
@@ -298,7 +335,8 @@ function entry({ id, text, lines = [], changes = [], notes = [], arrives }) {
   e.text = text || e.text;
   e.answered ||= !!lines.length;
   if (arrives) due = { at: Date.now() / 1000 + arrives.in_s, after: arrives.after_this };
-  const chips = [...changes.map(c => make("span", { textContent: c })), ...notes.filter(n => !lines.some(l => l.text.includes(n))).map(n => make("span", { className: "no", textContent: n }))];
+  const whole = changes.find(c => c.startsWith("station: "));  // a station of their own: they know what is in it
+  const chips = [...(whole ? [whole] : changes).map(c => make("span", { textContent: c })), ...notes.filter(n => !lines.some(l => l.text.includes(n))).map(n => make("span", { className: "no", textContent: n }))];
   if (arrives) chips.push(make("span", { className: "when", textContent: arrives.after_this ? "from the next song" : arrives.another_first ? `one song first, then this (about ${arrives.in_s}s)` : `in about ${arrives.in_s}s` }));
   e.li.replaceChildren(...(e.text ? [make("p", { className: "you", textContent: `You: ${e.text}` })] : [make("p", { className: "dim", textContent: "You changed the station" })]),
     ...lines.map(l => make("p", { textContent: `${l.host}: ${l.text}` })), ...(chips.length ? [make("div", { className: "took" }, ...chips)] : []));
@@ -321,7 +359,7 @@ function answered() { if (!waiting) return; waiting = false; $("talkto").classLi
 function say(text) { player.hush(); thinking(); return post("/api/say", { text }).catch(oops); }
 
 // ---- hold to talk ----
-const HINT = $("hint").textContent;
+const HINT = () => snap?.rj === "off" ? "Hold the space bar or the microphone to talk." : "Hold the space bar or the microphone to talk. Interrupt whenever you like.";
 async function startTalking() {
   if (holding) return;
   holding = true;
@@ -338,7 +376,7 @@ function letGo() {
   holding = false;
   player.setListening(false);
   $("talkto").classList.remove("live");
-  $("hint").textContent = HINT;
+  $("hint").textContent = HINT();
 }
 async function stopTalking(tooQuick = false) {
   if (!holding && !tooQuick) return;
@@ -354,7 +392,7 @@ async function stopTalking(tooQuick = false) {
 talk.onlimit = () => stopTalking();
 $("talkto").onpointerdown = e => { e.preventDefault(); $("talkto").setPointerCapture(e.pointerId); startTalking(); };
 $("talkto").onpointerup = $("talkto").onpointercancel = () => stopTalking();
-const isSpace = e => e.code === "Space" && !e.target.closest?.("input:not([type=range]), textarea, button:not(#talkto), audio, summary, [popover]");
+const isSpace = e => e.code === "Space" && !e.target.closest?.("input:not([type=range]), textarea, select, button:not(#talkto), audio, summary, [popover], #design");
 addEventListener("keydown", e => { if (isSpace(e)) { e.preventDefault(); if (!e.repeat) startTalking(); } });
 addEventListener("keyup", e => { if (isSpace(e)) { e.preventDefault(); stopTalking(); } });
 addEventListener("blur", () => stopTalking());
@@ -375,6 +413,14 @@ $("play").onclick = async () => {
   if (snap?.paused) post("/api/resume").catch(oops);
   else if (!first) post("/api/pause").catch(oops);
 };
+$("wplay").onclick = () => $("play").click();
+$("wskip").onclick = () => $("skip").click();
+$("wprevious").onclick = () => $("previous").click();
+$("lyrics").onclick = () => { words.openWords(); };
+words.setUp(position => post("/api/seek", { track_id: snap.now.track.id, position }).catch(oops));
+design.setUp({ post, toast, switchOn });
+$("opendesign").onclick = () => design.openDesign(snap.state, snap.stations);
+$("keepedits").onclick = () => post("/api/design", { ...snap.state, save: true }).then(() => toast(`Saved ${snap.state.name}`), oops);
 $("skip").onclick = async () => { await switchOn(); post("/api/next").catch(oops); };
 $("previous").onclick = async () => { await switchOn(); post("/api/previous").catch(oops); };
 $("seek").oninput = e => { dragging = true; $("at").textContent = clock(+e.target.value); };
@@ -389,6 +435,7 @@ $("addtopic").onsubmit = e => { e.preventDefault(); const text = $("topic").valu
 $("clean").onchange = e => tune({ clean_mode: e.target.checked });
 document.querySelectorAll("[data-say]").forEach(b => { b.onclick = () => say(b.dataset.say); });
 document.querySelectorAll("[data-kind]").forEach(b => { b.onclick = () => tune({ station_type: b.dataset.kind }); });
+document.querySelectorAll("[data-rj]").forEach(b => { b.onclick = () => post("/api/rj", { mode: b.dataset.rj }).catch(oops); });
 document.querySelectorAll("button[data-host]").forEach(b => { b.onclick = () => post("/api/hosts", { names: b.dataset.host === "both" ? ["rakim", "luna"] : [b.dataset.host] }).catch(oops); });
 
 connect();

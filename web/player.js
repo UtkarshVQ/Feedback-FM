@@ -30,7 +30,17 @@ export class Player {
     this.booth = new AudioContext({ latencyHint: "interactive" });
     this.mic = new GainNode(this.booth, { gain: 0.9 });
     this.mic.connect(this.booth.destination);
+    this.meter = new AnalyserNode(this.booth, { fftSize: 512 });
+    this.mic.connect(this.meter);
     return Promise.all([this.ctx.resume(), this.booth.resume()]);
+  }
+
+  // How loud the RJ is right now, from 0 to 1
+  voiceLevel() {
+    if (!this.meter || !this.speaking) return 0;
+    const x = this.sample ??= new Float32Array(this.meter.fftSize);
+    this.meter.getFloatTimeDomainData(x);
+    return Math.min(1, Math.sqrt(x.reduce((s, v) => s + v * v, 0) / x.length) * 4 / Math.max(.1, this.mic.gain.value));
   }
 
   setVolume(v) {

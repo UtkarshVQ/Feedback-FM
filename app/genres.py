@@ -134,11 +134,24 @@ INSTRUMENTS = {
     "saxophone": ["sax"],
     "trumpet": [],
     "flute": [],
+    "banjo": [],
     "tuba": [],
     "harmonica": [],
     "vocoder": ["vocoders", "talkbox", "talk box", "robot voice", "robot voices", "robotic voice", "robotic vocals", "robot vocals",
                 "autotune", "auto-tune", "auto tune"],
 }
+
+# How the page lays them out. "guitar" is left out: it is only a word for either kind
+INSTRUMENT_GROUPS = {
+    "Rhythm": ["drums", "percussion", "timpani"],
+    "Bass": ["bass", "upright bass", "synth bass"],
+    "Keys": ["piano", "electric piano", "organ", "clavinet", "accordion"],
+    "Guitars": ["acoustic guitar", "electric guitar", "pedal steel", "banjo"],
+    "Synths": ["synth", "synth pads", "vocoder"],
+    "Strings and wind": ["strings", "saxophone", "trumpet", "horns", "brass", "flute", "tuba", "harmonica"],
+}
+# Often missing from the finished song when asked for, measured by listening tests
+HIT_OR_MISS = {"flute", "pedal steel", "horns", "vocoder", "tuba", "upright bass", "organ", "synth pads"}
 
 # The music model adds a beat whatever we say, so these can be turned down but not banned
 ALWAYS_AROUND = {"drums", "percussion", "timpani"}

@@ -6,6 +6,8 @@ from .models import StatePatch, StationState
 
 MAX_MOODS, MAX_INSTRUMENTS, MAX_TOPICS, MAX_LYRIC_STYLE = 3, 6, 5, 3
 
+SINGERS = {"any": "whoever suits the genre", "woman": "a woman", "man": "a man", "duet": "a man and a woman", "choir": "a choir", "rap": "a rapper"}
+
 
 def _is_banned(name: str, exclusions) -> bool:
     return any(name in family(x) for x in exclusions)
@@ -28,7 +30,7 @@ def apply_patch(state: StationState, patch: StatePatch) -> tuple[StationState, l
             usual = GENRES[genre]
             new["bpm"], new["key"] = usual.bpm, usual.key
             new["moods"], new["instruments"] = tuple(usual.moods), tuple(usual.instruments)
-        new["sound"] = ""  # described the old one
+        new["sound"], new["lead"], new["singer"], new["name"] = "", "", "any", ""  # described the old one
 
     if patch.bpm:
         new["bpm"] = patch.bpm
@@ -45,12 +47,20 @@ def apply_patch(state: StationState, patch: StatePatch) -> tuple[StationState, l
     quieter = patch.remove_instruments + [x for x in patch.exclude if x in ALWAYS_AROUND]
 
     # Asking for an instrument lifts a ban on it; a ban in the same message wins
-    wanted = [i for i in patch.add_instruments if not _is_banned(i, patch.exclude)]
+    lead = patch.lead if patch.lead != "none" else ""
+    wanted = [i for i in [*patch.add_instruments, *([lead] if lead else [])] if not _is_banned(i, patch.exclude)]
     kept_bans = [x for x in new["exclusions"] if not any(w in family(x) for w in wanted)]
     new["exclusions"] = tuple(dict.fromkeys([*kept_bans, *exclude]))
     less = [i for name in quieter for i in family(name)]
     instruments = _merge(new["instruments"], wanted, less, MAX_INSTRUMENTS)
     new["instruments"] = tuple(i for i in instruments if not _is_banned(i, new["exclusions"]))
+
+    if lead is not None:
+        new["lead"] = lead
+    if new["lead"] not in new["instruments"]:
+        new["lead"] = ""
+    if patch.singer:
+        new["singer"] = patch.singer
 
     if patch.sound is not None:
         new["sound"] = without_artists(patch.sound)[:160]
@@ -70,6 +80,8 @@ def apply_patch(state: StationState, patch: StatePatch) -> tuple[StationState, l
 
 def describe(old: StationState, new: StationState) -> list[str]:
     out = []
+    if new.name and new.name != old.name:
+        out.append(f"station: {new.name}")
     if new.genre != old.genre:
         out.append(f"genre: {old.genre} → {new.genre}")
     if new.bpm != old.bpm:
@@ -81,6 +93,10 @@ def describe(old: StationState, new: StationState) -> list[str]:
         parts = [f"+{x}" for x in after if x not in before] + [f"−{x}" for x in before if x not in after]
         if parts:
             out.append(f"{label}: {', '.join(parts)}")
+    if new.lead != old.lead and (new.lead or new.genre == old.genre):
+        out.append(f"in front: {new.lead or 'nobody in particular'}")
+    if new.singer != old.singer and (new.singer != "any" or new.genre == old.genre):
+        out.append(f"singer: {SINGERS[new.singer]}")
     if new.sound and new.sound != old.sound:
         out.append(f"sound: {new.sound}")
     out += [f"never play: {x}" for x in new.exclusions if x not in old.exclusions]

@@ -106,6 +106,15 @@ PLAY = re.compile(r"(?i)^(?:(?:can|could|would) you |please |now )*(?:play|put o
                   r"(?: me| us)?(?: the (?:song|track)| that song)?(?: called)? (?P<song>.+?)(?: again| next| now| please)*[.!?]*$")
 REMOVE = re.compile(r"(?i)^(?:please |can you )*(?:remove|delete|drop|get rid of|take out|take off|skip|cancel|lose) (?:the )?(?P<song>.+?)"
                     r"(?: from (?:the )?(?:queue|list|line-?up))?(?: please)?[.!?]*$")
+OWN_STATION = re.compile(r"(?i)^(?:(?:tune|switch|go|change)(?: (?:in|over|back))? to|play|put on|give me)(?: my)?(?: station)?(?: called)? (?P<name>.+?)(?: station| radio)?(?: please)?[.!?]*$")
+_RJ = r"(?:the |our )?(?:rjs?|djs?|hosts?|rakim|luna|presenters?)(?: up| off| again| back)?"
+RJ_MODE = [("muted", re.compile(rf"(?i)^(?:please )?(?:mute|silence) {_RJ}(?: please)?[.!]*$")),
+           ("on", re.compile(rf"(?i)^(?:please )?(?:unmute|bring back|turn on|turn back on) {_RJ}(?: please)?[.!]*$")),
+           ("off", re.compile(rf"(?i)^(?:please )?(?:turn off|switch off|remove|get rid of|lose|no|no more) {_RJ}(?: please)?[.!]*$"))]
+SINGER = [("duet", r"(?:a )?duets?|a man and a woman(?: singing)?"), ("choir", r"(?:a )?(?:gospel )?choirs?"),
+          ("rap", r"(?:a )?rappers?|rap(?:ped)? (?:vocals?|verses?)"),
+          ("woman", r"(?:a )?(?:female|woman'?s?|women|girl'?s?|lady) (?:singers?|vocals?|vocalists?|voices?|singing)|sung by a (?:woman|girl)"),
+          ("man", r"(?:a )?(?:male|man'?s?|men|guy'?s?|boy'?s?) (?:singers?|vocals?|vocalists?|voices?|singing)|sung by a (?:man|guy)")]
 HOST = re.compile(r"(?i)^(?:(?:switch|change|hand (?:it )?over|swap) to|give me|get me|bring (?:on|in|back)|put on|let me (?:talk|speak) to|i want|where'?s|call)"
                   r" (?P<host>rakim|luna|both(?: of (?:you|them))?)(?: on| back| please)*[.!?]*$")
 LYRIC_WISH = re.compile(r"(?i)\b(?:(?:make|have|give|i want|i'd like|can|could|with|and|but|try)\b[^.;!?]*?)?\b(?:the )?(?:lyrics|rhym\w+|wordplay|verses|storytelling)\b[^.;!?]*")
@@ -117,6 +126,11 @@ def _find_song(text: str, context: Context) -> Interpretation | None:
     """Requests about songs by name: "play leftovers", "remove the second one"."""
     if m := HOST.match(text):
         return Interpretation(patch=StatePatch(), action="host", target=m["host"].lower().split()[0])
+    if mode := next((mode for mode, pattern in RJ_MODE if pattern.match(text)), None):
+        return Interpretation(patch=StatePatch(), action="rj", target=mode)
+    if m := OWN_STATION.match(text):
+        if name := next((s for s in context.stations if s.lower() == m["name"].lower()), None):
+            return Interpretation(patch=StatePatch(), action="station", target=name)
     if m := REMOVE.match(text):
         which = re.fullmatch(r"(?i)(next|first|second|third|fourth|fifth|last)(?: song| one| track)?(?: in the queue| up)?", m["song"])
         if which:
@@ -226,6 +240,15 @@ def _parse_sound(text: str, state: StationState) -> Interpretation:
             notes.append(f"It's already {'slow' if slow else 'fast'}, at {now} BPM. Say {'slower' if slow else 'faster'} if you want more.")
             p.bpm = None if not wanted_genre else p.bpm
 
+    for who, words in SINGER:
+        if (m := re.search(rf"\b(?:{words})\b", low)) and _cue(low, m.start(), m.end(), None) == "pos":
+            p.singer, vocals_on, low = who, True, low.replace(m[0], " ")
+            break
+    names = "|".join(sorted(map(re.escape, INSTRUMENT_NAMES), key=len, reverse=True))
+    if (m := re.search(rf"\b(?:lead|solo) ({names})\b|\b({names}) (?:up front|in front|out front|solos?|as the lead|on lead|leading|front and cent(?:er|re))\b", low)) \
+            and _cue(low, m.start(), m.end(), None) == "pos":
+        p.lead = INSTRUMENT_NAMES[m[1] or m[2]]
+
     genres, added, banned, lessened, moods, unmoods = [], [], [], [], [], []
     for clause in re.split(r"[.;!?]|\bbut\b|\bthen\b|\binstead\b", low):
         if re.search(r"\bbeatless\b", clause):
@@ -276,6 +299,8 @@ def _parse_sound(text: str, state: StationState) -> Interpretation:
     p.add_instruments, p.exclude, p.remove_instruments = dedupe(added), dedupe(banned), dedupe(lessened)
     p.add_moods, p.remove_moods = dedupe(moods), dedupe(m for m in unmoods if m not in moods)
 
+    if p.lead in {*banned, *lessened}:
+        p.lead = None
     if unhinged:
         p.station_type = StationType.unhinged
     elif vocals_on and vocals_off:

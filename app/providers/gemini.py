@@ -10,6 +10,7 @@ import os
 import random
 import re
 import time
+from typing import get_args
 
 import httpx
 from pydantic import ValidationError
@@ -17,7 +18,7 @@ from pydantic import ValidationError
 from .. import lyrics
 from ..artists import find_artist, without_artists
 from ..genres import GENRES, INSTRUMENTS, MOODS
-from ..models import Context, DjEvent, Interpretation, Line, Lyrics, StatePatch, StationState, StationType
+from ..models import Context, DjEvent, Interpretation, Line, Lyrics, Singer, StatePatch, StationState, StationType
 from ..safety import problem
 from .base import ProviderError, RateLimited
 from .mock_language import BREAKS as STORIES
@@ -34,8 +35,9 @@ LINES = {"type": "array", "items": {"type": "object", "properties": {"host": TEX
 CHANGES = {
     "genre": TEXT, "bpm": {"type": "integer"}, "tempo_factor": {"type": "number"}, "key": TEXT, "add_moods": WORDS, "remove_moods": WORDS,
     "add_instruments": WORDS, "remove_instruments": WORDS, "exclude": WORDS, "station_type": {"type": "string", "enum": [t.value for t in StationType]},
-    "add_topics": WORDS, "remove_topics": WORDS, "clean_mode": FLAG, "sound": TEXT, "add_lyric_style": WORDS}
-ACTIONS = ["undo", "more_like_this", "keep_vibe", "skip", "previous", "pause", "resume", "save", "play", "remove", "host"]
+    "add_topics": WORDS, "remove_topics": WORDS, "clean_mode": FLAG, "sound": TEXT, "add_lyric_style": WORDS,
+    "lead": TEXT, "singer": {"type": "string", "enum": list(get_args(Singer))}}
+ACTIONS = ["undo", "more_like_this", "keep_vibe", "skip", "previous", "pause", "resume", "save", "play", "remove", "host", "station", "rj"]
 MESSAGE = {"type": "object", "required": ["reply"], "properties": {
     **CHANGES, "action": {"type": "string", "enum": ["none", *ACTIONS]},
     "target": TEXT, "unclear": TEXT, "reply": LINES}}
@@ -59,7 +61,7 @@ You also decide what changes. {fields}
 - reply: what the RJ says back. Say in passing what is about to change, in words a person would use, never settings or numbers off a form."""
 
 FIELDS = """Only fill in what the listener asked for and leave everything else out.
-The station has: genre, bpm (50-200), key, moods, instruments, exclusions, topics, sound, lyric_style, station_type (vocal = normal songs, unhinged = comedy songs, instrumental = nobody sings).
+The station has: genre, bpm (50-200), key, moods, instruments, exclusions, lead, singer, topics, sound, lyric_style, station_type (vocal = normal songs, unhinged = comedy songs, instrumental = nobody sings).
 - genre: one of these if it fits: {genres}. Otherwise a short name of a real genre.
 - "keep it slow" or "tempo at 75" is about bpm, even in passing. A bit faster is tempo_factor 1.07, faster 1.15, much faster 1.3; slower is the reverse. Use bpm OR tempo_factor.
 - An artist, song, film, place or feeling is a description: work out the genre, tempo, instruments and a `sound` that match it, and never write the artist's name in any field. Daft Punk is french house with a vocoder, not punk.
@@ -67,10 +69,12 @@ The station has: genre, bpm (50-200), key, moods, instruments, exclusions, topic
 - If they ask again for something the station already has, they couldn't hear it: put it first in `sound`, much more strongly: "robotic vocoder lead, vocoder on every line".
 - instruments: plain names such as {instruments}. A vocoder counts as an instrument.
 - "less X" or "quieter X" is remove_instruments. "No X", "I hate X" is exclude. Drums can only be turned down.
+- lead: the one instrument that should stand out or play the tune ("a sax solo", "guitar up front"). "none" takes it back.
+- singer: only if they say who should sing. "any" takes it back.
 - moods: such as {moods}.
 - topics: what songs should be about, in a few words. remove_topics takes them away again ("all" for every one). lyric_style: wishes about the writing, such as "intricate internal rhymes".
 - Refuse topics that are hateful, sexual about minors, or that mock a real private person: leave the topic out and say no in your own way.
-- action: undo, skip (next song now), previous (the last song again, or this one from the top), pause ("stop", "hold on"), resume, save (keep the song that's playing), more_like_this, keep_vibe, play (target = a title from the known songs, even if they only say part of it), remove (target = a waiting title), host (target = rakim, luna or both). A song that isn't in the known songs can't be played: say so and offer to make something like it.
+- action: undo, skip (next song now), previous (the last song again, or this one from the top), pause ("stop", "hold on"), resume, save (keep the song that's playing), more_like_this, keep_vibe, play (target = a title from the known songs, even if they only say part of it), remove (target = a waiting title), host (target = rakim, luna or both), station (target = one of the listener's own stations, when they ask for it by name), rj (target = off to be rid of the hosts, muted for writing only, on to have them back). A song that isn't in the known songs can't be played: say so and offer to make something like it.
 - An action and changes can go together: "more of this but slower".
 - If they contradict themselves or you truly can't tell, put the reason in `unclear`, change nothing that is in doubt, and ask one short question."""
 
@@ -188,7 +192,7 @@ class Gemini:
         rng = random.Random(seed)
         topic = rng.choice(state.topics) if state.topics else None
         short, comedy = seconds <= lyrics.SHORT_S, state.station_type is StationType.unhinged
-        rapped = "rap" in state.genre or state.genre == "trap"
+        rapped = state.singer == "rap" or state.singer == "any" and ("rap" in state.genre or state.genre == "trap")
         verse = "[Verse 1 - rap]" if rapped else "[Verse 1]"
         tags = f"{verse} [Chorus] [Chorus] [Outro]" if short else f"{verse} [Chorus] {verse.replace('1', '2')} [Chorus] [Bridge] [Chorus] [Outro]"
         size = ("One verse of 4 lines and a chorus of 4, repeated. About 12 sung lines in all." if short else
@@ -199,6 +203,10 @@ class Gemini:
             ask.append(f"The listener wants: {'; '.join(state.lyric_style)}.")
         if state.sound:
             ask.append(f"It will sound like: {state.sound}.")
+        if state.singer in ("woman", "man"):
+            ask.append(f"A {state.singer} sings it.")
+        elif state.singer in ("duet", "choir"):
+            ask.append("Two people sing it, a man and a woman, taking turns." if state.singer == "duet" else "A choir sings it, so keep the lines simple.")
         if state.clean_mode:
             ask.append("Keep it clean: no swearing, drink, drugs or sex.")
         if avoid:
@@ -295,6 +303,7 @@ def _situation(state: StationState, context: Context) -> str:
     now = state.model_dump(mode="json", exclude={"revision"}, exclude_defaults=False)
     return "\n".join([f"The station: {json.dumps(now, ensure_ascii=False)}", f"Playing: {context.playing}{' (paused)' if context.paused else ''}",
                       f"Waiting: {'; '.join(context.queue) or 'nothing yet'}", f"Known songs: {'; '.join(context.songs[:60])}",
+                      f"The listener's own stations: {'; '.join(context.stations) or 'none'}",
                       f"On air: {', '.join(h[0] for h in context.hosts)}", "Conversation so far:", *(context.talk or ["(nothing yet)"])])
 
 

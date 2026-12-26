@@ -55,9 +55,10 @@ def test_buttons(client):
     tuned = client.post("/api/tune", json={"genre": "jazz", "station_type": "unhinged", "add_topics": ["my cat"]}).json()
     assert tuned["changes"] and state()["state"]["genre"] == "jazz" and state()["state"]["topics"] == ["my cat"]
     assert client.post("/api/tune", json={"genre": "polka house"}).status_code == 422
-    assert client.post("/api/voice", json={"host": "luna", "voice": "../x"}).status_code == 404
-    for voice in state()["voices"]["luna"]:
-        assert client.get(f"/assets/voice/{voice['id']}").status_code == 200
+    assert client.post("/api/voice", json={"host": "luna", "accent": "../x"}).status_code == 404
+    assert client.post("/api/voice", json={"host": "luna", "tone": "full", "accent": "scottish"}).status_code == 200
+    for tone in [t for host in state()["voices"].values() for t in host]:
+        assert len(tone["samples"]) == 5 and all(client.get(f"/assets/voice/{v}").status_code == 200 for v in tone["samples"].values())
     assert client.get("/assets/voice/nobody").status_code == 404 and client.get("/assets/static").status_code == 200
     assert client.post("/api/remove", json={"track_id": "gone"}).status_code == 404
     title = client.post("/api/save", json={"track_id": state()["now"]["track"]["id"]}).json()["title"]
@@ -66,6 +67,22 @@ def test_buttons(client):
     assert client.post("/api/hosts", json={"names": ["luna"], "styles": {"luna": "dry"}}).status_code == 200
     assert [(h["name"], h["style"]) for h in state()["hosts"]] == [("Luna", "dry")]
     assert client.post("/api/hosts", json={"names": ["bob"]}).status_code == 422
+
+
+def test_designing_a_station(client):
+    kit = client.get("/api/kit").json()
+    assert "banjo" in kit["instruments"]["Guitars"] and set(kit["hit_or_miss"]) <= {i for g in kit["instruments"].values() for i in g}
+    want = {"name": "Porch", "genre": "country", "bpm": 92, "key": "G major", "instruments": ["banjo", "drums"], "lead": "banjo", "singer": "woman", "save": True}
+    assert "station: Porch" in client.post("/api/design", json=want).json()["changes"]
+    state = client.get("/api/state").json()
+    assert state["state"]["lead"] == "banjo" and state["stations"][0]["name"] == "Porch"
+    assert client.post("/api/design", json={**want, "key": "H minor"}).status_code == 422 and client.post("/api/design", json={**want, "name": " "}).status_code == 422
+    assert client.post("/api/design", json={**want, "bpm": 900}).status_code == 422
+    client.post("/api/tune", json={"genre": "jazz"})
+    assert client.post("/api/station", json={"name": "Porch"}).json()["changes"] and client.post("/api/station", json={"name": "nope"}).status_code == 404
+    assert client.post("/api/station/delete", json={"name": "Porch"}).status_code == 200 and client.post("/api/station/delete", json={"name": "Porch"}).status_code == 404
+    assert client.post("/api/rj", json={"mode": "off"}).status_code == 200 and client.get("/api/state").json()["rj"] == "off"
+    assert client.post("/api/rj", json={"mode": "loud"}).status_code == 422
 
 
 def test_talking(client):

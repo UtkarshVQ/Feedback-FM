@@ -129,7 +129,8 @@
     "percussion"
    ],
    "vocals": true,
-   "comedy": true
+   "comedy": true,
+   "lyrics": "[Verse]\nMidnight kitchen, cold blue light\nSomeone took my rice last night\nI wrote my name in marker pen\nNow it's gone again\n\n[Chorus]\nWho ate my leftovers, baby\nDon't say maybe\nThere's sauce on your sleeve\nAnd I live alone\n\n[Outro]"
   },
   {
    "file": "fallback/pop_short.mp3",
@@ -145,7 +146,8 @@
     "drums"
    ],
    "vocals": true,
-   "comedy": false
+   "comedy": false,
+   "lyrics": "[Intro]\n\n[Verse 1]\nFriday came in through the kitchen door\nShoes in my hand on a checkered floor\nYou had that look like you knew the song\nI had the feeling the whole day long\n\n[Pre-Chorus]\nOne more minute, one more light\nDon't you let it go tonight\n\n[Chorus]\nTurn it up, turn it up for me\nEvery little heartbeat on repeat\nIf the whole world stops, we'll keep the beat\nTurn it up, turn it up for me\n\n[Chorus]\nTurn it up, turn it up for me\nEvery little heartbeat on repeat\nIf the whole world stops, we'll keep the beat\nTurn it up, turn it up for me\n\n[Outro]"
   },
   {
    "file": "fallback/chill_rap.mp3",
@@ -161,7 +163,8 @@
     "drums"
    ],
    "vocals": true,
-   "comedy": false
+   "comedy": false,
+   "lyrics": "[Intro]\n\n[Verse 1 - rap]\nWindow seat, city going by in gold\nCoffee in my left hand, half of it cold\nPhone on silent, let the morning unfold\nUsed to run for every train, now I do what I'm told\nBy the weather, by the feeling, by the lean of the light\nHad a hundred plans, kept one, and I'm keeping it tight\nMama said slow down, you'll arrive just right\nSo I'm taking the stairs in my head tonight\n\n[Chorus]\nSlow elevator, take me up easy\nNo rush, no rush, let the evening keep me\nSlow elevator, floor by floor\nI'm not chasing it anymore\n\n[Verse 2 - rap]\nSame old corner, new paint on the door\nGuy who sells oranges knows what I came for\nTwo for a dollar and he throws in one more\nSays you look a little lighter than you looked before\nMaybe I am, maybe I put something down\nCarried it for years all over this town\nTurns out the sky doesn't fall, turns out the ground\nHolds you up fine when you're not running round\n\n[Chorus]\nSlow elevator, take me up easy\nNo rush, no rush, let the evening keep me\nSlow elevator, floor by floor\nI'm not chasing it anymore\n\n[Outro]"
   },
   {
    "file": "fallback/dnb_a.mp3",
@@ -178,7 +181,8 @@
     "drums"
    ],
    "vocals": true,
-   "comedy": false
+   "comedy": false,
+   "lyrics": "[Intro]\n\n[Verse 1]\nStreetlights bend on the water\nRain in the morning air\nI was a stone, I was sinking\nYou were already there\n\n[Build]\nHold on, hold on\nI can feel the tide\n\n[Chorus]\nCarry me over, carry me through\nAll of the rivers are running to you\nLighter than air now, nothing to lose\nCarry me over, carry me through\n\n[Instrumental Break]\n\n[Verse 2]\nMiles of night behind us\nSky going silver and wide\nEverything heavy is falling\nOff at the turn of the tide\n\n[Build]\nHold on, hold on\nI can feel the tide\n\n[Chorus]\nCarry me over, carry me through\nAll of the rivers are running to you\nLighter than air now, nothing to lose\nCarry me over, carry me through\n\n[Outro]"
   },
   {
    "file": "fallback/dnb_b.mp3",
@@ -195,7 +199,8 @@
     "drums"
    ],
    "vocals": true,
-   "comedy": false
+   "comedy": false,
+   "lyrics": "[Intro]\n\n[Verse 1]\nStreetlights bend on the water\nRain in the morning air\nI was a stone, I was sinking\nYou were already there\n\n[Build]\nHold on, hold on\nI can feel the tide\n\n[Chorus]\nCarry me over, carry me through\nAll of the rivers are running to you\nLighter than air now, nothing to lose\nCarry me over, carry me through\n\n[Instrumental Break]\n\n[Verse 2]\nMiles of night behind us\nSky going silver and wide\nEverything heavy is falling\nOff at the turn of the tide\n\n[Build]\nHold on, hold on\nI can feel the tide\n\n[Chorus]\nCarry me over, carry me through\nAll of the rivers are running to you\nLighter than air now, nothing to lose\nCarry me over, carry me through\n\n[Outro]"
   },
   {
    "file": "fallback/rock.mp3",
@@ -211,7 +216,8 @@
     "drums"
    ],
    "vocals": true,
-   "comedy": false
+   "comedy": false,
+   "lyrics": "[Intro]\n\n[Verse 1]\nHeadlights on the county line\nYour old jacket next to mine\nWe said a year, we stayed for ten\nI can't hear that clock again\n\n[Pre-Chorus]\nAnd the radio's breaking up\nBut I know every word\n\n[Chorus]\nTake the last exit open\nLeave the porch light on\nWe were never broken\nWe were only gone too long\nTake the last exit open\nDrive until it's dawn\n\n[Verse 2]\nDust and diesel, summer rain\nEvery town has got your name\nI had a map, I let it fly\nOut the window, into the sky\n\n[Pre-Chorus]\nAnd the radio's breaking up\nBut I know every word\n\n[Chorus]\nTake the last exit open\nLeave the porch light on\nWe were never broken\nWe were only gone too long\nTake the last exit open\nDrive until it's dawn\n\n[Guitar Solo]\n\n[Chorus]\nTake the last exit open\nLeave the porch light on\nWe were never broken\nDrive until it's dawn\n\n[Outro]"
   },
   {
    "file": "fallback/metal.mp3",
@@ -227,7 +233,8 @@
     "drums"
    ],
    "vocals": true,
-   "comedy": false
+   "comedy": false,
+   "lyrics": "[Intro - heavy riff]\n\n[Verse 1]\nBlack clouds over the harbour wall\nThey told me kneel, they told me crawl\nI kept the fire they tried to drown\nI'm still the last one standing now\n\n[Pre-Chorus]\nHear it coming, hear it climb\n\n[Chorus - anthemic]\nInto the teeth of the storm\nI was born where the lightning is born\nBreak every bone, I will rise, I will rise\nInto the teeth of the storm\n\n[Verse 2]\nIron and ashes, salt and rust\nEvery crown will turn to dust\nYou built a cage, I bent the bars\nI learned to navigate by scars\n\n[Pre-Chorus]\nHear it coming, hear it climb\n\n[Chorus - anthemic]\nInto the teeth of the storm\nI was born where the lightning is born\nBreak every bone, I will rise, I will rise\nInto the teeth of the storm\n\n[Breakdown]\nRISE\nRISE\n\n[Chorus - anthemic]\nInto the teeth of the storm\nI was born where the lightning is born\nBreak every bone, I will rise, I will rise\nInto the teeth of the storm\n\n[Outro]"
   },
   {
    "file": "fallback/afrobeats.mp3",
@@ -244,7 +251,8 @@
     "drums"
    ],
    "vocals": true,
-   "comedy": false
+   "comedy": false,
+   "lyrics": "[Intro]\n\n[Verse 1]\nMorning come easy, open the blind\nYou dey my window, you dey my mind\nMarket is singing, street full of gold\nDance like the summer never get old\n\n[Chorus]\nI got the sun on my side (sun on my side)\nYou and the ocean, wide open sky\nNobody hurry, nobody cry\nI got the sun on my side (sun on my side)\n\n[Verse 2]\nMove to the left now, move to the right\nSweet like a mango, warm like the night\nCall up your sister, call up your friend\nPlay it again when we get to the end\n\n[Chorus]\nI got the sun on my side (sun on my side)\nYou and the ocean, wide open sky\nNobody hurry, nobody cry\nI got the sun on my side (sun on my side)\n\n[Bridge]\nOh, let it carry you\nOh, let it carry you home\n\n[Chorus]\nI got the sun on my side (sun on my side)\nYou and the ocean, wide open sky\nNobody hurry, nobody cry\nI got the sun on my side (sun on my side)\n\n[Outro]"
   }
  ]
 }

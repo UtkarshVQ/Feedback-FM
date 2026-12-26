@@ -8,7 +8,7 @@
 
 <header>
   <h1>AI Radio</h1>
-  <button id="cast" class="pill" popovertarget="hosts" title="Change host"><i class="dot"></i><span id="onair">Connecting</span></button>
+  <button id="cast" class="pill" popovertarget="hosts" title="Choose who is on air, how they sound, or nobody at all"><i class="dot"></i><span id="onair">Connecting</span></button>
   <label class="volume" title="Volume"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path class="line" d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/></svg>
     <input id="volume" type="range" min="0" max="1" step="0.01" value="0.9" aria-label="Volume"></label>
   <button id="gear" class="round" popovertarget="settings" aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24"><path class="line" d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle class="line" cx="15" cy="7" r="2"/><circle class="line" cx="9" cy="17" r="2"/></svg></button>
@@ -21,9 +21,6 @@
 </section>
 
 <section class="card player">
-  <div class="track">
-    <div id="cover" class="cover" aria-hidden="true"></div>
-    <div class="deck-side">
       <h2 id="title">Connecting</h2>
       <p id="about" class="dim"></p>
       <div class="wave"><canvas id="wave" aria-hidden="true"></canvas><input id="seek" type="range" min="0" max="1" step="0.1" value="0" aria-label="Song position"></div>
@@ -33,9 +30,7 @@
         <button id="play" aria-label="Play" title="Play"><svg viewBox="0 0 24 24"><path id="playicon" d="M7 4v16l13-8z"/></svg></button>
         <button id="skip" class="round" aria-label="Next song" title="Next song"><svg viewBox="0 0 24 24"><path d="M16.5 5H19v14h-2.5zM4 5v14l11-7z"/></svg></button>
       </div>
-    </div>
-  </div>
-  <div id="lyrics" aria-live="off"></div>
+  <button id="lyrics" title="Show all the lyrics" aria-label="Show all the lyrics" aria-haspopup="dialog"></button>
   <footer>
     <button id="save" class="quiet"><svg viewBox="0 0 24 24"><path d="M12 20S4 15 4 9.2A4.2 4.2 0 0 1 12 7a4.2 4.2 0 0 1 8 2.2C20 15 12 20 12 20z"/></svg><span>Save song</span></button>
     <label class="fade">Crossfade <input id="crossfade" type="range" min="0" max="12" step="1" value="4"><output id="fadefor">4s</output></label>
@@ -45,7 +40,8 @@
 
 <section class="card host">
   <div class="hosttop">
-    <div id="face" class="face" aria-hidden="true"></div>
+    <svg id="vu" viewBox="0 0 120 76" aria-hidden="true"><rect width="120" height="76" rx="8"/><path class="arc" d="M18 52A46 46 0 0 1 88 32"/><path class="arc hot" d="M88 32A46 46 0 0 1 102 52"/>
+      <path class="ticks" d="M18 52l5 3M28 38l4 4M43 28l3 6M60 24v6M77 28l-3 6M92 38l-4 4M102 52l-5 3"/><text x="60" y="50">VU</text><path id="vuneedle" d="M60 74V28"/><path class="foot" d="M48 76a12 12 0 0 1 24 0z"/></svg>
     <div class="says"><p><b id="who">RJ</b><span id="lamp">On air</span></p><p id="rj" aria-live="polite"></p></div>
   </div>
   <form id="say">
@@ -68,21 +64,25 @@
 </section>
 
 <section class="card">
-  <h3>The station</h3>
+  <div class="cardtop"><h3 id="station">The station</h3><button id="opendesign" class="primary">Design a station</button></div>
+  <p id="sound"></p>
+  <div id="edited" hidden><span class="dim">Changed since you saved it.</span> <button id="keepedits">Save changes</button></div>
+  <h4>Kind of songs</h4>
   <div class="switch" role="radiogroup" aria-label="Kind of station">
     <button role="radio" data-kind="vocal">Songs</button><button role="radio" data-kind="unhinged">Comedy</button><button role="radio" data-kind="instrumental">No singing</button></div>
   <h4>Songs about</h4>
   <div id="topics" class="chips"></div>
   <form id="addtopic"><input id="topic" maxlength="80" placeholder="A wedding you were late for" aria-label="Something to sing about" autocomplete="off"><button>Add</button></form>
-  <h4>Sound</h4>
-  <p id="sound" class="dim"></p>
   <label class="check"><input id="clean" type="checkbox"> Keep it clean</label>
 </section>
 </div>
 </main>
 
 <div id="hosts" popover>
-  <h3>Who's on air</h3>
+  <h3>The RJ</h3>
+  <div class="switch" role="radiogroup" aria-label="The RJ"><button role="radio" data-rj="on">On air</button><button role="radio" data-rj="muted">Writes only</button><button role="radio" data-rj="off">Off</button></div>
+  <p id="rjnote" class="dim"></p>
+  <h4 id="whotitle">Who's on air</h4>
   <div class="switch" role="radiogroup" aria-label="Who's on air"><button role="radio" data-host="rakim">Rakim</button><button role="radio" data-host="luna">Luna</button><button role="radio" data-host="both">Both</button></div>
   <div id="casting"></div>
 </div>
@@ -92,6 +92,56 @@
   <p id="livenote" class="dim"></p>
   <dl id="numbers"></dl>
 </div>
+
+<dialog id="words" aria-label="Lyrics">
+  <button id="closewords" class="round" aria-label="Close the lyrics" title="Close"><svg viewBox="0 0 24 24"><path d="M6.4 5 5 6.4 10.6 12 5 17.6 6.4 19 12 13.4 17.6 19 19 17.6 13.4 12 19 6.4 17.6 5 12 10.6z"/></svg></button>
+  <div id="sheet" tabindex="0"></div>
+  <button id="follow" hidden>Back to the current line</button>
+  <footer>
+    <p><b id="wordstitle"></b><small id="wordsabout"></small></p>
+    <button id="wprevious" class="round" aria-label="Previous song"><svg viewBox="0 0 24 24"><path d="M5 5h2.5v14H5zM20 5v14L9 12z"/></svg></button>
+    <button id="wplay" class="round" aria-label="Play"><svg viewBox="0 0 24 24"><path id="wplayicon" d="M7 4v16l13-8z"/></svg></button>
+    <button id="wskip" class="round" aria-label="Next song"><svg viewBox="0 0 24 24"><path d="M16.5 5H19v14h-2.5zM4 5v14l11-7z"/></svg></button>
+    <div class="line"><span id="wat">0:00</span><input id="wseek" type="range" min="0" max="1" step="0.1" value="0" aria-label="Song position"><span id="wlength">0:00</span></div>
+  </footer>
+</dialog>
+
+<dialog id="design" aria-labelledby="designtitle">
+<form id="plan" method="dialog">
+  <header><h2 id="designtitle">Design a station</h2><button type="button" id="closedesign" class="round" aria-label="Close" title="Close"><svg viewBox="0 0 24 24"><path d="M6.4 5 5 6.4 10.6 12 5 17.6 6.4 19 12 13.4 17.6 19 19 17.6 13.4 12 19 6.4 17.6 5 12 10.6z"/></svg></button></header>
+  <div class="columns">
+    <section>
+      <label class="field">Name<input id="dname" maxlength="40" placeholder="Sunday Porch" autocomplete="off"></label>
+      <div class="two"><label class="field">Start from<select id="dgenre"></select></label>
+        <fieldset class="field"><legend>Key</legend><div class="key"><select id="dnote" aria-label="Note"></select><select id="dmode" aria-label="Major or minor"><option>major</option><option>minor</option></select></div></fieldset></div>
+      <label class="field">Tempo<span class="slide"><input id="dbpm" type="range"><output id="dbpmout"></output></span></label>
+      <h4>Kind of songs</h4>
+      <div class="switch" id="dkind" role="radiogroup" aria-label="Kind of songs"></div>
+      <div id="dsingers"><h4>Who sings</h4><div id="dsinger" class="chips" role="radiogroup" aria-label="Who sings"></div></div>
+      <h4>Mood <small id="dmoodcount"></small></h4>
+      <div id="dmoods" class="chips"></div>
+      <div id="dwriting">
+        <h4>Songs about</h4>
+        <div id="dtopics" class="chips"></div>
+        <div class="add"><input id="dtopic" maxlength="80" placeholder="My cat, the night bus, a bad haircut" aria-label="Something to sing about" autocomplete="off"><button type="button" id="daddtopic">Add</button></div>
+        <label class="field">Lyrics, in your own words<input id="dlyrics" maxlength="80" placeholder="Clever rhymes, a story with an ending" autocomplete="off"></label>
+        <label class="check"><input id="dclean" type="checkbox"> Keep it clean</label>
+      </div>
+    </section>
+    <section>
+      <h4 class="first">Instruments <small id="dcount"></small></h4>
+      <p class="dim">Tap once to add, twice to ban, again to clear. Dashed ones are hit or miss: the band often leaves them out.</p>
+      <div id="dinstruments"></div>
+      <div class="add"><input id="dextra" maxlength="40" placeholder="Something else, like a kazoo" aria-label="Another instrument" autocomplete="off"><button type="button" id="daddextra">Add</button></div>
+      <h4>In front</h4>
+      <p class="dim">The one that carries the tune. Two or three instruments with one in front come through best.</p>
+      <div id="dlead" class="chips" role="radiogroup" aria-label="The instrument in front"></div>
+      <label class="field">Sound, in your own words<input id="dsound" maxlength="160" placeholder="Dusty, late-night, played in a small room" autocomplete="off"></label>
+    </section>
+  </div>
+  <footer><button type="button" id="ddelete" class="quiet" hidden>Delete station</button><span></span><button type="button" id="dplay">Just play</button><button type="button" id="dsave" class="primary">Save and play</button></footer>
+</form>
+</dialog>
 
 <div id="toast" role="status"></div>
 <script type="module" src="app.js"></script>

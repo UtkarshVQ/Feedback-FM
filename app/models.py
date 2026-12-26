@@ -8,6 +8,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 MIN_BPM, MAX_BPM = 50, 200
+Singer = Literal["any", "woman", "man", "duet", "choir", "rap"]
 
 
 class StationType(str, Enum):
@@ -42,6 +43,9 @@ class StationState(BaseModel):
     clean_mode: bool = False
     sound: str = ""                    # what the listener described beyond a genre: "filtered disco loops"
     lyric_style: tuple[str, ...] = ()  # wishes about the writing: "more intricate rhymes"
+    lead: str = ""                     # the instrument that plays the tune, if one should stand out
+    singer: Singer = "any"             # "any" is whoever usually sings in this genre
+    name: str = ""                     # if it is one of the listener's own stations
 
     @field_validator("bpm")
     @classmethod
@@ -80,9 +84,11 @@ class StatePatch(BaseModel):
     clean_mode: bool | None = None
     sound: str | None = None
     add_lyric_style: list[str] = []
+    lead: str | None = Field(None, description="the instrument in front, or 'none'")
+    singer: Singer | None = None
 
 
-Action = Literal["undo", "more_like_this", "keep_vibe", "skip", "previous", "pause", "resume", "save", "play", "remove", "host"]
+Action = Literal["undo", "more_like_this", "keep_vibe", "skip", "previous", "pause", "resume", "save", "play", "remove", "host", "station", "rj"]
 
 
 class Line(BaseModel):
@@ -97,7 +103,7 @@ class Interpretation(BaseModel):
 
     patch: StatePatch
     action: Action | None = None
-    target: str | None = None  # the song to play or remove, or the host to bring on
+    target: str | None = None  # the song to play or remove, the host to bring on, the station to tune to, or on, muted or off for the RJ
     replies: list[Line] = []   # what the RJ says back, when the AI wrote it. Otherwise stock lines are used
     notes: list[str] = []  # contradictions, or things we could not act on
     source: str = "rules"
@@ -150,5 +156,6 @@ class Context(BaseModel):
     playing: str = ""
     queue: list[str] = []
     songs: list[str] = []   # every song that can be asked for by name
+    stations: list[str] = []  # the listener's own
     talk: list[str] = []    # the conversation so far, oldest first
     paused: bool = False

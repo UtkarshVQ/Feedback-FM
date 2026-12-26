@@ -9,7 +9,7 @@ import pytest
 import websockets
 from websockets.frames import Close
 
-from app.hosts import HOSTS, VOICES
+from app.hosts import ACCENTS, HOSTS, TONES, with_voice
 from app.models import Context, StationState
 from app.providers.base import ProviderError, RateLimited
 from app.providers.live import Live, accent, tidy
@@ -62,7 +62,7 @@ async def test_the_spoken_answer_after_a_change_is_not_cut_off():
     x, sent = live([*CALL, *speech("Slower, then.")])
     talk = await x.answering(HOSTS["luna"], [HOSTS["rakim"]], StationState(), CONTEXT)
     setup = sent[0]["setup"]
-    assert setup["generationConfig"]["speechConfig"] == {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": "en-gb-podcaster-2"}}, "languageCode": "en-GB"}
+    assert setup["generationConfig"]["speechConfig"] == {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": "en-au-training-7"}}, "languageCode": "en-AU"}
     assert [f["name"] for f in setup["tools"][0]["functionDeclarations"]] == ["radio", "hand_over"]
     await talk.send(b"\0" * 50_000)
     assert [next(iter(m["realtimeInput"])) for m in sent[1:]] == ["activityStart", "audio", "audio", "activityEnd"]
@@ -100,6 +100,8 @@ async def test_nothing_unsuitable_is_aired():
 
 
 def test_voices():
-    assert all(h.live in VOICES[k] for k, h in HOSTS.items())
+    assert all(set(t.voices) == set(ACCENTS) for tones in TONES.values() for t in tones.values())
+    assert HOSTS["rakim"].live == "en-ca-techagent-4" and with_voice(HOSTS["luna"], accent="irish").live == "en-ie-training-3"
+    assert with_voice(HOSTS["luna"], "nope", "nope") == HOSTS["luna"]
     assert accent("en-ie-podcaster-2") == "en-IE" and accent("kore") == "en-US"
     assert tidy(" Well , *sigh* fine . [laugh]") == "Well, fine."

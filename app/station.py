@@ -33,9 +33,10 @@ import soundfile as sf
 
 from . import config, hosts
 from .analysis import LyricLine, SongAnalysis, analyse
+from .artists import without_artists
 from .audio import RATE, soften
 from .bed import bed
-from .genres import GENRES, NOTE_NAMES
+from .genres import ALWAYS_AROUND, GENRES, NOTE_NAMES
 from .library import Library, SavedTrack
 from .lyrics import fit, natural_length
 from .models import Context, DjEvent, GeneratedSong, Interpretation, Line, Lyrics, SongRequest, StatePatch, StationState, StationType
@@ -45,7 +46,8 @@ from .providers.live import RATE as VOICE_RATE
 from .providers.live import Clip, Talk, tidy
 from .providers.mock_language import MockLanguage
 from .safety import problem
-from .state import apply_patch
+from .state import MAX_INSTRUMENTS, MAX_LYRIC_STYLE, MAX_MOODS, MAX_TOPICS, apply_patch, describe
+from .stations import Stations
 from .providers.voices import plain
 from .titles import match_title
 from .transitions import FADE_S, LONGEST_FADE_S, Transition, last_exit, plan_fade, plan_talk
@@ -78,6 +80,7 @@ CHIME_IN = 0.5          # with two hosts on, how often the other one adds someth
 HARSH_GENRES = {"drum and bass", "heavy drum and bass"}  # busy drums: soften these fully
 HOLD_AFTER_LIKE = 3     # songs to stay close after "more like this"
 GENRE_NAMES = list(GENRES)
+RJ_MODES = ("on", "muted", "off")  # muted answers in writing, off only does what it is told
 # Said by the backup voices when another song has to come first
 MEANWHILE = ["I'll have to dig that one out, so here's something till then.", "Give me one song to find it.", "I'm looking for it. Have this one while you wait."]
 
@@ -121,7 +124,7 @@ class Track:
         return {"id": self.id, "title": self.title, "url": f"/audio/{self.id}", "source": self.source, "genre": self.played_as.genre,
                 "seconds": a.end, "gain": a.gain, "bpm": a.bpm, "bpm_confidence": a.bpm_confidence, "key": a.key,
                 "key_confidence": a.key_confidence, "asked_bpm": self.played_as.bpm, "asked_key": self.played_as.key,
-                "vocals": a.vocals, "lines": [x.model_dump() for x in a.lyrics],
+                "vocals": a.vocals, "lines": [x.model_dump() for x in a.lyrics], "lyrics": self.lyrics,
                 "saved": self.kept is not None, "requested": self.requested,
                 "other": {"id": self.other.id, "url": f"/audio/{self.other.id}"} if self.other else None}
 
@@ -207,7 +210,7 @@ class Metrics:
 
 def sound_of(state: StationState) -> tuple:
     """Two stations with the same sound can share songs. Topics are not part of it."""
-    return (state.genre, state.bpm, state.key, state.moods, state.instruments, state.exclusions, state.station_type, state.clean_mode, state.sound)
+    return (state.genre, state.bpm, state.key, state.moods, state.instruments, state.exclusions, state.station_type, state.clean_mode, state.sound, state.lead, state.singer)
 
 
 def content_of(state: StationState) -> tuple:
@@ -246,7 +249,9 @@ class Station:
         self.library, self.backup_language = Library(kept_folder=folder / "saved"), MockLanguage()
         settings = self._remembered()
         self.speech_folder, self.crossfade_s = folder / "speech", float(settings.get("crossfade_s", FADE_S))
-        self.rjs = rjs or [hosts.with_voice(h, settings.get("voices", {}).get(h.name.lower(), "")) for h in hosts.chosen_hosts()]
+        self.rjs = rjs or [hosts.with_voice(h, **settings.get("voice_choice", {}).get(h.name.lower(), {})) for h in hosts.chosen_hosts()]
+        self.rj = settings.get("rj") if settings.get("rj") in RJ_MODES else "on"
+        self.stations = Stations(folder / "stations.json")
         self.rng, self.second_versions = random.Random(seed), second_versions
         self.now: Playing | None = None
         self.coming: dict | None = None  # the agreed next song, once players have been told
@@ -328,7 +333,8 @@ class Station:
         """Without the live voice: read the message, then write an answer, then speak it."""
         heard_at, wall = self.clock.now(), time.perf_counter()
         self.hush()
-        self._mm_hm()
+        if self.rj == "on":
+            self._mm_hm()
         async with self._talking:
             context = self.context()
             try:
@@ -338,7 +344,13 @@ class Station:
                 meaning = await self.backup_language.interpret(text, self.state, context)
             playing = self.now.track
             changes, notes, override = self._act_on(meaning, text)
-            if meaning.replies and not override:
+            if self.rj == "off":
+                lines = []
+                if override and override not in notes and not changes:
+                    notes.append(override)
+                elif not changes and not notes and not meaning.action:
+                    notes.append("Nothing to change there.")
+            elif meaning.replies and not override:
                 lines = meaning.replies
             elif override:
                 lines = [Line(host=self.rjs[0].name, text=override)]
@@ -350,12 +362,13 @@ class Station:
             self._talk.append(f"Listener: {text}")
             if changes:
                 arrives = self._arrival()
-                if arrives["another_first"] and self.now.track is playing:
+                if lines and arrives["another_first"] and self.now.track is playing:
                     lines = [*lines[:-1], lines[-1].model_copy(update={"text": lines[-1].text + " " + self.rng.choice(MEANWHILE)})]
             reply = {"id": uuid.uuid4().hex, "text": text, "changes": changes, "notes": notes, "arrives": arrives if changes else None, "lines": self._said(lines),
                      "ack_s": ack_s, "understood_by": meaning.source, "revision": self.state.revision}
             self._publish("heard", **reply)
-            self._speaking = asyncio.create_task(self._speak(lines, wall))
+            if self.rj == "on":
+                self._speaking = asyncio.create_task(self._speak(lines, wall))
             return reply
 
     # ---- the live voice ----
@@ -364,7 +377,7 @@ class Station:
         """The listener has started to talk: stop talking, and get ready to answer."""
         self.hush()
         live = self.providers.live
-        if live and live.ready and not self._warm:
+        if self.rj == "on" and live and live.ready and not self._warm:
             first, others = self._who_answers("")
             # With two of them on, both get ready: whoever is asked by name can take over at once
             self._warm = {h.name: asyncio.create_task(live.answering(h, [o for o in self.rjs if o != h], self.state, self.context())) for h in (first, *others)}
@@ -407,7 +420,7 @@ class Station:
         """Answer in the live voice, hearing the listener's own if it was spoken.
         None if that can't be done, before anything has been said or changed."""
         live = self.providers.live
-        if not live or not live.ready:
+        if self.rj != "on" or not live or not live.ready:
             return None
         heard_at, since = self.clock.now(), time.perf_counter()
         self.hush()
@@ -563,23 +576,115 @@ class Station:
     def _act_on(self, meaning: Interpretation, text: str = "") -> tuple[list[str], list[str], str | None]:
         """Do what was asked. Returns the changes, any notes, and what the RJ must say (if not up to them)."""
         spoken, notes, changes = None, list(meaning.notes), []
+        before = self.state
         if meaning.action:
             spoken, certain = self._do(meaning.action, meaning.target)
             if meaning.replies and certain:  # the AI already has something better to say
                 spoken = None
         new, changes = apply_patch(self.state, self._safe(meaning, notes))
-        if changes:
+        if meaning.action == "station" and new != before:
+            self._switch_to(new, remember=False)  # tuning in was one step already
+            changes = describe(before, new)
+            self._asked(text or f"the station {new.name}")
+        elif changes:
             if meaning.action != "more_like_this":
                 self._hold = 0
             leaving = self.leave_now
             self._switch_to(new)
             if meaning.action == "more_like_this":
                 self.leave_now = leaving
-            self._awaited = text or "; ".join(changes)
-            if self._intro:
-                self._intro.cancel()
-                self._intro = None
+            self._asked(text or "; ".join(changes))
         return changes, notes, spoken
+
+    def _asked(self, what: str) -> None:
+        """Remember what the listener is waiting for, to say so when it comes."""
+        self._awaited = what
+        if self._intro:
+            self._intro.cancel()
+            self._intro = None
+
+    # ---- the listener's own stations ----
+
+    def _checked(self, want: StationState) -> tuple[StationState, list[str]]:
+        """A station somebody designed, with anything that can't go on air left out."""
+        notes, clean = [], want.clean_mode
+
+        def fine(text: str) -> bool:
+            if why := problem(text, clean):
+                notes.append(why)
+            return not why
+
+        def tidied(items, most: int, long: int = 40) -> tuple[str, ...]:
+            return tuple([x for x in dict.fromkeys(" ".join(i.split())[:long] for i in items) if x and fine(x)][:most])
+
+        banned = tuple(x for x in tidied(want.exclusions, 12) if x not in ALWAYS_AROUND)
+        instruments = tuple(x for x in tidied((without_artists(i) for i in want.instruments), MAX_INSTRUMENTS) if x not in banned)
+        sound, name, genre = without_artists(" ".join(want.sound.split()))[:160], " ".join(want.name.split())[:40], without_artists(" ".join(want.genre.lower().split()))[:40]
+        return StationState(revision=self.state.revision + 1, genre=genre if genre and fine(genre) else self.state.genre, bpm=want.bpm, key=want.key,
+                            moods=tidied(want.moods, MAX_MOODS), instruments=instruments, exclusions=banned, station_type=want.station_type,
+                            topics=tidied(want.topics, MAX_TOPICS, 80), clean_mode=clean, sound=sound if fine(sound) else "",
+                            lyric_style=tidied(want.lyric_style, MAX_LYRIC_STYLE, 80), lead=want.lead if want.lead in instruments else "", singer=want.singer,
+                            name=name if fine(name) else ""), notes
+
+    def design(self, want: StationState, save: bool = False) -> dict:
+        """Tune to a station somebody put together themselves, and keep it if asked."""
+        new, notes = self._checked(want)
+        if save and new.name:
+            self.stations.save(new)
+            self._publish("stations")
+        return self._tune_in(new, notes)
+
+    def tune_to(self, name: str) -> dict | None:
+        """One of the listener's saved stations."""
+        found = self.stations.get(name)
+        return found and self._tune_in(found.model_copy(update={"revision": self.state.revision + 1}), [])
+
+    def _tune_in(self, new: StationState, notes: list[str]) -> dict:
+        changes = describe(self.state, new)
+        arrives = None
+        if new.model_copy(update={"revision": self.state.revision}) != self.state:
+            self._hold = 0
+            self._switch_to(new)
+        if changes:
+            self._asked(f"the station {new.name}" if new.name else "; ".join(changes))
+            arrives = self._arrival()
+            self._publish("tuned", changes=changes, notes=notes, arrives=arrives)
+        return {"changes": changes, "notes": notes, "arrives": arrives}
+
+    def delete_station(self, name: str) -> bool:
+        done = self.stations.delete(name)
+        if done:
+            if self.state.name and not self.stations.get(self.state.name):
+                self.state = self.state.model_copy(update={"name": ""})  # the music stays as it is
+            self._publish("stations")
+        return done
+
+    def set_rj(self, mode: str) -> None:
+        """On, muted (answers in writing) or off (does what it is told without a word)."""
+        if mode == self.rj:
+            return
+        self.rj = mode
+        self._remember(rj=mode)
+        if mode != "on":
+            self._stop_talking()
+        self._publish("rj", mode=mode)
+
+    def _stop_talking(self) -> None:
+        self.hush()
+        self._cool(self._warm)
+        self.hello = []
+        if self._intro:
+            self._intro.cancel()
+            self._intro = None
+        t, join = self.air(), self.coming["join"] if self.coming else None
+        if self._prepared and self._prepared.talk:
+            self._prepared.task.cancel()
+            self._prepared = None
+        if join and self.coming["at"] - t > CUT_S + 0.4:  # a talk segment was agreed: join the songs in the ordinary way instead
+            self._forget_plans()
+            self._cut_to(self.now.track, self.now.position(self.air() + (0 if self.paused else CUT_S)))
+        elif self.now and self.now.join and self.now.began - t > CUT_S:  # in the middle of one: straight to the song
+            self._cut_to(self.now.track, self.now.in_at)
 
     def _safe(self, meaning: Interpretation, notes: list[str]):
         """Whoever read the message, the same checks apply to what goes into the songs."""
@@ -638,7 +743,22 @@ class Station:
                 return "I can't find that one in the line-up.", False
             self.remove(track.id)
             return f"{track.title} is out. Never liked the bridge anyway.", True
+        if action == "station":
+            found = self.stations.get(target or "")
+            if found is None:
+                return "There's no station of yours by that name.", False
+            self._hold = 0
+            self._switch_to(found.model_copy(update={"revision": self.state.revision + 1}))
+            return f"Tuning to {found.name}.", True
+        if action == "rj":
+            wanted = {"mute": "muted", "unmute": "on"}.get((target or "").lower(), (target or "").lower())
+            if wanted not in RJ_MODES:
+                return "On, muted or off?", False
+            self.set_rj(wanted)
+            return {"on": "And I'm back.", "muted": "I'll write, then.", "off": "The RJ is off."}[wanted], False
         if action == "host":
+            if self.rj != "on":
+                self.set_rj("on")
             wanted = (target or "").lower()
             if wanted == "both":
                 self.set_hosts(list(hosts.HOSTS))
@@ -827,16 +947,17 @@ class Station:
         styles = {**{h.name.lower(): h.style for h in self.rjs}, **(styles or {})}
         chosen = [n for n in hosts.HOSTS if n in names] or ["rakim"]
         self.rjs = [hosts.with_style(hosts.HOSTS[n], styles.get(n, hosts.HOSTS[n].style)) for n in chosen]
-        mine = self._remembered().get("voices", {})
-        self.rjs = [hosts.with_voice(h, mine.get(h.name.lower(), "")) for h in self.rjs]
+        mine = self._remembered().get("voice_choice", {})
+        self.rjs = [hosts.with_voice(h, **mine.get(h.name.lower(), {})) for h in self.rjs]
         self._cool(self._warm)
         self._publish("hosts", names=[h.name for h in self.rjs])
 
-    def set_voice(self, name: str, voice: str) -> bool:
-        """Give a host another live voice."""
-        if voice not in hosts.VOICES.get(name, {}):
+    def set_voice(self, name: str, tone: str | None = None, accent: str | None = None) -> bool:
+        """Give a host another tone of voice or accent. Whatever isn't given stays."""
+        if tone not in (None, *hosts.TONES.get(name, ())) or accent not in (None, *hosts.ACCENTS):
             return False
-        self._remember(voices={**self._remembered().get("voices", {}), name: voice})
+        chosen = self._remembered().get("voice_choice", {})
+        self._remember(voice_choice={**chosen, name: {**chosen.get(name, {}), **({"tone": tone} if tone else {}), **({"accent": accent} if accent else {})}})
         self.set_hosts([h.name.lower() for h in self.rjs])
         return True
 
@@ -844,7 +965,7 @@ class Station:
 
     def context(self) -> Context:
         return Context(hosts=[(h.name, h.style, h.about) for h in self.rjs], playing=self.now.track.title if self.now else "",
-                       queue=[t.title for t in self.queue], songs=self.song_titles() if self.now else [], talk=list(self._talk), paused=self.paused)
+                       queue=[t.title for t in self.queue], songs=self.song_titles() if self.now else [], talk=list(self._talk), paused=self.paused, stations=[s.name for s in self.stations.all])
 
     def _said(self, lines: list[Line]) -> list[dict]:
         lines = [Line(host=x.host, text=plain(x.text)) for x in lines]
@@ -924,8 +1045,13 @@ class Station:
             self._failed("speech", e)
 
     async def _say_hello(self) -> None:
+        if self.rj != "on":
+            return
         try:
-            self.hello = await self._perform("welcome", [])
+            hello = await self._perform("welcome", [])
+            if self.rj != "on":  # switched off in the meantime
+                return
+            self.hello = hello
             self._said([Line(host=v["host"], text=v["text"]) for v in self.hello])
             self._publish("hello")
         except ProviderError as e:
@@ -1036,7 +1162,7 @@ class Station:
         self.making = f"{'another take of ' if second_of else ''}{words.title if words.text else state.genre}"
         self._making_since = time.perf_counter()
         self._publish("making", title=self.making)
-        if self._awaited and not self._intro and not second_of:  # by the time the song is ready, so are the words for it
+        if self.rj == "on" and self._awaited and not self._intro and not second_of:  # by the time the song is ready, so are the words for it
             self._intro = asyncio.create_task(self._perform("arrival", [f"They asked: {self._awaited}", f"The song: {words.title} ({state.genre})"]))
         started = time.perf_counter()
         request = SongRequest(state=asked, seconds=seconds, seed=seed, lyrics=words if words.text else None)
@@ -1136,7 +1262,7 @@ class Station:
         old, p = self.now.track, self._prepared
         urgent = self.leave_now and (track.source == "new" or track.requested)
         asked_for = bool(self._awaited and self._intro and track.source == "new" and content_of(track.state) == content_of(self.state))
-        talk = "arrival" if asked_for else "break" if self._until_talk <= 1 and not urgent else None
+        talk = "arrival" if asked_for else "break" if self.rj == "on" and self._until_talk <= 1 and not urgent else None
         key = (old.id, track.id, urgent, self.now.cue, talk == "arrival")
         soonest = position + LEAD_S
         if p:
@@ -1310,7 +1436,8 @@ class Station:
                 "now": {"track": self.now.track.public(), "began": self._wall(self.now.began), "in_at": self.now.in_at, "cue": self.now.cue, "fade_s": self.now.fade_s,
                         "join": self.now.join.public() if self.now.join else None},
                 "crossfade_s": self.crossfade_s, "live": bool(self.providers.live and self.providers.live.ready), "awaited": self._awaited, "holding": self._hold > 0,
-                "genres": GENRE_NAMES, "voices": {n: [{"id": i, "about": w} for i, w in v.items()] for n, v in hosts.VOICES.items()}, "paused": self.paused, "hello": self.hello, "hosts": [{"name": h.name, "style": h.style, "voice": h.live} for h in self.rjs],
+                "genres": GENRE_NAMES, "voices": {n: [{"id": i, "about": t.about, "samples": t.voices} for i, t in tones.items()] for n, tones in hosts.TONES.items()}, "accents": hosts.ACCENTS, "rj": self.rj,
+                "stations": [s.model_dump(mode="json", exclude={"revision"}) for s in self.stations.all], "paused": self.paused, "hello": self.hello, "hosts": [{"name": h.name, "style": h.style, "tone": h.tone, "accent": h.accent} for h in self.rjs],
                 "saved": [{"title": x.title, "genre": x.genre, "kept": x.kept} for x in self.library.everything],
                 "next": self._coming_public() if self.coming else None, "queue": [t.public() for t in self.queue],
                 "making": self.making, "music_ready": self.music_ready, "can_undo": bool(self.history), "metrics": self.numbers()}

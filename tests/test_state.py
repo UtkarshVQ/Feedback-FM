@@ -69,3 +69,13 @@ def test_every_genre_makes_a_usable_station(name):
     assert s.genre == name and GENRES[name].voice in style_prompt(s)
     instrumental = s.model_copy(update={"station_type": StationType.instrumental})
     assert style_prompt(instrumental).startswith("instrumental") and GENRES[name].voice not in style_prompt(instrumental)
+
+
+def test_the_instrument_in_front():
+    state, changes = apply_patch(StationState(), StatePatch(lead="banjo", singer="woman"))
+    assert state.lead == "banjo" and "banjo" in state.instruments and "singer: a woman" in changes
+    prompt = style_prompt(state)
+    assert prompt.startswith("banjo solo") and prompt.count("banjo") == 3 and "female lead vocal" in prompt
+    assert apply_patch(state, StatePatch(exclude=["banjo"]))[0].lead == ""
+    assert apply_patch(state, StatePatch(lead="none"))[0].lead == ""
+    assert apply_patch(state, StatePatch(genre="jazz"))[0].singer == "any"

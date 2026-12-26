@@ -664,5 +664,81 @@ async def test_a_line_nobody_uses_is_closed(make, monkeypatch):
 
 async def test_the_chosen_voice_is_remembered(make, tmp_path):
     s = await make(second_versions=False)
-    assert s.set_voice("rakim", "en-ca-techagent-4") and s.rjs[0].live == "en-ca-techagent-4" and not s.set_voice("rakim", "en-ie-training-1")
-    assert Station(s.providers, folder=tmp_path).rjs[0].live == "en-ca-techagent-4"
+    assert s.set_voice("rakim", accent="irish") and s.rjs[0].live == "en-ie-csagent-1" and not s.set_voice("rakim", "full")
+    assert s.set_voice("rakim", "easy") and Station(s.providers, folder=tmp_path).rjs[0].live == "en-ie-podcaster-2"
+
+
+# ---- the listener's own stations, and doing without the RJ ----
+
+MINE = StationState(name="Porch", genre="country", bpm=92, key="G major", moods=("warm",), instruments=("banjo", "harmonica", "drums"), lead="banjo", singer="woman", topics=("my cat",))
+
+
+async def test_a_designed_station_is_played_saved_and_found_again(make, tmp_path):
+    s = await make(second_versions=False)
+    result = s.design(MINE, save=True)
+    assert "station: Porch" in result["changes"] and "in front: banjo" in result["changes"] and result["arrives"]
+    assert s.state.lead == "banjo" and len(s.history) == 1
+    await until(lambda: s.now.track.source == "new" and s.now.track.state.name == "Porch")
+    await s.say("faster")
+    assert s.state.name == "Porch" and s.state != MINE and s.stations.get("porch").bpm == 92
+    await s.say("switch to jazz")
+    assert (s.state.name, s.state.lead, s.state.singer) == ("", "", "any")
+    await s.say("play my station porch")
+    assert s.state.bpm == 92 and s.state.name == "Porch"
+    await s.say("undo")
+    assert s.state.genre == "jazz"
+    again = Station(s.providers, folder=tmp_path)
+    assert again.stations.get("PORCH").instruments == MINE.instruments
+    assert s.tune_to("nope") is None and s.delete_station("Porch") and not s.delete_station("Porch")
+
+
+async def test_designs_go_through_the_same_checks(make):
+    s = await make(second_versions=False)
+    bad = MINE.model_copy(update={"topics": ("make fun of my boss Dave", "rain"), "sound": "like daft punk, warm", "exclusions": ("drums", "banjo"), "name": "x" * 90})
+    notes = s.design(bad)["notes"]
+    assert notes and s.state.topics == ("rain",) and "daft" not in s.state.sound.lower() and s.state.exclusions == ("banjo",)
+    assert s.state.lead == "" and "banjo" not in s.state.instruments and "drums" in s.state.instruments and len(s.state.name) == 40
+
+
+async def test_without_the_rj_nobody_talks_but_everything_works(make):
+    live = FakeLive(lambda host, said: JAZZ)
+    s = await make(live=live, second_versions=False)
+    s.set_rj("off")
+    seen, opened = len(s.events._queue), len(live.opened)
+    s.listen()
+    reply = await s.say("switch to metal")
+    assert reply["changes"] and reply["lines"] == [] and s.state.genre == "metal"
+    assert (await s.say("make fun of my boss Dave"))["notes"] and (await s.say("lovely weather"))["notes"]
+    s._until_talk = 0
+    await until(lambda: s.metrics.songs_played >= 4, 700)
+    kinds = list(s.events._queue)[seen:]
+    assert not [e for e in kinds if e["kind"] in ("voice", "speech")] and not [e for e in kinds if e["kind"] == "next" and e["join"]]
+    assert len(live.opened) == opened and s.snapshot()["hello"] == [] and s.metrics.dead_air_s == 0
+
+
+async def test_a_muted_rj_answers_in_writing(make, tmp_path):
+    s = await make(second_versions=False)
+    await s.say("mute the rj")
+    assert s.rj == "muted" and Station(s.providers, folder=tmp_path).rj == "muted"
+    before = len(events(s, "voice"))
+    assert (await s.say("switch to metal"))["lines"]
+    await asyncio.sleep(0.2)
+    assert len(events(s, "voice")) == before
+    await s.say("bring back the rj")
+    assert s.rj == "on"
+
+
+async def test_switching_the_rj_off_ends_a_talk_segment(make):
+    s = await make(second_versions=False)
+    s._until_talk = 1
+    await until(lambda: s.coming and s.coming["join"])
+    promised = s.coming["track"]
+    s.set_rj("off")
+    assert s.coming is None and promised in s.queue
+    s.set_rj("on")
+    s._until_talk = 1
+    await until(lambda: s.now.join and s.now.began - s.air() > 3)
+    s.set_rj("off")
+    assert s.now.join is None and s.now.began - s.air() < 1
+    await until(lambda: s.metrics.songs_played >= 4, 700)
+    assert s.metrics.dead_air_s < 0.5
