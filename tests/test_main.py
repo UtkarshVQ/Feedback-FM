@@ -107,8 +107,9 @@ def test_other_websites_and_hosts_are_refused(client):
             ws.receive_json()
 
 
-def acestep(status=1, seen=None):
+def acestep(status=1, seen=None, heard=()):
     """A stand-in for the music server."""
+    heard = list(heard)
     async def answer(request):
         if seen is not None:
             seen.append((request.method, request.url.path, request.content))
@@ -121,6 +122,8 @@ def acestep(status=1, seen=None):
         if path == "/radio/song":
             assert request.url.params["path"] == "C:/tmp/a.flac"
             return httpx.Response(200, json={"lines": [{"text": "hi", "start": 1, "end": 2}], "vocal_db": [-20], "band": "C:/tmp/a.band.flac"})
+        if path == "/radio/heard":
+            return httpx.Response(200, json={"heard": heard.pop(0)}) if heard else httpx.Response(404)
         return httpx.Response(200, content=b"fLaC")
     return AceStep("http://music", transport=httpx.MockTransport(answer))
 
@@ -135,6 +138,15 @@ async def test_acestep_fetches_the_song_and_tidies_up(tmp_path):
     seen.clear()
     await acestep(seen=seen).generate(SongRequest(state=StationState(station_type="instrumental")), tmp_path)
     assert json.loads(seen[0][2])["lyrics"] == "[Instrumental]"
+
+
+@pytest.mark.parametrize("heard,takes,kept", [([0.2], 1, 0.2), ([0.001, 0.3], 2, 0.3), ([0.02, 0.001], 2, 0.02), ([None], 1, None), ([], 1, None)])
+async def test_a_song_without_its_instrument_gets_one_more_take(tmp_path, heard, takes, kept):
+    seen = []
+    song = await acestep(seen=seen, heard=heard).generate(SongRequest(state=StationState(lead="banjo", instruments=("banjo",)), seed=5), tmp_path)
+    assert song.star_heard == kept
+    assert [json.loads(b)["seed"] for _, path, b in seen if path == "/release_task"] == [5, 6][:takes]
+    assert {f.name for f in tmp_path.iterdir()} == {song.path.name, song.band.name}  # the other take is gone
 
 
 async def test_one_bad_answer_does_not_lose_a_song(tmp_path, monkeypatch):

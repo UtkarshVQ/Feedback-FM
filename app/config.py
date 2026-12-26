@@ -15,6 +15,7 @@ from .providers.mock_speech import MockSpeech
 from .providers.voices import Voices
 
 FIRST_SONG_S = 75     # the first song after a correction: short, so the change arrives sooner
+SOLO_S = 12           # extra room for the instrument a song is built around
 BUFFER = 3            # songs kept ready, so there is something to choose from
 PAUSED_BUFFER = 5     # get further ahead while paused
 COMBINE_S = 1.5       # corrections closer together than this make one new song, not several

@@ -29,7 +29,7 @@ from app.state import apply_patch  # noqa: E402
 from app.station import finish  # noqa: E402
 from app.taste import Taste  # noqa: E402
 
-SECONDS, OUT = 60, config.DATA / "pairs"
+SECONDS, OUT = 72, config.DATA / "pairs"
 REQUESTS = [  # (kind, genre to start from, what was asked for, what that changes)
     ("instrument", "r&b", "put a saxophone up front", dict(lead="saxophone")),
     ("instrument", "indie rock", "accordion as the lead instrument", dict(lead="accordion")),
@@ -59,7 +59,7 @@ async def main(url: str) -> None:
         plain = StationState(genre=genre, bpm=g.bpm, key=g.key, moods=tuple(g.moods), instruments=tuple(g.instruments), station_type=StationType.vocal)
         asked = apply_patch(plain, StatePatch(**change))[0]
         song_words = await words.write_lyrics(plain, SECONDS, 100 + n)
-        song_words = song_words.model_copy(update={"text": fit(song_words.text, SECONDS)})
+        song_words = song_words.model_copy(update={"text": fit(song_words.text, SECONDS - config.SOLO_S)})
         which, began = random.choice("ab"), time.perf_counter()
         for name, state in ((which, asked), ("b" if which == "a" else "a", plain)):
             song = await music.generate(SongRequest(state=state, seconds=SECONDS, seed=1000 + n, lyrics=song_words, arrangement=arrange(state, Taste(), random.Random(n))), OUT)

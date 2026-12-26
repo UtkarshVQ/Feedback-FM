@@ -4,7 +4,7 @@ Run this with ACE-Step's own Python, never the radio app's:
 
     <ACE-Step-1.5>/.venv/Scripts/python music_server/launch.py
 
-It leaves the ACE-Step checkout untouched and adjusts five things at runtime:
+It leaves the ACE-Step checkout untouched and adjusts six things at runtime:
 
 1. INT8. Their GUI turns INT8 on for 8GB cards, but their REST server has no
    setting for it, so we pass it in here.
@@ -15,11 +15,13 @@ It leaves the ACE-Step checkout untouched and adjusts five things at runtime:
 5. /radio/song, which says when each line of a finished song is sung (ACE-Step can
    work this out, but only their GUI uses it), how loud the singing is throughout, and
    where to find the band without the singer.
+6. /radio/heard, which listens to a finished song for one instrument.
 """
 
 import argparse
 import os
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -72,6 +74,7 @@ if args.quant == "int8":
 
     AceStepHandler.initialize_service = _init_with_int8
 
+import listen  # noqa: E402
 from vocals import separate  # noqa: E402
 from acestep.api_server import app  # noqa: E402
 from acestep.api import job_blocking_generation  # noqa: E402
@@ -140,11 +143,20 @@ def song_details(path: str) -> dict:
     return _song_details.get(path, {"lines": [], "error": "no details for this song"})
 
 
+def _is_ours(path: str) -> bool:
+    return Path(app.state.temp_audio_dir).resolve() in Path(path).resolve().parents and Path(path).suffix in (".flac", ".wav", ".mp3")
+
+
+def song_heard(path: str, instrument: str) -> dict:
+    """How clearly an instrument can be heard, 0 to 1, or null if we can't tell."""
+    band = Path(band_file(path))
+    return {"heard": listen.heard(str(band if band.exists() else path), instrument) if _is_ours(path) else None}
+
+
 def forget_song(path: str) -> dict:
     """Delete a song the radio has copied. Their server would keep every song forever."""
-    target, folder = Path(path).resolve(), Path(app.state.temp_audio_dir).resolve()
-    if folder in target.parents and target.suffix in (".flac", ".wav", ".mp3"):
-        target.unlink(missing_ok=True)
+    if _is_ours(path):
+        Path(path).unlink(missing_ok=True)
         Path(band_file(path)).unlink(missing_ok=True)
         _song_details.pop(path, None)
         return {"deleted": True}
@@ -169,6 +181,8 @@ def vram(reset: bool = False) -> dict:
 app.add_api_route("/radio/vram", vram, methods=["GET"])
 app.add_api_route("/radio/song", song_details, methods=["GET"])
 app.add_api_route("/radio/song", forget_song, methods=["DELETE"])
+app.add_api_route("/radio/heard", song_heard, methods=["GET"])
 
 if __name__ == "__main__":
+    threading.Thread(target=listen.fetch, daemon=True).start()
     uvicorn.run(app, host="127.0.0.1", port=args.port, workers=1)

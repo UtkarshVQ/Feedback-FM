@@ -1300,7 +1300,8 @@ class Station:
             self._failed("language", e)
             words = await self.backup_language.write_lyrics(*ask)
         words = words.model_copy(update={"text": fit(words.text, seconds)})
-        return words, min(seconds, natural_length(words.text))
+        solo = config.SOLO_S if state.lead or band and band.star else 0
+        return words, min(config.SONG_S[1], min(seconds, natural_length(words.text)) + solo)
 
     # ---- playing ----
 

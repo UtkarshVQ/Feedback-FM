@@ -4,8 +4,8 @@ Short and vivid beats long and general. In listening tests "warm electric piano,
 finger snaps" beat "polished radio-ready production, full arrangement", and the
 same description with extra words added did worse than without them.
 
-An instrument somebody asked for gets a sentence of its own, saying what it plays and when, with
-few others around it. As one more word in a list the model mostly ignores it (docs/PLAN.md has the numbers).
+An instrument somebody asked for comes first, is said three times, and has few others around it.
+As one more word in a list the model mostly ignores it (docs/PLAN.md has the numbers).
 """
 
 import re
@@ -19,7 +19,7 @@ DELIVERY = {StationType.vocal: "natural and heartfelt", StationType.unhinged: "c
 
 SINGERS = {"woman": "expressive female lead vocal", "man": "expressive male lead vocal", "duet": "male and female duet, trading lines",
            "choir": "sung by a full gospel choir from start to finish, massed voices in harmony, no solo singer", "rap": "confident rapped vocals, rhythmic flow"}
-AROUND = 3        # other instruments named when one is in the spotlight
+AROUND = 2        # other instruments named when one is in the spotlight
 LONGEST = 500     # the model reads 512 characters
 LOUD = re.compile(r"(?i)\b(?:shout|scream|growl|gritty|MC )")
 
@@ -57,17 +57,29 @@ def style_prompt(state: StationState, band: Arrangement | None = None) -> str:
     if star:
         others = others[:AROUND]
         kind = kinds.get(star) or star
-        kind = kind if star in kind.lower() else f"{kind} ({star})"
-        first = [*own_moods, genre.sound if genre else state.genre, _pace(state)]
-        plays = "plays the main riff in the intro and answers the singer after every line" if state.has_vocals else "carries the melody from start to finish"
-        parts = [f"{'Instrumental. ' if not state.has_vocals else ''}{', '.join(x for x in first if x)}, driven by {kind}",
-                 f"The {star} {plays}, loud and clear in the mix"]
+        first = ["" if state.has_vocals else "Instrumental", f"{star} solo", kind, *own_moods, genre.sound if genre else state.genre, _pace(state)]
+        plays = "in the intro and between the lines" if state.has_vocals else "from start to finish"
+        parts = [", ".join(x for x in first if x), f"Prominent {star} melody {plays}"]
     else:
         parts = [", ".join(x for x in ["" if state.has_vocals else "instrumental", *own_moods, genre.sound if genre else state.genre, _pace(state)] if x)]
     rest = [without_artists(state.sound) if state.sound else "", *others, band.colour if not band.words else ""]
     if any(rest):
         parts.append(", ".join(x for x in rest if x))
     if state.has_vocals:
-        parts.insert(2 if star else 1, f"{_voice(state, band)}, {DELIVERY[state.station_type]}")
+        how = "" if star and state.station_type == StationType.vocal else f", {DELIVERY[state.station_type]}"
+        parts.insert(2 if star else 1, _voice(state, band) + how)
     out = ". ".join(parts)
     return out if len(out) <= LONGEST else out[:LONGEST].rsplit(",", 1)[0]
+
+
+def with_solo(text: str, star: str) -> str:
+    """The words for the music model, with the star instrument opening the song and playing a solo after the first chorus.
+
+    Section tags are what the model follows most closely. The listener never sees these."""
+    if not star:
+        return text
+    opening = f"[Intro - {star}]"
+    text = re.sub(r"^\[Intro\b[^\]]*\]", lambda _: opening, text) if text.startswith("[Intro") else f"{opening}\n\n{text}"
+    sections = text.split("\n\n")
+    after = next((i for i, x in enumerate(sections) if x.startswith("[Chorus")), len(sections) // 2)
+    return "\n\n".join([*sections[:after + 1], f"[{star.title()} Solo]", *sections[after + 1:]])

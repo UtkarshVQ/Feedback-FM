@@ -152,6 +152,7 @@ class GeneratedSong(BaseModel):
     # Real songs come with lyric timings and how loud the singing is. Only the mock knows for certain.
     lyric_lines: list[dict] = []
     vocal_db: list[float] | None = None
+    star_heard: float | None = None  # how clearly the instrument the song is built around can be heard, 0 to 1
     true_vocal_spans: list[tuple[float, float]] | None = None
 
 

@@ -3,7 +3,7 @@ import random
 from app.arrange import GUESTS, KINDS, allowed, arrange, banned_in, settle_genre
 from app.genres import GENRES, INSTRUMENTS
 from app.models import Arrangement, StatePatch, StationState
-from app.prompts import LONGEST, style_prompt
+from app.prompts import LONGEST, style_prompt, with_solo
 from app.state import apply_patch
 from app.station import EVERYTHING
 from app.taste import Taste
@@ -31,7 +31,7 @@ def test_unusual_instruments_take_turns_in_front():
     s, rng = StationState(genre="trap", instruments=("synth", "drums", "saxophone", "pedal steel")), random.Random(2)
     assert {arrange(s, Taste(), rng).star for _ in range(30)} == {"saxophone", "pedal steel"}
     prompt = style_prompt(s, Arrangement(star="saxophone", parts={"saxophone": "smoky tenor saxophone"}))
-    assert "driven by smoky tenor saxophone. The saxophone plays the main riff" in prompt
+    assert prompt.startswith("saxophone solo, smoky tenor saxophone") and "Prominent saxophone melody" in prompt
 
 
 def test_prompts_fit_and_say_what_was_asked():
@@ -77,3 +77,10 @@ def test_a_banned_instrument_is_not_described_either():
     assert s.sound == "filtered disco loops"
     s = apply_patch(StationState(), StatePatch(exclude=["vocoder"], sound="dry funk without vocoder, slow bass"))[0]
     assert s.sound == "dry funk without vocoder, slow bass"
+
+
+def test_the_star_opens_the_song_and_gets_a_solo():
+    song = "[Intro]\n\n[Verse 1]\nhi\n\n[Chorus]\nla\n\n[Chorus]\nla\n\n[Outro]"
+    assert with_solo(song, "") == song
+    assert with_solo(song, "banjo") == "[Intro - banjo]\n\n[Verse 1]\nhi\n\n[Chorus]\nla\n\n[Banjo Solo]\n\n[Chorus]\nla\n\n[Outro]"
+    assert with_solo("[Verse]\nhi", "tuba").startswith("[Intro - tuba]\n\n[Verse]\nhi")
