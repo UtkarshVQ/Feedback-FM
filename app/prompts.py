@@ -57,7 +57,7 @@ def style_prompt(state: StationState, band: Arrangement | None = None) -> str:
     if star:
         others = others[:AROUND]
         kind = kinds.get(star) or star
-        first = ["" if state.has_vocals else "Instrumental", f"{star} solo", kind, *own_moods, genre.sound if genre else state.genre, _pace(state)]
+        first = ["" if state.has_vocals else "Instrumental", f"{star} solo", kind if kind != star else "", *own_moods, genre.sound if genre else state.genre, _pace(state)]
         plays = "in the intro and between the lines" if state.has_vocals else "from start to finish"
         parts = [", ".join(x for x in first if x), f"Prominent {star} melody {plays}"]
     else:

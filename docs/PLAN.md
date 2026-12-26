@@ -3,7 +3,7 @@
 Stop after every step: explain the key decisions, say how to test it, commit.
 
 ## Rules that apply throughout
-- Free services only: ACE-Step 1.5 2B turbo (local), Gemini Flash-Lite free tier, Kokoro on CPU. Mocks and the rule-based parser always work without keys or a GPU.
+- Free services only: ACE-Step 1.5 (local), Gemini free tier, Chatterbox and Kokoro on CPU. Mocks and the rule-based parser always work without keys or a GPU.
 - ACE-Step runs as a separate process in its own folder and environment.
 - One GPU job at a time. ACE-Step can't cancel a job, so outdated results are discarded and the newest revision goes first.
 - Bind to localhost, keep keys server-side, delete old audio automatically.
@@ -33,7 +33,7 @@ The listener can talk or type at any time, during a song or while the RJ is spea
 Done: 30 of 30 clips worked. See [step0/REPORT.md](../step0/REPORT.md). 
 
 After listening:
-- Instrumentals use DiT only, vocal songs use the 0.6B LM. One server does both.
+- Instrumentals use DiT only, vocal songs use the 0.6B LM. One server does both. (Until step 7: see [Instruments](#instruments).)
 - The LM looped four beats for a whole ambient song, another reason to keep it off instrumentals. Step 2 should flag songs that loop.
 - "No drums" in the prompt still gave percussion. Decided to leave it: drums are fine everywhere.
 - The favourite joke was "Who Ate My Leftovers": short, deadpan, played straight, with a twist in the last line. The longer pile-ups of silly things were "a bit meh". Gemini's lyric instructions should aim for the first kind.
@@ -115,5 +115,25 @@ Found and fixed:
 - About one lyric in nine came back unreadable, and a stock one was sung instead. It is now asked for once more.
 - The backup rules now follow "no wait", "forget the trucks" and "put it back how it was".
 
+### After the first blind test
+The owner found 5 of 12, and mostly couldn't hear a difference. That was the music, not the ears: a sound classifier heard the same things missing.
+
+- **A better model for this:** see [Instruments](#instruments).
+- **Songs vary.** The first song is different every time, and within a station each song gets its own kind of every instrument, a guest, a voice, a texture, and a small step in tempo and key (`app/arrange.py`). A chosen instrument means that family of sounds, not one sound.
+- **Thumbs** (`app/taste.py`) weigh those choices, and one in five ignores them so the radio can still surprise. "For you" picks the genre too.
+- **A tempo far from the genre's own** is also said in words, because the model may play "much faster" at half time.
+- **The player stays in reach** as a bar at the bottom, with a small prompt box that opens the full one. With the RJ off or in writing, prompting leaves the volume alone (measured).
+- **The 40 messages are checked more strictly.** The old checks passed answers that did nothing or did the wrong thing. Promises the live voice makes without acting on them are now carried out (`app/promises.py`).
+- **The blind test** plays both songs in step, so one click switches between them, and "It's in neither" is an answer.
+
+## Instruments
+The music model treats an instrument as a hint. What was measured, with a classifier trained on AudioSet that agreed with the owner's ears on the first blind test:
+
+@@NUMBERS@@
+
 ## Step 7: demo mode and README
-Replays a recorded session without a GPU, for free hosting. Clean mode is always on in the demo.
+Done:
+- `scripts/record_demo.py` records an evening with the real station: eight requests, the live RJ's answers, and the songs that came of them. `scripts/build_demo.py` puts that together with the real player into `dist/`, a folder of plain files.
+- `demo/demo.js` stands in for the server inside the browser, so there is one player to maintain and no key or graphics card is needed. Clean mode is always on.
+- A request that wasn't recorded gets an honest answer: this is a recording.
+- The README covers setup, use, what leaves the computer, hosting the demo and licences.
