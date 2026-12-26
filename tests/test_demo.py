@@ -22,7 +22,7 @@ def test_the_demo_is_complete(tmp_path):
     for script in out.glob("*.js"):
         for needed in re.findall(r'(?:from|import)\s*\(?"\./([\w-]+\.js)"', script.read_text(encoding="utf-8")):
             assert (out / needed).exists(), f"{script.name} needs {needed}"
-    assert (out / "audio" / "song0.mp3").exists() and (out / "assets" / "static").exists()
+    assert (out / "audio" / "song0.mp3").exists() and (out / "fonts" / "anybody.woff2").exists()
 
 
 def test_it_never_overwrites_a_folder_that_is_not_a_demo(tmp_path):

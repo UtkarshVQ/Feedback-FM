@@ -35,7 +35,7 @@ parser.add_argument("--port", type=int, default=8001)
 parser.add_argument("--quant", choices=["int8", "none"], default="int8")
 parser.add_argument("--dit-offload", choices=["on", "off"], default="off",
                     help="move the DiT to system RAM between songs. Saves about 1GB of VRAM but leaks "
-                         "3-7GB of system memory per song (see step0/REPORT.md), so leave it off")
+                         "3-7GB of system memory per song (see docs/STEP0.md), so leave it off")
 parser.add_argument("--model", choices=["acestep-v15-turbo", "acestep-v15-sft"], default="acestep-v15-sft",
                     help="sft sings clearly and follows the description without the planner. turbo needs it")
 args = parser.parse_args()

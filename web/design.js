@@ -1,10 +1,11 @@
 // The dialog for putting a station together from its parts.
 
+import { nameOf } from "./colours.js";
+
 const $ = id => document.getElementById(id);
 const NOTES = ["C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"], SAME = { Db: "C#", "D#": "Eb", Gb: "F#", "G#": "Ab", "A#": "Bb" };
 const KINDS = { vocal: "Songs", unhinged: "Comedy", instrumental: "No singing" };
 const SINGERS = { any: "Whoever suits it", woman: "A woman", man: "A man", duet: "A duet", choir: "A choir", rap: "A rapper" };
-const capital = s => s[0].toUpperCase() + s.slice(1);
 const make = (tag, props = {}, ...children) => { const e = Object.assign(document.createElement(tag), props); e.append(...children); return e; };
 let kit = null, d = null, page = null, stations = [], own = null;  // own: the saved station being changed
 
@@ -75,7 +76,7 @@ function tap(name) {
 function draw() {
   const focus = document.activeElement?.textContent, group = document.activeElement?.closest?.(".chips, .switch")?.id || document.activeElement?.closest?.(".kit")?.dataset.group;
   $("dname").value = d.name;
-  $("dgenre").replaceChildren(...[...new Set([d.genre, ...Object.keys(kit.genres)])].sort().map(g => new Option(g === "for you" ? "A bit of everything" : capital(g), g, false, g === d.genre)));
+  $("dgenre").replaceChildren(...[...new Set([d.genre, ...Object.keys(kit.genres)])].sort().map(g => new Option(g === "for you" ? "A bit of everything" : nameOf(g), g, false, g === d.genre)));
   Object.assign($("dbpm"), { min: kit.bpm[0], max: kit.bpm[1], value: d.bpm });
   $("dbpmout").textContent = `${d.bpm} BPM`;
   const [note, mode] = d.key.split(" ");

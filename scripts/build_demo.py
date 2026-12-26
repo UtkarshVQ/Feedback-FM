@@ -14,6 +14,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
+from app.genres import GENRES  # noqa: E402
+
 NOTE = """<div id="tapenote" hidden>
     <p class="dim">This is a recording. Try one of these:</p>
     <div id="requests" class="chips"></div>
@@ -21,7 +23,7 @@ NOTE = """<div id="tapenote" hidden>
   """
 STYLE = """
 /* The demo */
-#tapenote p { font-size: .92rem; margin-bottom: 8px } .station #tapenote { margin-top: 14px } .station #requests { display: grid; justify-items: start; gap: 0 } .station #requests button { font-size: .9rem; min-height: 26px; padding: 1px 8px; margin-left: -8px; background: none; border-color: transparent; text-align: left } .station #requests button:hover { text-decoration: underline } .host #talk:not(:empty) ~ #tapenote p { display: none } .demo .station > :is(h4, .switch, #topics) { display: none } .demo :is(#casting, #talkto, #hint, #quick, #whotitle, #whotitle + .switch, #opendesign, #insides, #save, #addtopic, .check, [data-kind]:not([aria-checked=true])) { display: none !important }
+#tapenote p { font-size: .92rem; margin-bottom: 8px } .station #tapenote { margin-top: 14px } .station #requests { display: grid; justify-items: start; gap: 0 } .station #requests button { font-size: .9rem; min-height: 26px; padding: 1px 8px; margin-left: -8px; background: none; border-color: transparent; text-align: left } .station #requests button:hover { text-decoration: underline } .host:has(#talk li) #tapenote p, .demo #sound { display: none } .demo .station > :is(h4, .switch, #topics) { display: none } .demo :is(#casting, #talkto, #quick, #whotitle, #whotitle + .switch, #opendesign, #newstation, #band, #insides, #save, #addtopic, .check, [data-kind]:not([aria-checked=true])) { display: none !important }
 """
 
 
@@ -33,11 +35,10 @@ def build(out: Path, recording: Path = ROOT / "demo" / "recording") -> None:
             sys.exit(f"{out} holds something else. Choose another folder with --out.")
         shutil.rmtree(out)
     shutil.copytree(recording, out)
-    for name in ("app.js", "player.js", "talk.js", "words.js", "design.js"):
-        shutil.copy(ROOT / "web" / name, out / name)
+    for script in (ROOT / "web").glob("*.js"):
+        shutil.copy(script, out / script.name)
+    shutil.copytree(ROOT / "web" / "fonts", out / "fonts")
     shutil.copy(ROOT / "demo" / "demo.js", out / "demo.js")
-    (out / "assets").mkdir()
-    shutil.copy(ROOT / "assets" / "static.wav", out / "assets" / "static")
     page = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
     for old, new in ((' src="app.js"', ' src="demo.js"'), ('<form id="say">', NOTE + '<form id="say">')):
         assert page.count(old) == 1, old
@@ -45,6 +46,7 @@ def build(out: Path, recording: Path = ROOT / "demo" / "recording") -> None:
     (out / "index.html").write_text(page, encoding="utf-8")
     (out / "style.css").write_text((ROOT / "web" / "style.css").read_text(encoding="utf-8") + STYLE, encoding="utf-8")
     tape = json.loads((out / "recording.json").read_text(encoding="utf-8"))
+    tape["kit"] = {"genres": {name: {"bpm": g.bpm, "moods": g.moods} for name, g in GENRES.items()}}  # what the station buttons say
     (out / "recording.json").write_text(json.dumps(tape, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     files = [f for f in out.rglob("*") if f.is_file()]
     print(f"{out}: {len(files)} files, {sum(f.stat().st_size for f in files) / 1e6:.0f}MB. The largest is {max(f.stat().st_size for f in files) / 1e6:.1f}MB.")

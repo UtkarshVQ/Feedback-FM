@@ -30,11 +30,4 @@ About three times the slowest time seen, to be revisited after the long-run test
 | 0.6B LM + DiT | 65s | 110s | 145s |
 | DiT only | 20s | 30s | 35s |
 
-## Run it again
-
-```
-..\ACE-Step-1.5\.venv\Scripts\python step0\benchmark.py
-python step0\report.py
-```
-
-Clips are not committed. The good ones are kept in `step0/output/songs`, with a page to hear them: `step0/output/listen.html`. ACE-Step commit tested: 2e59c9d.
+The scripts behind this are in the git history, in `step0/`, up to commit 83f6e72. ACE-Step commit tested: 2e59c9d. The radio has since moved to the SFT model: see [the plan](PLAN.md#instruments).

@@ -2,45 +2,53 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>AI Radio</title>
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' rx='4' fill='%23f0a02e'/><path d='M8 3v10' stroke='%2314100d' stroke-width='2'/></svg>">
+<title>Feedback FM</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%23ff3d7f'/><g fill='none' stroke='white' stroke-width='3'><circle cx='16' cy='16' r='3.5'/><circle cx='16' cy='16' r='9' opacity='.65'/></g></svg>">
 <script>{ const l = localStorage.look ?? "dark"; document.documentElement.dataset.look = l === "auto" ? matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark" : l }</script>
 <link rel="stylesheet" href="style.css">
 
 <body class="app" data-tab="air">
 <header>
-  <h1>AI Radio</h1>
-  <section id="dial" aria-label="Tuning dial">
-    <div id="scale" tabindex="0" role="listbox" aria-label="Genre. Use the left and right arrow keys"></div>
-    <i id="needle"></i>
-  </section>
+  <h1 aria-label="Feedback FM"><span aria-hidden="true"><i>F</i><i>e</i><i>e</i><i>d</i><i>b</i><i>a</i><i>c</i><i>k</i> <b>FM</b></span></h1>
   <button id="cast" class="pill" popovertarget="hosts" title="Choose who is on air, how they sound, or nobody at all"><i class="dot"></i><span id="onair">Connecting</span></button>
   <button id="gear" class="round" popovertarget="settings" aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24"><path class="line" d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle class="line" cx="15" cy="7" r="2"/><circle class="line" cx="9" cy="17" r="2"/></svg></button>
 </header>
 
+<nav id="stations" aria-label="Stations">
+  <button id="newstation" title="Put together a station of your own"><svg viewBox="0 0 24 24"><path class="line" d="M12 5v14M5 12h14"/></svg><span>New station</span></button>
+  <div id="strip"></div>
+  <button id="openall" popovertarget="all"><svg viewBox="0 0 24 24"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"/></svg><span>All stations</span></button>
+</nav>
+
 <main>
-<section class="card host" data-panel="air">
-  <div class="hosttop">
-    <svg id="vu" viewBox="0 0 120 76" aria-hidden="true"><rect width="120" height="76" rx="8"/><path class="arc" d="M18 52A46 46 0 0 1 88 32"/><path class="arc hot" d="M88 32A46 46 0 0 1 102 52"/>
-      <path class="ticks" d="M18 52l5 3M28 38l4 4M43 28l3 6M60 24v6M77 28l-3 6M92 38l-4 4M102 52l-5 3"/><text x="60" y="50">VU</text><path id="vuneedle" d="M60 74V28"/><path class="foot" d="M48 76a12 12 0 0 1 24 0z"/></svg>
-    <div class="says"><p><b id="who">RJ</b><span id="lamp">On air</span></p><p id="rj" aria-live="polite"></p></div>
+<section class="host off" data-panel="air">
+  <div id="stage">
+    <canvas id="echo" aria-hidden="true"></canvas>
+    <div id="sheet" tabindex="0" aria-label="Lyrics"></div>
+    <div id="cover"><b id="covertitle"></b><button id="begin"><svg viewBox="0 0 24 24"><path d="M7 4v16l13-8z"/></svg>Start listening</button><span id="nowords">Nobody sings on this one</span></div>
+    <button id="expand" aria-controls="sheet"><svg viewBox="0 0 24 24"><path class="line" d="M7 9l5-5 5 5M7 15l5 5 5-5"/></svg><span>All lyrics</span></button>
+    <button id="follow" hidden>Back to the current line</button>
   </div>
-  <button id="lyrics" title="Show all the lyrics" aria-label="Show all the lyrics" aria-expanded="false"></button>
-  <p id="band" class="dim"></p>
-  <ol id="talk" aria-label="Conversation"></ol>
+  <div class="card chat">
+  <div class="fold"><div>
+    <ol id="talk" aria-label="Conversation"></ol>
+    <div class="hosttop"><div id="faces" aria-hidden="true"></div>
+      <div class="says"><p><b id="who">RJ</b><span id="lamp">On air</span></p><p id="rj" aria-live="polite"></p></div></div>
+  </div></div>
   <form id="say">
     <button type="button" id="talkto" aria-label="Hold to talk" title="Hold to talk"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path class="line" d="M6 11a6 6 0 0 0 12 0M12 17v4"/></svg></button>
     <input id="text" maxlength="500" placeholder="Slower, more sax, a song about my cat" aria-label="Message to the RJ" autocomplete="off">
     <button class="primary">Send</button>
   </form>
-  <div id="quick" class="chips"><button data-say="more like this">More like this</button><button data-say="keep this vibe" id="keep">Keep this sound</button><button data-say="undo" id="undo">Undo last change</button>
-    <button data-say="a bit slower">Slower</button><button data-say="a bit faster">Faster</button></div>
-  <p class="under dim"><span id="hint"></span><span id="status" role="status"></span></p>
+  <div class="under"><div id="quick" class="chips"><button data-say="more like this">More like this</button><button data-say="keep this vibe" id="keep">Keep this sound</button><button data-say="undo" id="undo">Undo last change</button>
+    <button data-say="a bit slower">Slower</button><button data-say="a bit faster">Faster</button></div><span id="status" role="status"></span></div>
+  </div>
 </section>
 
 <section class="card station" data-panel="station">
-  <div class="cardtop"><h3 id="station">The station</h3><button id="opendesign">Design a station</button></div>
+  <div class="cardtop"><h3 id="station">The station</h3><button id="opendesign">Fine-tune</button></div>
   <p id="sound" class="dim"></p>
+  <p id="band" class="dim"></p>
   <div id="edited" hidden><span class="dim">Changed since you saved it.</span> <button id="keepedits">Save changes</button></div>
   <h4>Kind of songs</h4>
   <div class="switch" role="radiogroup" aria-label="Kind of station">
@@ -58,11 +66,6 @@
   <details><summary>Saved songs <span id="savedcount"></span></summary><ul id="saved" class="songs"></ul></details>
 </section>
 
-<section id="words" class="card" role="dialog" aria-label="Lyrics" hidden>
-  <button id="closewords" class="round" aria-label="Close the lyrics" title="Close"><svg viewBox="0 0 24 24"><path d="M6.4 5 5 6.4 10.6 12 5 17.6 6.4 19 12 13.4 17.6 19 19 17.6 13.4 12 19 6.4 17.6 5 12 10.6z"/></svg></button>
-  <div id="sheet" tabindex="0"></div>
-  <button id="follow" hidden>Back to the current line</button>
-</section>
 </main>
 
 <section id="player" aria-label="Player">
@@ -88,6 +91,11 @@
   <button data-tab="queue"><svg viewBox="0 0 24 24"><path class="line" d="M4 6h16M4 12h16M4 18h9"/></svg>Coming up</button>
   <button data-tab="station"><svg viewBox="0 0 24 24"><path class="line" d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle class="line" cx="15" cy="7" r="2"/><circle class="line" cx="9" cy="17" r="2"/></svg>Station</button>
 </nav>
+
+<div id="all" popover>
+  <h4 id="allowntitle" class="first">Yours</h4><div id="allown" class="tiles"></div>
+  <h4>Every genre</h4><div id="allgenres" class="tiles"></div>
+</div>
 
 <div id="hosts" popover>
   <h3>The RJ</h3>

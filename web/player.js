@@ -25,6 +25,8 @@ export class Player {
     this.duck = new GainNode(this.ctx, { gain: 1 });
     this.master = new GainNode(this.ctx, { gain: 0.9 });
     this.limiter = new DynamicsCompressorNode(this.ctx, { threshold: -3, knee: 2, ratio: 12, attack: 0.003, release: 0.2 });
+    this.scope = new AnalyserNode(this.ctx, { fftSize: 1024 });
+    this.duck.connect(this.scope);
     this.duck.connect(this.master).connect(this.limiter).connect(this.ctx.destination);
     // The RJ has a separate output, so a pause stops the music and not the conversation
     this.booth = new AudioContext({ latencyHint: "interactive" });
@@ -41,6 +43,13 @@ export class Player {
     const x = this.sample ??= new Float32Array(this.meter.fftSize);
     this.meter.getFloatTimeDomainData(x);
     return Math.min(1, Math.sqrt(x.reduce((s, v) => s + v * v, 0) / x.length) * 4 / Math.max(.1, this.mic.gain.value));
+  }
+
+  // The shape of the music at this instant, before the volume. False if there is none
+  wave(into) {
+    if (!this.scope || this.paused || !this.voices.size) return false;
+    this.scope.getFloatTimeDomainData(into);
+    return true;
   }
 
   setVolume(v) {
@@ -195,7 +204,7 @@ export class Player {
   #setDuck() {
     if (this.paused) return;
     // The music under a talk segment is already quiet
-    const level = this.tuning ? 0.12 : this.listening || this.thinking || this.speaking && !this.speaking.link ? DUCK_REPLY : 1;
+    const level = this.listening || this.thinking || this.speaking && !this.speaking.link ? DUCK_REPLY : 1;
     this.duck.gain.setTargetAtTime(level, this.ctx.currentTime, level < 1 ? 0.08 : 0.35);
   }
 
@@ -284,25 +293,6 @@ export class Player {
     this.thinking = on;
     if (on) this.thinkTimer = setTimeout(() => { this.thinking = false; if (this.ctx) this.#setDuck(); }, THINKING_S * 1000);
     if (this.ctx) this.#setDuck();
-  }
-
-  // The noise between stations, for as long as the dial is turning
-  async static(on) {
-    if (!this.ctx) return;
-    if (!on) { this.noise?.gain.setTargetAtTime(0, this.booth.currentTime, 0.08); this.tuning = false; this.#setDuck(); return; }
-    this.tuning = true;
-    this.#setDuck();
-    if (!this.noise) {
-      this.noise = new GainNode(this.booth, { gain: 0 });
-      this.noise.connect(this.mic);
-      try {
-        const buffer = await fetch("/assets/static").then(r => r.arrayBuffer()).then(b => this.booth.decodeAudioData(b));
-        const source = new AudioBufferSourceNode(this.booth, { buffer, loop: true });
-        source.connect(this.noise);
-        source.start();
-      } catch { return; }
-    }
-    if (this.tuning) this.noise.gain.setTargetAtTime(0.35, this.booth.currentTime, 0.04);
   }
 
   // Somebody interrupted: stop talking at once

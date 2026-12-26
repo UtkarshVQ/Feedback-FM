@@ -1,4 +1,4 @@
-# AI radio
+# Feedback FM
 
 A nonstop radio station that writes and plays its own songs, with a host you can talk to. Say "slower, and more sax" and the RJ answers out loud, then plays something new that fits. It runs on your own PC, and every service it uses is free.
 
@@ -36,9 +36,9 @@ Open http://127.0.0.1:8000 and press play. Saved songs play for the first minute
 ## Using it
 
 - **Ask for anything.** Type, or hold the space bar and talk. A change is usually heard in about a minute, because the song has to be made first. The RJ tells you when.
-- **Thumbs.** Up plays more like it. Down skips it and plays less like it. The **For you** station at the start of the dial picks genres by them; on other stations they shape everything you left open. The settings show what it has learnt and can forget it. All of it stays in `data/taste.json`, except that a short summary goes to Gemini with each request for lyrics.
-- **Turn the dial** for a genre. **Design a station** makes your own, saved in `data/stations.json`. Fine-tune it by asking, then press **Save changes**.
-- **Click the lyrics** to see all of them. Click a line to go there, or anywhere outside to close them.
+- **Thumbs.** Up plays more like it. Down skips it and plays less like it. The **For you** station, first in the row, picks genres by them; on other stations they shape everything you left open. The settings show what it has learnt and can forget it. All of it stays in `data/taste.json`, except that a short summary goes to Gemini with each request for lyrics.
+- **Stations** are along the top: yours first, then thirty genres. **New station** makes your own, saved in `data/stations.json`. Fine-tune it by asking, then press **Save changes**.
+- **Click the lyrics** to see all of them. Click a line to go there, or anywhere outside to close them. The page takes its colours from the song that's playing.
 - **Settings** has a dark and a light look.
 - **Click the RJ's name** for who is on air, their voice and accent, answers in writing only, or no RJ at all.
 
@@ -76,6 +76,19 @@ browser  <──>  app/main.py  ──>  app/station.py ──> Gemini: understa
 
 `station.py` keeps three songs ready and owns the clock. A request changes the station's settings, drops the songs that no longer fit and makes a new one. `arrange.py` decides how the band plays each song and `prompts.py` puts that into words for the music model. Whenever something fails, something simpler takes over: rules for Gemini, local voices for the live one, saved songs for new ones. [docs/PLAN.md](docs/PLAN.md) has every decision and why.
 
+## Where things are
+
+| Folder | What's in it |
+|---|---|
+| `app/` | the station: engine, RJs, genres, song writing, and a provider for each service |
+| `music_server/` | runs ACE-Step in its own process, and listens to what it made |
+| `web/` | the page |
+| `assets/` | songs and voices that come with the radio |
+| `demo/`, `dist/` | the recorded evening, and the finished folder to upload |
+| `scripts/`, `evaluation/`, `tests/` | tools, measurements, tests |
+| `data/` | yours: saved songs, stations, taste. Never uploaded or committed |
+| `docs/` | the plan, with every decision |
+
 ## Tests and tools
 
 ```
@@ -87,8 +100,8 @@ browser  <──>  app/main.py  ──>  app/station.py ──> Gemini: understa
 .venv\Scripts\python evaluation\make_pairs.py             # songs for the blind test at /blind.html
 ```
 
-Results: [40 messages](evaluation/CORRECTIONS.md) and [the long run](evaluation/LONG_RUN.md).
+Results: [40 messages](evaluation/CORRECTIONS.md), [the blind test](evaluation/BLIND_TEST.md) and [the long run](evaluation/LONG_RUN.md).
 
 ## Licences
 
-ACE-Step 1.5 is MIT. The instrument listener is MIT's Audio Spectrogram Transformer (BSD). The backup voices are Chatterbox Turbo (MIT) and Kokoro (Apache 2.0); where their voices come from is in [assets/voices/README.md](assets/voices/README.md). Their sound is polished with Spotify's pedalboard, which is GPLv3: fine for running this yourself, but if you distribute the app, the GPL applies to it. The demo doesn't include any of that code.
+ACE-Step 1.5 is MIT. The instrument listener is MIT's Audio Spectrogram Transformer (BSD). The backup voices are Chatterbox Turbo (MIT) and Kokoro (Apache 2.0); where their voices come from is in [assets/voices/README.md](assets/voices/README.md). The typeface is Anybody (OFL, in `web/fonts`). Their sound is polished with Spotify's pedalboard, which is GPLv3: fine for running this yourself, but if you distribute the app, the GPL applies to it. The demo doesn't include any of that code.

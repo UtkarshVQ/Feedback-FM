@@ -134,7 +134,6 @@ const wide = matchMedia("(min-width: 900px)");
 const place = () => wide.matches ? document.querySelector(".station").append($("tapenote")) : $("say").before($("tapenote"));
 wide.onchange = place;
 place();
-$("text").placeholder = "Try one of the suggestions";
 $("requests").replaceChildren(...tape.requests.map(r => Object.assign(document.createElement("button"), { textContent: r.text, onclick: () => { $("text").value = r.text; $("say").requestSubmit(); } })));
 
 s.now = { track: null, began: wall() + 1, in_at: 0, cue: 0, fade_s: .3, join: null };

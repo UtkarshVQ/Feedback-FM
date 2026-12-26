@@ -1,5 +1,4 @@
 {
- "static": "static.wav",
  "fallbacks": [
   {
    "file": "fallback/lofi.mp3",

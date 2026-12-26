@@ -7,6 +7,7 @@ scripts/hear_voices.py makes samples.
 """
 
 import os
+import random
 from typing import Literal, NamedTuple
 
 Style = Literal["dry", "lively"]
@@ -32,12 +33,33 @@ class Host(NamedTuple):
 
 HOSTS = {
     "rakim": Host("Rakim", "rakim", "am_michael", "dry",
-                  "a man who has worked nights at small radio stations for years. Thinks most songs are thirty seconds too long and says so. "
-                  "Keeps a grudge against the station's coffee machine. Secretly proud of the good songs.", "deep", "american"),
+                  "a man who has been at small radio stations for years. Thinks most songs are thirty seconds too long and says so. "
+                  "Curious about odd facts and other people's jobs. Secretly proud of the good songs.", "deep", "american"),
     "luna": Host("Luna", "luna", "bf_emma", "lively",
                  "a woman who treats every song like it is the first song anyone ever made. Has a theory about everything. "
                  "Gets the listener's requests half a second before they finish asking.", "bright", "australian"),
 }
+
+
+# What else there is to them. Two at a time go into what they are told: a single quirk that is always there ends up in every sentence
+LIVES = {
+    "rakim": ["a chess game by post that he has been losing for two years", "the pigeons on the station's roof, each of whom has a name", "a neighbour who is learning the drums, and improving, which is worse",
+              "an old motorbike in eleven boxes", "his sister, who corrects him by text while he's on air", "a vegetable patch with one enormous marrow in it", "long-distance buses, and who sits at the back",
+              "a pub quiz team that has never won and doesn't want to", "maps that are out of date", "a cooking course he was talked into, and turns out to like", "five-a-side football, in goal, reluctantly",
+              "a box of cassettes labelled in somebody else's handwriting"],
+    "luna": ["salsa lessons, where she leads whether she's asked to or not", "cold water swimming, and the noise everybody makes going in", "a thousand-piece jigsaw with a piece missing, and a suspect",
+             "learning Portuguese from a very dramatic soap opera", "roller skates she bought at one in the morning", "every dog on her street, by name", "a karaoke rival called Denise", "charity shop coats and what's left in the pockets",
+             "a plant that thrives when she ignores it", "ghost stories, which she believes on weekdays", "a kite that keeps getting away", "her gran, who gives better advice than the internet"],
+}
+_unused: dict[str, list[str]] = {}
+
+
+def on_their_mind(name: str) -> str:
+    """Two things from a host's life. None comes round again until all of them have had a turn."""
+    left = _unused.setdefault(name.lower(), [])
+    if len(left) < 2:
+        left[:] = random.sample(LIVES[name.lower()], len(LIVES[name.lower()]))
+    return f"Outside the station {name} has {left.pop()}; and {left.pop()}. Bring these up only when they really fit."
 
 
 class Tone(NamedTuple):
@@ -62,7 +84,7 @@ TONES = {
 }
 
 MANNER = {
-    "dry": "Dry and deadpan. Understated, quick, a little weary, fond of the listener underneath. Never explains the joke, never uses exclamation marks. Lets a silence do the work.",
+    "dry": "Dry and deadpan. Understated, quick, hard to impress, fond of the listener underneath. Never explains the joke, never uses exclamation marks. Lets a silence do the work.",
     "lively": "High-energy, warm and fast. Delighted by small things. Teases kindly. Breaks off mid-sentence when something better turns up. Still talks like a person, not an advert.",
 }
 

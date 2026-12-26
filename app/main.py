@@ -313,11 +313,6 @@ def create_app(station: Station | None = None, ears: Ears | None = None) -> Fast
             raise HTTPException(404, "that's gone")
         return FileResponse(path)
 
-    @app.get("/assets/static")
-    async def static_noise():
-        """For turning the dial."""
-        return FileResponse(app.state.station.library.static)
-
     @app.get("/assets/voice/{voice}")
     async def voice_sample(voice: str):
         path = ASSETS / "voices" / "live" / f"{voice}.mp3"

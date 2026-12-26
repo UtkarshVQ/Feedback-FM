@@ -30,7 +30,7 @@ The listener can talk or type at any time, during a song or while the RJ is spea
 ## Step 0: prove the music works
 10 instrumental clips and 5 vocal songs at 45, 90 and 120 seconds, with the 0.6B LM and with DiT only. Report time, peak VRAM and failures, then stop for listening.
 
-Done: 30 of 30 clips worked. See [step0/REPORT.md](../step0/REPORT.md). 
+Done: 30 of 30 clips worked. See [STEP0.md](STEP0.md). 
 
 After listening:
 - Instrumentals use DiT only, vocal songs use the 0.6B LM. One server does both. (Until step 7: see [Instruments](#instruments).)
@@ -46,7 +46,7 @@ After listening:
 - Vocal by default, longer songs, 30 genres. Each genre has its own style wording in `app/genres.py`, turned into the music model's prompt by `app/prompts.py`.
 - Second listen: the new Leftovers was worse than the first. Short, vivid style wording won over longer versions.
 - Third listen: comedy moved to its own station. Radio lyrics were rewritten to sound less machine-made. The original Leftovers is still the favourite, so it is the one the station plays. Longer versions that continued the recording sounded spliced and were dropped. Drum and bass gets its harsh highs turned down (`soften` in `app/audio.py`), and every song loses a faint 15kHz whistle the model adds.
-- `step0/radio_songs.py` makes a full-length listening set with those prompts. The favourites become the fallback tracks, which are mostly instrumental today.
+- A full-length listening set was made with those prompts. The favourites became the fallback tracks.
 - Measured with the 0.6B LM: 75 seconds of music takes about 36 seconds to make, 120-150 seconds takes 43-51. Suggested timeouts: 100 and 150 seconds.
 
 ## Step 2: audio analysis and transitions
@@ -97,7 +97,7 @@ Done:
 - The page's own controls go through the same checks as the RJ, without a word from them.
 
 ### After the third listen
-- Cover art is gone: it said nothing about the song. Clicking the lyrics opens all of them over the whole window (`web/words.js`), following the singing; clicking a line goes there. `scripts/time_lyrics.py` timed the songs that come with the radio.
+- Cover art is gone: it said nothing about the song. Clicking the lyrics opens all of them over the whole window (`web/words.js`), following the singing; clicking a line goes there.
 - **Own stations** (`web/design.js`, `app/stations.py`): the whole station can be set at once, saved, and found on the dial. Two new parts: `lead`, the instrument in front, and `singer`.
 - **Instruments, measured:** in odd line-ups of three, about 8 of 24 chosen instruments could be heard; listing them first in the prompt was no better. One lead instrument, named first and twice, stood out in 40-50% of songs (17% by chance). The page says so and marks the least reliable ones.
 - **The RJ** can be on, in writing only, or off. In the last two, speech is turned into text on this computer, nobody talks between songs, and nothing is prepared for it.
@@ -164,3 +164,14 @@ Done:
 - Found while recording: Gemini's free limit is 500 requests a day for the main model, and the radio then sang stock lyrics until it reset. Now its sister model, which has a limit of its own, takes over.
 - A request that wasn't recorded gets an honest answer: this is a recording.
 - The README covers setup, use, what leaves the computer, hosting the demo and licences.
+
+### Feedback FM
+The owner found the page drab and too close to a stock chat app, the dial a gimmick, the lyrics window in the way, and the RJs obsessed with coffee.
+
+- **Name:** Feedback FM. You talk back to the radio, and it changes.
+- **Colour comes from the music.** Every genre has two hues (`web/colours.js`), and all colours are worked out from those of the song that's playing. Surfaces stay a cool near-black, because dark reds and oranges turn brown. The ink on them is checked in both looks.
+- **The stage** (`web/words.js`, `web/echo.js`): the lyrics sit on a block of full colour, over a ring drawn by the sound whose echoes drift outwards. It is one 520-pixel canvas at 30 frames a second, so it leaves the graphics card to the music model. Opened, the stage grows inside its own column: the station, the queue, the prompt and the player all stay in sight.
+- **Stations instead of a dial** (`web/stations.js`): one press tunes in. A button shows its colours, tempo and mood, the listener's own come first, and "New station" and "All stations" are always at the ends. The tuning noise went with the dial.
+- **The RJs' lives** (`app/hosts.py`): Rakim's grudge against a coffee machine was in every request to Gemini, so it was in most answers. Each host now has twelve things going on, dealt out two at a time, and talk breaks start from one of thirty subjects. Fifteen test answers: none about coffee. Songs are asked to leave it alone too.
+- **Tidied up:** the step 0 scripts and the one-off tools that built `assets/` are gone from the folder and remain in the git history.
+

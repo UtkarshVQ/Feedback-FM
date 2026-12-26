@@ -48,7 +48,6 @@ class Library:
     def __init__(self, manifest: Path = ASSETS / "library.json", kept_folder: Path | None = None):
         data = json.loads(manifest.read_text(encoding="utf-8"))
         self.fallbacks = [SavedTrack(**t) for t in data["fallbacks"]]
-        self.static = ASSETS / data["static"]  # for turning the dial, never between songs
         self.analysis = {name: SongAnalysis(**a) for name, a in
                          json.loads((manifest.parent / "analysis.json").read_text(encoding="utf-8")).items()}
         self.kept_folder, self.kept = kept_folder, []

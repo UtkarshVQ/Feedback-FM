@@ -59,7 +59,7 @@ def test_buttons(client):
     assert client.post("/api/voice", json={"host": "luna", "tone": "full", "accent": "scottish"}).status_code == 200
     for tone in [t for host in state()["voices"].values() for t in host]:
         assert len(tone["samples"]) == 5 and all(client.get(f"/assets/voice/{v}").status_code == 200 for v in tone["samples"].values())
-    assert client.get("/assets/voice/nobody").status_code == 404 and client.get("/assets/static").status_code == 200
+    assert client.get("/assets/voice/nobody").status_code == 404
     assert client.post("/api/remove", json={"track_id": "gone"}).status_code == 404
     title = client.post("/api/save", json={"track_id": state()["now"]["track"]["id"]}).json()["title"]
     assert {"title": title, "kept": True}.items() <= state()["saved"][0].items()

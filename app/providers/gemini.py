@@ -45,12 +45,15 @@ MESSAGE = {"type": "object", "required": ["wishes", "reply"], "properties": {
 TALK = {"type": "object", "required": ["reply"], "properties": {"reply": LINES}}
 SONG = {"type": "object", "required": ["title", "lyrics", "names_real_people", "band"], "properties": {"title": TEXT, "lyrics": TEXT, "band": TEXT, "names_real_people": FLAG}}
 
-VOICE = """You write for the RJ of a small internet radio station that makes its own songs. {cast}
+WORN_OUT = """- Coffee, tea, mugs, being tired and the night shift are worn out as subjects. Leave them alone unless the listener brings them up. When you want a detail, take it from what the listener said, the song, or the world outside the building."""
+
+VOICE = """You write for the RJ of Feedback FM, a small internet radio station that makes its own songs. {cast}
 How the RJ talks:
 - Like a person on the radio, thinking out loud to one listener they like. Contractions, half-finished thoughts, an "um", "well" or "I mean" now and then, a change of mind. Uneven sentences: some very short. Written to be spoken: no semicolons, dashes, abbreviations or digits.
 - {length}
 - At most one of these sounds, only where a person really would make it, written exactly like this: [chuckle] [laugh] [sigh] [gasp].
 - React to what the listener actually said. Have opinions. Remember the conversation and call back to it when it fits, but never repeat a joke.
+{worn}
 - If they only chat, chat back and change nothing. If they are upset or hurting, drop the act and be kind.
 - Never sound like an assistant: no "great choice", "absolutely", "I'd be happy to", "let's dive in", "buckle up", "vibes" or "sonic journey". No lists, emoji, stage directions or hashtags.
 - Never claim something is done that you did not do, and never promise a time.
@@ -89,6 +92,7 @@ SONGWRITER = """You write songs for the radio. Original, singable, and written b
 - Lines are 4 to 10 words, easy to sing in one breath. Rhyme by ear, near rhymes are good. No filler to reach a rhyme.
 - The second verse moves the story on. The bridge, if any, changes how you hear the chorus.
 - Avoid stock lyric words: neon, echoes, whispers, shadows, embers, ignite, shimmering, midnight, city lights, chasing dreams, hearts on fire, rise above, fading, tapestry, symphony, endless, and lines shaped like "not X, but Y" or lists of three.
+- No coffee, mugs or cups anywhere: far too many songs have used them already.
 - Never use the name of a real person, band, brand or song, and don't quote or closely echo existing lyrics.
 - band: how it is played, under 25 words, for the music model: "smoky tenor sax riff, glassy FM bells, round sine bass, brushed drums, tape-warm". Every instrument the station asks for is in it, in whichever kind suits this song: a synth can be any synth there is. Up to two more may join if they make the mix better. Vivid and concrete. Combinations nobody expects are welcome if they work together.
 - Format: section tags on their own lines, a blank line between sections, only sung words elsewhere: {tags}"""
@@ -186,15 +190,18 @@ class Gemini:
 
     async def _break(self, state: StationState, details: list[str], rng: random.Random, context: Context) -> list[Line]:
         """The talk segment every few songs."""
-        spoke = any(x.startswith("Listener:") for x in context.talk)
-        idea = rng.choice([x for x in BREAKS if spoke or "listener said" not in x])
+        idea = break_idea(rng, context)
         two = len(context.hosts) > 1
         shape = ("A real back and forth between the two hosts: five to seven turns, seventy to a hundred words in all. One of them has something to tell, the other reacts, asks, teases, and it builds. "
                  "Each turn answers the one before. Short turns, some only two or three words." if two else "One host, fifty-five to eighty words, as one item in `reply`.")
         examples = ("\n\n".join("\n".join(f"{context.hosts[i % 2][0]}: {x}" for i, x in enumerate(chat)) for chat in rng.sample(CHATS, 2)) if two
                     else "\n".join(rng.sample(STORIES[context.hosts[0][1]], 2))).replace("{next}", "(the next title)")
-        out = await self._ask(_voice(context, shape), f"{_situation(state, context)}\n\n{BREAK.format(examples=examples)}\n\nThis time: {idea}\nIt is {time.strftime('%A, %H:%M')} where the listener is.\n"
-                              + "\n".join(details), TALK, 700, 20, "low")
+        system, ask = _voice(context, shape), (f"{_situation(state, context)}\n\n{BREAK.format(examples=examples)}\n\nThis time: {idea}\nIt is {time.strftime('%A, %H:%M')} where the listener is.\n"
+                              + "\n".join(details))
+        try:
+            out = await self._ask(system, ask, TALK, 1000, 20, "low")
+        except BadAnswer:  # there's time: this is prepared during the song
+            out = await self._ask(system, ask, TALK, 1000, 20, "low")
         lines = _lines(out, context, 6, 700)
         if sum(len(x.text.split()) for x in lines) < 12:
             raise ProviderError("Gemini had nothing to say")
@@ -283,9 +290,19 @@ The sound of it (never reuse these stories):
 {examples}"""
 
 BREAKS = ["something small that happened to you this week, which you're still thinking about", "a tiny thing in everyday life you have a strong and slightly wrong opinion about",
-          "something going on in the studio right now that you probably shouldn't admit", "a question for the listener they'd enjoy answering: they can hold the button and tell you, so say you want to hear it",
+          "something you overheard and can't stop thinking about", "a question for the listener they'd enjoy answering: they can hold the button and tell you, so say you want to hear it",
           "something from your own life that the title of the last song reminds you of", "a theory about the kind of person who's awake and listening at this time of day",
           "pick up something the listener said earlier and take it one step further", "something you said earlier that you now take back", "a very short story about a former job, with a bad ending"]
+SUBJECTS = ["a lost dog poster", "a wrong number that turned into a long call", "the neighbour's choice of doormat", "a haircut", "a lift that stops at every floor", "a museum with one good room", "a borrowed ladder",
+            "a wedding dance floor", "someone else's shopping list", "a swimming pool with strict rules", "a very old bicycle", "a school reunion", "a parcel for next door", "a karaoke night", "a map drawn on a napkin",
+            "a cat that lives in two houses", "a train that stopped in a field", "a bad tattoo", "a car boot sale", "the last page torn out of a book", "a football match in the rain", "a birthday card signed by mistake",
+            "a hotel fire alarm", "a snowman in March", "a dentist who hums", "learning to whistle", "a jacket with something in the pocket", "a queue nobody could explain", "a seagull with a plan", "a school play"]
+
+
+def break_idea(rng: random.Random, context: Context) -> str:
+    """What to talk about between two songs."""
+    spoke = any(x.startswith("Listener:") for x in context.talk)
+    return f"{rng.choice([x for x in BREAKS if spoke or 'listener said' not in x])}. If you need somewhere to start: {rng.choice(SUBJECTS)}"
 
 
 def field_guide() -> str:
@@ -335,11 +352,11 @@ def read_meaning(out: dict, lines: list[Line] = ()) -> Interpretation:
 
 
 def _voice(context: Context, length: str) -> str:
-    from ..hosts import MANNER
-    cast = " ".join(f"{name} is {about} Manner: {MANNER[style]}" for name, style, about in context.hosts)
+    from ..hosts import MANNER, on_their_mind
+    cast = " ".join(f"{name} is {about} {on_their_mind(name)} Manner: {MANNER[style]}" for name, style, about in context.hosts)
     if len(context.hosts) > 1:
         cast += " Both are on air. In a reply, usually one answers and the other adds a short dig or a comeback: they have worked together for years and never agree."
-    return VOICE.format(cast=cast, length=length)
+    return VOICE.format(cast=cast, length=length, worn=WORN_OUT)
 
 
 def _situation(state: StationState, context: Context) -> str:

@@ -1,41 +1,35 @@
-// All the lyrics, in a panel over the page that follows the singing. Tap a line to go there, or anywhere outside to close it.
+// The lyrics on the stage. They follow the singing; opened, the stage fills its side of the page and a tap on a line goes there.
 
 const $ = id => document.getElementById(id);
 const BREATHER_S = 6, HANDS_OFF_MS = 6000;
 let song = null, rows = [], current = -2, touched = 0, seek = () => {};
 
 const make = (tag, props) => Object.assign(document.createElement(tag), props);
+const reading = () => document.body.classList.contains("reading");
 
 export function setUp(onseek) {
   seek = onseek;
-  $("closewords").onclick = closeWords;
+  $("expand").onclick = e => { e.stopPropagation(); open(!reading()); };
+  $("stage").onclick = () => { if (!reading() && !$("expand").hidden) open(true); };
   $("follow").onclick = () => { touched = 0; centre(); };
-  for (const kind of ["wheel", "touchmove", "keydown"]) $("sheet").addEventListener(kind, () => { touched = performance.now(); $("follow").hidden = !rows.length; }, { passive: true });
-  addEventListener("keydown", e => { if (e.key === "Escape") closeWords(); });
-  // The player still works while reading. A click anywhere else only closes the lyrics
-  addEventListener("click", e => {
-    if ($("words").hidden || e.target.closest("#words, #player")) return;
-    e.preventDefault();
-    e.stopPropagation();
-    closeWords();
-  }, true);
+  for (const kind of ["wheel", "touchmove", "keydown"]) $("sheet").addEventListener(kind, () => { if (!reading()) return; touched = performance.now(); $("follow").hidden = !rows.length; }, { passive: true });
+  addEventListener("keydown", e => { if (e.key === "Escape") open(false); });
+  // The player still works while reading. Anywhere else closes the lyrics
+  addEventListener("click", e => { if (reading() && !e.target.closest("#stage, #player")) open(false); }, true);
+  new ResizeObserver(() => { if (!touched) centre("instant"); }).observe($("stage"));
+  open(false);
 }
 
-export function openWords() {
-  $("words").hidden = false;
-  document.body.classList.add("reading");
-  $("lyrics").ariaExpanded = "true";
-  $("sheet").focus();
+function open(yes) {
+  const was = reading();
+  document.body.classList.toggle("reading", yes);
+  $("sheet").inert = !yes;
+  $("expand").ariaExpanded = String(yes);
+  $("expand").lastChild.textContent = yes ? "Close" : "All lyrics";
   touched = 0;
-  current = -2;
-}
-
-function closeWords() {
-  if ($("words").hidden) return;
-  $("words").hidden = true;
-  document.body.classList.remove("reading");
-  $("lyrics").ariaExpanded = "false";
-  $("lyrics").focus({ preventScroll: true });
+  $("follow").hidden = true;
+  if (yes) $("sheet").focus({ preventScroll: true });
+  else if (was && document.activeElement === document.body) $("expand").focus({ preventScroll: true });
 }
 
 export function setSong(track) {
@@ -53,29 +47,25 @@ export function setSong(track) {
     out.push(row);
     last = line.end;
   }
-  if (!rows.length) {  // no timings: just the words
-    const words = track.lyrics.split("\n").filter(x => !x.startsWith("["));
-    out.push(...(words.some(x => x.trim()) ? words.map(x => x.trim() ? make("p", { className: "plain", textContent: x }) : make("div", { className: "gap" }))
-      : [make("p", { className: "plain", textContent: "Nobody sings on this one." })]));
-  }
+  if (!rows.length) out.push(...track.lyrics.split("\n").filter(x => !x.startsWith("[")).map(x => x.trim() ? make("p", { textContent: x }) : make("div", { className: "gap" })));  // no timings: just the words
+  $("sheet").classList.toggle("untimed", !rows.length);
   $("sheet").replaceChildren(...out);
   $("sheet").scrollTop = 0;
 }
 
 export function follow(at) {
-  if ($("words").hidden) return;
   const now = rows.findLastIndex(r => at >= r.start - .15);
   if (now !== current) {
     current = now;
-    rows.forEach((r, i) => { r.row.className = i < now ? "past" : i === now ? "now" : ""; r.row.ariaCurrent = i === now ? "true" : null; });
+    rows.forEach((r, i) => { r.row.className = i < now ? "past" : i === Math.max(now, 0) ? "now" : ""; r.row.ariaCurrent = i === now ? "true" : null; });
     centre();
   }
   if (touched && performance.now() - touched > HANDS_OFF_MS) { touched = 0; centre(); }
 }
 
-function centre() {
+function centre(behavior = matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth") {
   if (touched) return;
   $("follow").hidden = true;
   const row = rows[Math.max(current, 0)]?.row, sheet = $("sheet");
-  if (row) sheet.scrollTo({ top: row.offsetTop + row.offsetHeight / 2 - sheet.clientHeight * .4, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
+  if (row) sheet.scrollTo({ top: row.offsetTop + row.offsetHeight / 2 - sheet.clientHeight / 2, behavior });
 }

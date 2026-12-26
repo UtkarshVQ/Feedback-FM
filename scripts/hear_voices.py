@@ -1,4 +1,4 @@
-"""Hear the RJs: open step0/output/voices/listen.html afterwards. Takes about a minute.
+"""Hear the RJs: open data/voices/listen.html afterwards. Takes about a minute.
 
     .venv/Scripts/python scripts/hear_voices.py
 
@@ -28,7 +28,7 @@ from app.providers.live import Live  # noqa: E402
 from app.station import TALK_IN_S, TALK_LINE_GAP_S, TALK_OUT_S  # noqa: E402
 from app.transitions import plan_talk  # noqa: E402
 
-OUT = ROOT / "step0" / "output" / "voices"
+OUT = ROOT / "data" / "voices"
 SEGMENTS = [("rakim_talks", ["rakim"], "Turn It Up for Me", "Slow Elevator"), ("luna_talks", ["luna"], "Slow Elevator", "Last Exit Open"),
             ("both_talk", ["rakim", "luna"], "Sun on My Side", "Turn It Up for Me")]
 

@@ -39,7 +39,7 @@ DJ_LINES = {
 # Talk segments between songs
 BREAKS = {
     "dry": [
-        "So the coffee machine has started making a new noise. [sigh] Nobody's said anything, but we've all, um, we've all stopped drinking coffee. Funny how that works. You find out what you can live without. I can live without coffee. I can't live without {next}.",
+        "So there's a pigeon that sits outside this window. Every day, same spot. [sigh] And yesterday it, um, it brought a friend. They looked at me, they looked at each other, and they left. I've been reviewed. Let's see if you're kinder about this one. It's {next}.",
         "I moved a chair on Tuesday. That's it, that was the project. It's back where it was now, because, well, I'd got used to it. Anyway, if you did anything at all today, you're ahead of me. This is {next}.",
         "You know what nobody tells you about working nights? It's the lift. It talks. Going up, it says. To nobody. [chuckle] I've started saying thank you. Don't judge me. Listen to this instead, it's {next}.",
         "I used to say every song was thirty seconds too long. I've been thinking about that. I think it's twenty. I'm getting soft. Here, tell me if I'm wrong, just hold the button down and say so. This one's called {next}.",

@@ -13,7 +13,6 @@ def test_saved_files_play_and_match_the_manifest():
         assert abs(len(audio) / rate - t.seconds) < 0.2, t.file
         tail = audio[-int(1.0 * rate):]
         assert np.sqrt((tail**2).mean()) > 1e-4, f"{t.file} ends in dead air"
-    assert np.abs(sf.read(lib.static)[0]).max() > 0.1
     assert set(lib.analysis) == {t.file for t in lib.fallbacks}
 
 

@@ -1,5 +1,5 @@
 [project]
-name = "ai-radio"
+name = "feedback-fm"
 version = "0.1.0"
 description = "A nonstop AI radio station you can talk to"
 requires-python = ">=3.11,<3.13"

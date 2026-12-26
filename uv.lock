@@ -7,7 +7,7 @@ resolution-markers = [
 ]
 
 [[package]]
-name = "ai-radio"
+name = "feedback-fm"
 version = "0.1.0"
 source = { virtual = "." }
 dependencies = [
