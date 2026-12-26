@@ -140,12 +140,17 @@ The music model treats an instrument as a hint. What was measured, with a classi
 - **The model** is now ACE-Step's SFT version without the planner. In ten songs against the turbo model with it, the singing was equally clear (84% of words recognised for both), the instrument scored higher in seven, and a minute of music took about 17 seconds instead of 27 to 54. Two minutes take about 37.
 - **The solo needs 12 extra seconds,** or the words are squeezed: without them, words recognised fell from 69% to 53%. With them, songs with a solo reached 83% and the same songs without one 90%.
 - **The second blind test's songs,** request against no request: saxophone 0.300 and 0.001, accordion 0.154 and 0.001, banjo 0.094 and 0, trumpet 0.083 and 0.001, strings 0.011 and 0.007 (too faint to count).
+- **The owner's ears:** 9 of 12, up from 5. All three lead instruments and the trumpet were heard. Missed: strings, "darker and moodier" and "gentle and dreamy", which the classifier also found faint.
 - **Limits.** These are small samples, and 0.03 as the line for "heard" was set by judgement. Only 13 instruments can be checked; others get the solo but no second take.
 
 **Every instrument in the picker,** in front, single takes in two songs of different genres (trumpet: four). Heard here means above 0.02 and clearer than in nine out of ten songs that didn't ask for it. Overall 14 of 36, against 7 of 35 with 30-second songs and the first prompt.
 - Both times: flute, harmonica, banjo, accordion.
 - Half the time: trumpet (yes in jazz and reggae, no in funk and pop), saxophone, brass, organ, electric piano.
 - Neither: strings, horns, upright bass, pedal steel, synth pads, tuba, clavinet, vocoder. The page marks these and the organ as hit or miss. The classifier is a poor judge of the last three.
+
+### After the second blind test
+- The lyrics page is the dial stood on end: the words slide past a lit window with a needle, with the time of each line down the side.
+- Each RJ has a panel of their own for manner, voice and accent.
 
 ## Step 7: demo mode and README
 Done:

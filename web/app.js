@@ -145,16 +145,17 @@ function showHosts() {
   const chosen = names.length > 1 ? "both" : names[0].toLowerCase();
   document.querySelectorAll("button[data-host]").forEach(b => { b.ariaChecked = b.dataset.host === chosen; });
   $("whotitle").hidden = document.querySelector("#hosts .switch[aria-label=\"Who's on air\"]").hidden = snap.rj === "off";
-  redraw("casting", [snap.hosts, snap.rj], () => snap.rj === "off" ? [] : snap.hosts.flatMap(h => {
+  document.querySelector("#hosts").classList.toggle("duo", names.length > 1 && snap.rj !== "off");
+  redraw("casting", [snap.hosts, snap.rj], () => snap.rj === "off" ? [] : snap.hosts.map(h => {
     const key = h.name.toLowerCase();
-    return [make("h4", { textContent: `${h.name}'s manner` }),
-      make("div", { className: "switch" }, ...["dry", "lively"].map(style => make("button", { textContent: style === "dry" ? "Dry" : "Lively", ariaChecked: h.style === style, role: "radio",
+    const group = (label, className, role, ...buttons) => [make("h4", { textContent: label }), make("div", { className, role, ariaLabel: `${h.name}'s ${label.toLowerCase()}` }, ...buttons)];
+    return make("section", { className: "rj", ariaLabel: h.name }, make("h3", { textContent: h.name }),
+      ...group("Manner", "switch", "radiogroup", ...["dry", "lively"].map(style => make("button", { textContent: style === "dry" ? "Dry" : "Lively", ariaChecked: h.style === style, role: "radio",
         onclick: () => post("/api/hosts", { names: snap.hosts.map(x => x.name.toLowerCase()), styles: { [key]: style } }).catch(oops) }))),
-      ...(snap.rj === "muted" ? [] : [make("h4", { textContent: `${h.name}'s voice` }),
-      make("div", { className: "switch" }, ...snap.voices[key].map(v => make("button", { textContent: v.about, ariaChecked: v.id === h.tone, role: "radio", onclick: () => recast(key, { tone: v.id }, v.samples[h.accent]) }))),
-      make("h4", { textContent: `${h.name}'s accent` }),
-      make("div", { className: "chips" }, ...Object.entries(snap.accents).map(([id, name]) => make("button", { textContent: name, ariaPressed: String(id === h.accent),
-        onclick: () => recast(key, { accent: id }, snap.voices[key].find(v => v.id === h.tone).samples[id]) })))])];
+      ...(snap.rj === "muted" ? [] : [
+        ...group("Voice", "switch", "radiogroup", ...snap.voices[key].map(v => make("button", { textContent: v.about, ariaChecked: v.id === h.tone, role: "radio", onclick: () => recast(key, { tone: v.id }, v.samples[h.accent]) }))),
+        ...group("Accent", "chips", "group", ...Object.entries(snap.accents).map(([id, name]) => make("button", { textContent: name, ariaPressed: String(id === h.accent),
+          onclick: () => recast(key, { accent: id }, snap.voices[key].find(v => v.id === h.tone).samples[id]) })))]));
   }));
 }
 const demo = new Audio();
