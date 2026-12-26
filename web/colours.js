@@ -25,12 +25,21 @@ export function tint(element, genre) {
 
 // The whole page. The hue takes the short way round, so blue to pink doesn't pass through green
 const worn = [];
+export const hues = () => worn;
 export function wear(genre, second) {
   (second ? [huesOf(genre)[0], huesOf(second)[0]] : huesOf(genre)).forEach((h, i) => {
     worn[i] = worn[i] === undefined ? h : h + 360 * Math.round((worn[i] - h) / 360);
     document.documentElement.style.setProperty(i ? "--h2" : "--h", worn[i]);
   });
 }
+
+// Colours mixed as light is seen, [[hue, how much]]: the result as two numbers, redness and yellowness
+export function blend(parts, chroma = .2) {
+  const sum = parts.reduce((s, p) => s + p[1], 0) || 1;
+  return parts.reduce(([a, b], [h, w]) => [a + Math.cos(h * Math.PI / 180) * chroma * w / sum, b + Math.sin(h * Math.PI / 180) * chroma * w / sum], [0, 0]);
+}
+// Opposite colours would cancel out to grey, so there is always some colour left
+export const css = ([a, b], light, least = .18) => `oklch(${light} ${Math.max(least, Math.hypot(a, b)).toFixed(3)} ${(Math.atan2(b, a) * 180 / Math.PI).toFixed(1)})`;
 
 // Every instrument has its own ink, on the mixer and on the stage, and a range of sound (in Hz) where it can be heard
 const INKS = {

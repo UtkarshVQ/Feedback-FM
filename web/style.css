@@ -52,7 +52,7 @@ svg { width: 22px; height: 22px; fill: currentColor; display: block } svg .line 
 
 /* ---- the frame ---- */
 .app { height: 100dvh; display: grid; grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr); overflow: hidden;
-  background: radial-gradient(60vw 70vh at 0 0, oklch(.5 .2 var(--h) / var(--wash)), #0000), radial-gradient(60vw 70vh at 100% 100%, oklch(.6 .18 var(--h2) / calc(var(--wash) * .75)), #0000), var(--night) }
+  background: radial-gradient(60vw 70vh at 0 0, color-mix(in oklab, var(--mood, var(--stage)) calc(100% * var(--wash)), #0000), #0000), radial-gradient(60vw 70vh at 100% 100%, color-mix(in oklab, var(--mood2, var(--stage2)) calc(75% * var(--wash)), #0000), #0000), var(--night) }
 .app > :is(header, main) { max-width: 1600px; width: 100%; margin-inline: auto }
 .app > header { display: flex; align-items: center; gap: 12px; padding-block: 12px 10px } .app > header h1 { margin-right: auto }
 .app > main { grid-template: auto minmax(0, 1fr) / minmax(0, 1.75fr) minmax(320px, 1fr) minmax(260px, .8fr); gap: 14px; padding-bottom: 14px }
@@ -63,14 +63,14 @@ svg { width: 22px; height: 22px; fill: currentColor; display: block } svg .line 
 .tuner { grid-row: 1 / 3; display: flex; flex-direction: column; gap: 10px; min-height: 0; overflow: auto; scrollbar-width: none } .tuner .cardtop { margin: 0 }
 .mixbar { flex: none }
 .mixer { display: grid; grid-template-columns: minmax(130px, 11fr) minmax(0, 12fr); gap: 14px; align-items: center; min-height: 178px; flex: 0 0 auto }
-.ring { width: 100%; height: auto; display: block; touch-action: none; user-select: none; overflow: visible } .ring .disc { fill: #060608; stroke: #fff3 } .ring .groove { fill: none; stroke: #fff; opacity: .07 } .ring .track { fill: none; stroke: #ffffff1c }
-.ring path { fill: none; stroke: oklch(.66 .24 var(--ink)) } .ring .word { text-anchor: middle; font: 700 17px var(--display); fill: #fff; pointer-events: none } .ring g circle:not(.groove) { fill: #fff; stroke: #0008; cursor: grab }
-:root[data-look=light] .ring .disc { fill: #fff; stroke: #0003 } :root[data-look=light] .ring .groove { stroke: #000; opacity: .09 } :root[data-look=light] .ring .track { stroke: #00000014 } :root[data-look=light] .ring .word { fill: #111 }
+.ring { width: 100%; height: auto; display: block; touch-action: none; user-select: none; cursor: pointer } .ring.still { cursor: default } .ring .disc { fill: var(--hollow); stroke: var(--edge) } .ring .word { text-anchor: middle; font: 700 21px var(--display); fill: var(--dim) }
+.ring .room { fill: oklch(.6 .2 var(--ink) / .16) } .ring .full { transition: transform .18s cubic-bezier(.2, .8, .3, 1) } .ring g g:hover .room { fill: oklch(.6 .2 var(--ink) / .28) } .ring .cuts, .ring .hub { stroke: var(--solid); stroke-width: 5; pointer-events: none } .ring .hub { stroke-width: 6; transition: fill .3s }
 #faders { display: grid; gap: 5px } #faders li { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 0 6px; font-size: .92rem } #faders span { font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap } #faders label { font-size: .85rem; color: var(--dim) }
 #faders input[type=number] { flex: none; width: 2.6em; padding: 0 2px; border-radius: 6px; text-align: right; font: 750 .95rem/1.5 system-ui; appearance: textfield; background: none; border-color: transparent } #faders input[type=number]:is(:hover, :focus):enabled { background: var(--hollow); border-color: var(--edge) } #faders ::-webkit-inner-spin-button { display: none }
 #faders input[type=range] { grid-column: 1 / 3; width: 100%; appearance: none; height: 18px; background: none; cursor: pointer } #faders input:disabled { cursor: default; opacity: 1 }
 #faders ::-webkit-slider-runnable-track { height: 5px; border-radius: 9px; background: linear-gradient(90deg, oklch(.66 .24 var(--ink)) var(--full), var(--edge) var(--full)) } #faders ::-moz-range-track { height: 5px; border-radius: 9px; background: linear-gradient(90deg, oklch(.66 .24 var(--ink)) var(--full), var(--edge) var(--full)) }
 #faders ::-webkit-slider-thumb { appearance: none; width: 15px; height: 15px; margin-top: -5px; border-radius: 50%; background: #fff; border: 0; box-shadow: 0 1px 4px #000a } #faders ::-moz-range-thumb { width: 15px; height: 15px; border-radius: 50%; background: #fff; border: 0 } #faders input:disabled::-webkit-slider-thumb { visibility: hidden }
+#faders li.none { opacity: .55 }
 #mixnote { font-size: .9rem; line-height: 1.4 }
 #choices { flex: 1 1 100px; min-height: 90px; overflow: auto; align-content: flex-start; gap: 6px; padding: 2px; scrollbar-width: thin; scrollbar-color: var(--edge) transparent } #choices button { min-height: 32px; padding: 3px 12px; font-size: .88rem; background: none; color: var(--paper) }
 .tuner #choices [aria-pressed=true] { color: #fff; border-color: transparent; background: oklch(.52 .22 var(--ink)); box-shadow: 0 0 14px oklch(.6 .24 var(--ink) / .55) }
@@ -80,7 +80,7 @@ svg { width: 22px; height: 22px; fill: currentColor; display: block } svg .line 
 
 /* ---- the stage: the words, over the rings the music draws ---- */
 #stage { flex: 1 1 0; min-height: 130px; position: relative; isolation: isolate; border-radius: var(--round); overflow: hidden; color: #fff; cursor: pointer;
-  background: radial-gradient(90% 130% at 100% 0, var(--stage2), #0000 70%), radial-gradient(80% 120% at 0 100%, var(--deep), #0000 75%), var(--stage) }
+  background: radial-gradient(90% 130% at 100% 0, var(--stage2), #0000 70%), radial-gradient(80% 120% at 0 100%, var(--deep), #0000 75%), radial-gradient(90% 120% at 75% 100%, var(--stage3, var(--stage)), #0000 75%), var(--stage) }
 .stage :focus-visible { outline-color: #fff }
 #echo { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; color: var(--ring); opacity: .72 }
 #sheet { position: relative; height: calc(100% - 30px); overflow: hidden; padding: 0 28px; outline: none; scrollbar-width: none; mask: linear-gradient(#0000, #000 24% 78%, #0000) } .reading #sheet { overflow-y: auto; mask: linear-gradient(#0000, #000 12% 88%, #0000) }
@@ -184,7 +184,7 @@ select { font: inherit; color: inherit; background: var(--night); border: 1px so
   .columns, .two { grid-template-columns: 1fr } .two { gap: 0 } .kit { grid-template-columns: 1fr; gap: 6px } #design { width: 100vw; height: 100dvh; border: 0; border-radius: 0 } #plan > footer { flex-wrap: wrap; padding: 12px } #plan > footer span { display: none } #plan > footer button { flex: 1 }
 }
 /* Short phones: the prompt stays in sight, and the RJ's answer and the countdown stand in for the conversation */
-@media (max-width: 899px) and (max-height: 720px) { .host:not(.rjmuted, .rjoff) #talk { display: none } .host { gap: 8px } .chat > * + * { margin-top: 8px } #stage { min-height: 84px } .hosttop { min-height: 40px } #begin { padding-block: 6px } #cover { gap: 8px } }
+@media (max-width: 899px) and (max-height: 720px) { .host:not(.rjmuted, .rjoff) #talk { display: none } .host { gap: 8px } .chat > * + * { margin-top: 8px } #stage { min-height: 84px } .hosttop { min-height: 40px } .tuner { gap: 7px } #station { font-size: 1.1rem } #faders { gap: 2px } #faders li { font-size: .85rem; line-height: 1.2 } #faders input[type=range] { height: 17px } #faders input[type=number] { min-height: 0; font-size: .88rem; line-height: 1.2 } #opendesign { min-height: 34px; padding-block: 4px } #begin { padding-block: 6px } #cover { gap: 8px } }
 /* Narrower windows on a computer: two columns, and the tabs switch what the right one shows */
 @media (min-width: 900px) and (max-width: 1179px) {
   .app { --side: clamp(330px, 38vw, 420px) } .app > main { grid-area: 2 / 1; grid-template: minmax(0, 1fr) / minmax(0, 1fr) var(--side) } #player { grid-area: 3 / 1 } .host { grid-row: 1 } main > .card { grid-area: 1 / 2; margin-top: 50px; max-height: none }

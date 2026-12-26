@@ -1,7 +1,7 @@
 // The picture behind the lyrics, drawn by the sound. Each frame is the last one, faded and moved a little, with
 // something new on top: video feedback, in a small canvas so it costs next to nothing. Every family of genres moves its own way.
 
-import { hueOfInstrument, instrumentsIn, rangeOf } from "./colours.js";
+import { blend, css, hueOfInstrument, hues, instrumentsIn, rangeOf } from "./colours.js";
 
 const canvas = document.getElementById("echo"), pen = canvas.getContext("2d");
 const WIDE = 520, FRAME_MS = 33, TAU = 2 * Math.PI;
@@ -16,15 +16,18 @@ const FAMILIES = {
   strings: ["jazz", "blues", "soul", "country", "acoustic folk", "bossa nova", "reggae"],
   mist: ["ambient", "cinematic orchestral"],
 };
-// Splashes of ink, one colour for every instrument and one for the singer, wherever each can be heard
-const PART_S = 5, SPOTS = [[.5, .3], [.13, .72], [.87, .7], [.16, .24], [.84, .26], [.34, .88], [.67, .86], [.5, .62]];
-let parts = [], splashes = [], at = 0, spans = [], tones = new Uint8Array(512);
+// Every instrument, and the singer, pulls the colour of the whole stage towards its own while it can be heard. Together they mix.
+// The stage has four parts that run into each other. Each player leans on one of them, so a full band makes a richer picture than one voice
+const PART_S = 5, MOST = 8, stage = document.getElementById("stage"), root = document.documentElement;
+const PULL = { vocals: 1.1, drums: .45, percussion: .45, bass: .6, "upright bass": .6, "synth bass": .6 };  // the rest: .95
+const AREAS = [["--stage", .5], ["--stage2", .51], ["--deep", .3], ["--stage3", .5]];
+let parts = [], areas = null, at = 0, spans = [], frames = 0, tones = new Uint8Array(512);
 export function wearSong(track) {
-  const names = [...new Set([...(track.vocals?.length ? ["vocals"] : []), ...(track.instruments ?? instrumentsIn(track.band ?? ""))])].slice(0, SPOTS.length);
+  const names = [...new Set([...(track.vocals?.length ? ["vocals"] : []), ...(track.instruments ?? instrumentsIn(track.band ?? ""))])].slice(0, MOST);
   spans = track.vocals ?? [];
   parts = names.map((name, i) => {
     const heard = track.parts?.[name], most = heard ? Math.max(...heard) : 0;
-    return { name, hue: hueOfInstrument(name), range: rangeOf(name), spot: SPOTS[name === "vocals" ? 0 : i || SPOTS.length - 1], heard: most >= .04 ? heard.map(v => .25 + .75 * Math.sqrt(v / most)) : null, level: 0, usual: .2, last: 0 };
+    return { name, hue: hueOfInstrument(name), range: rangeOf(name), area: i % AREAS.length, pull: PULL[name] ?? .95, heard: most >= .04 ? heard.map(v => .15 + .85 * Math.sqrt(v / most)) : null, level: 0, top: .15 };
   });
   document.getElementById("players").replaceChildren(...parts.map(p => {
     const e = Object.assign(document.createElement("span"), { textContent: p.name });
@@ -34,39 +37,32 @@ export function wearSong(track) {
 }
 export function follow(position) { at = position; }
 
-function splash(p, strength) {
-  const [x, y] = p.spot, spread = .13;
-  splashes.push({ hue: p.hue, x: x + (Math.random() - .5) * spread * 2, y: y + (Math.random() - .5) * spread * 2, size: .07 + .13 * strength, age: 0, life: 20 + 22 * strength,
-    edge: Array.from({ length: 11 }, () => .62 + Math.random() * .62), drops: Array.from({ length: 5 }, () => [Math.random() * TAU, 1.1 + Math.random() * 1.1, .07 + Math.random() * .16]) });
-  if (splashes.length > 22) splashes.shift();
-}
 function listen(rate) {
   for (const p of parts) {
     const [a, b] = p.range.map(f => Math.min(511, Math.round(f / rate * 1024)));
     let sum = 0;
     for (let i = a; i <= b; i++) sum += tones[i];
     const playing = p.name === "vocals" ? +spans.some(([x, y]) => at >= x - .1 && at <= y) : p.heard ? p.heard[Math.min(p.heard.length - 1, Math.max(0, Math.floor(at / PART_S)))] : 1;
-    const now = sum / (b - a + 1) / 255 * playing;
-    // A new note: louder than this part has lately been
-    if (now > .12 && now > p.usual * 1.13 + .015 && clock - p.last > .22) { p.last = clock; splash(p, Math.min(1, now * 1.3)); }
-    p.usual += (now - p.usual) * (now > p.usual ? .3 : .07);
-    p.level += (now - p.level) * (now > p.level ? .5 : .1);
-    p.label.style.setProperty("--on", Math.min(1, p.level * 2.2).toFixed(2));
+    const now = sum / (b - a + 1) / 255;
+    p.top = Math.max(now, .15, p.top * .9995);
+    const strength = (now / p.top) ** 2 * playing;  // against its own loudest, so a quiet instrument counts too
+    p.level += (strength - p.level) * (strength > p.level ? .22 : .045);  // comes in quickly, lingers a little
+    p.label.style.setProperty("--on", Math.min(1, p.level * 1.3).toFixed(2));
   }
 }
-function paint(w, h) {
-  splashes = splashes.filter(s => ++s.age < s.life);
-  for (const s of splashes) {
-    const t = s.age / s.life, r = w * s.size * (1 - (1 - Math.min(1, t * 3)) ** 3) * (1 + .25 * t), x = s.x * w, y = s.y * h, n = s.edge.length;
-    pen.globalAlpha = .55 * (1 - t) ** 1.2;
-    pen.fillStyle = `oklch(.62 .23 ${s.hue})`;
-    pen.beginPath();
-    const p = s.edge.map((k, i) => [x + Math.cos(i / n * TAU) * r * k, y + Math.sin(i / n * TAU) * r * k * .85]), mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
-    pen.moveTo(...mid(p[n - 1], p[0]));
-    p.forEach((q, i) => pen.quadraticCurveTo(...q, ...mid(q, p[(i + 1) % n])));
-    for (const [a, far, size] of s.drops) { const d = r * far; pen.moveTo(x + Math.cos(a) * d + r * size, y + Math.sin(a) * d); pen.arc(x + Math.cos(a) * d, y + Math.sin(a) * d, r * size, 0, TAU); }
-    pen.fill();
-  }
+function colour() {
+  const [h, h2] = hues();
+  if (h === undefined) return;  // no song yet
+  const base = [[[h, 1]], [[h2, 1]], [[h, 1]], [[h, .5], [h2, .5]]];
+  const goal = AREAS.map((_, k) => blend([...base[k], ...parts.map(p => [p.hue, p.pull * p.level * (p.area === k ? 1.5 : .45)])]));
+  areas = areas ? areas.map((c, k) => c.map((v, i) => v + (goal[k][i] - v) * .14)) : goal;
+  if (++frames % 2) return;
+  AREAS.forEach(([name, light], k) => stage.style.setProperty(name, css(areas[k], light)));
+  stage.style.setProperty("--ring", css(areas[1].map(v => v * .55), .92, .08));
+  if (frames % 6) return;
+  // The rest of the page takes a little of it
+  root.style.setProperty("--mood", css(areas[0], .5));
+  root.style.setProperty("--mood2", css(areas[1], .58));
 }
 
 export const moveOf = genre => Object.keys(FAMILIES).find(f => FAMILIES[f].includes(genre)) ?? "rings";
@@ -185,7 +181,7 @@ export function start(player) {
     MOVES[move](wave, canvas.width, canvas.height);
     if (!player.tones(tones)) tones.fill(0);
     listen(player.ctx?.sampleRate ?? 48000);
-    paint(canvas.width, canvas.height);
+    colour();
     document.documentElement.style.setProperty("--loud", loud.toFixed(2));
   }
   requestAnimationFrame(frame);

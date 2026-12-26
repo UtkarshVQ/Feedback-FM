@@ -199,3 +199,9 @@ The owner couldn't combine genres that weren't neighbours, couldn't hit the perc
 - **Under the RJ** the song plays on from where it is, muffled. When it runs out it continues from the bar that fits best, judged by the bar before it and by how the sound changes at the join. In 17 saved songs, joins rougher than nine out of ten of the song's own bar lines went from 17 of 35 to 7 of 27, and by the notes on either side, which the choice doesn't look at, from 8 to 3. Most of the rest are songs whose last bar really is an ending.
 - **Splashes** (`web/echo.js`): a colour for every instrument in the song and one for the singer. The instrument listener says roughly when each can be heard, and the sound in that instrument's range sets off the splash. It is a picture, not a measurement: the listener is vague about drums, basses and guitars. `scripts/find_parts.py` adds this to songs saved earlier.
 - **Two versions to choose from** are now under Calibration in the settings, and off.
+
+### Colours that mix, and a mixer that fills
+The owner found the splashes blotchy, the black middle of the disc odd, and wanted each genre set by itself and then compared.
+
+- **The stage** no longer has splashes. Each instrument and the singer pulls the background's own colours towards theirs while they can be heard, some more than others (`PULL` in `web/echo.js`), and the results mix as light does. The page behind it takes a little of that too. It costs the browser no more than the splashes did. Lightness never changes, so the words stay readable.
+- **The circle** has an equal piece for each genre that fills from the middle as its slider goes up. The levels don't move each other: a percentage is a level's share of them all, and under 4% counts as nothing. Typing a percentage finds the level that comes to it. The centre shows the colour of the mix.

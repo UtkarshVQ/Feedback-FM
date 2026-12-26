@@ -5,51 +5,48 @@ import { Ring } from "./ring.js";
 
 const $ = id => document.getElementById(id);
 const make = (tag, props = {}, ...children) => { const e = Object.assign(document.createElement(tag), props); e.append(...children); return e; };
-const MOST = 5, LEAST = 5;  // things in a mix, and the smallest share in percent. The same limits as app/blend.py
+const MOST = 5, LEAST = 4;  // things in a mix, and the smallest share in percent that counts. The same limits as app/blend.py
+const USUAL = 70;  // how full a new one starts
 const SHORT = { "drum and bass": "DnB", "heavy drum and bass": "Heavy DnB", "cinematic orchestral": "Orchestral", "lo-fi hip hop": "Lo-fi", "acoustic folk": "Folk" };
 const EMPTY = { genres: "Anything", instruments: "Whole band" };
 const NOTE = { genres: "Pick up to five. With none, it's a bit of everything, led by your thumbs.", instruments: "Pick up to five to bring forward. With none, each genre brings its own band." };
 let kit = null, state = null, kind = "genres", act = {}, ring = null, drawn = "", rowsOf = "";
-const drafts = {};  // what the listener is putting together, by kind: [[name, percent]]
+// By kind, [[name, level]]. Levels go from 0 to 100 and don't move each other; what counts is how they compare
+const drafts = {}, tuned = {};  // what the listener is putting together, and what they last tuned in to
 
 const text = name => SHORT[name] ?? nameOf(name);
 const all = () => kind === "genres" ? Object.keys(kit?.genres ?? {}) : Object.values(kit?.instruments ?? {}).flat();
-const onAir = which => whole((which === "genres" ? state.blend?.length ? state.blend : state.genre === "for you" ? [] : [[state.genre, 1]] : state.balance?.length ? state.balance : state.lead ? [[state.lead, 1]] : []).map(([n, w]) => [n, w * 100]));
-const mix = () => drafts[kind] ?? onAir(kind);
-const dirty = which => drafts[which] && JSON.stringify(sorted(drafts[which])) !== JSON.stringify(sorted(onAir(which)));
-const sorted = m => [...m].sort((a, b) => a[0] < b[0] ? -1 : 1);
+const onAir = which => percents((which === "genres" ? state.blend?.length ? state.blend : state.genre === "for you" ? [] : [[state.genre, 1]] : state.balance?.length ? state.balance : state.lead ? [[state.lead, 1]] : []).map(([n, w]) => [n, w * 100]));
+const same = (a, b) => a.length === b.length && a.every(([n, w]) => b.some(([m, v]) => m === n && Math.abs(v - w) <= 1));
+const heard = m => percents(m).filter(x => x[1]);
+function mix() {
+  if (drafts[kind]) return drafts[kind];
+  const now = onAir(kind), top = Math.max(...now.map(x => x[1]));
+  return tuned[kind] && same(heard(tuned[kind]), now) ? tuned[kind] : now.map(([n, w]) => [n, w / top * USUAL]);
+}
+const dirty = which => drafts[which] && !same(heard(drafts[which]), onAir(which));
 
-// Whole percentages, at least LEAST each, that add up to 100
-function whole(m) {
-  if (!m.length) return [];
-  const sum = m.reduce((s, x) => s + x[1], 0) || 1, out = m.map(([n, w]) => [n, Math.max(LEAST, Math.round(w / sum * 100))]);
-  const big = out.reduce((a, b) => b[1] > a[1] ? b : a);
-  big[1] += 100 - out.reduce((s, x) => s + x[1], 0);
+// What the levels come to, in whole percentages that add up to 100. Too little to hear is nothing
+function percents(m) {
+  const all = m.reduce((s, x) => s + x[1], 0) || 1, counts = m.map(([n, w]) => [n, w / all * 100 >= LEAST ? w : 0]), sum = counts.reduce((s, x) => s + x[1], 0) || 1;
+  const out = counts.map(([n, w]) => [n, Math.floor(w / sum * 100)]), rest = counts.map(([, w], i) => [w / sum * 100 % 1, i]).sort((a, b) => b[0] - a[0]);
+  for (let i = 0, left = m.length ? 100 - out.reduce((s, x) => s + x[1], 0) : 0; i < left; i++) out[rest[i % rest.length][1]][1]++;
   return out;
 }
 
-// One share changes, and the others make room in proportion
-function give(name, percent) {
-  const m = mix(), n = m.length, share = Math.min(100 - LEAST * (n - 1), Math.max(LEAST, Math.round(percent) || LEAST)), rest = m.filter(x => x[0] !== name);
-  let left = 100 - share, weight = rest.reduce((s, x) => s + x[1], 0);
-  const shares = new Map([[name, share]]);
-  // Smallest first, so whatever they can't give up comes from the larger ones
-  [...rest].sort((a, b) => a[1] - b[1]).forEach(([other, w], i) => {
-    const after = rest.length - i - 1, part = after ? Math.max(LEAST, Math.min(left - LEAST * after, Math.round(left * w / weight))) : left;
-    shares.set(other, part);
-    left -= part;
-    weight -= w;
-  });
-  change(m.map(([x]) => [x, shares.get(x)]));
+const give = (name, level) => change(mix().map(([n, w]) => [n, n === name ? Math.min(100, Math.max(1, level)) : w]));
+// An exact percentage: the level that comes to it with the others as they are. If that is off the scale, all of them shrink together
+function giveExactly(name, percent) {
+  const p = Math.min(100 - LEAST, Math.max(LEAST, Math.round(percent) || LEAST)), others = mix().reduce((s, [n, w]) => s + (n === name ? 0 : w), 0), level = p / (100 - p) * others, k = Math.min(1, 100 / level);
+  change(mix().map(([n, w]) => [n, (n === name ? level : w) * k]));
 }
 
 function toggle(name) {
   let m = mix();
-  if (m.some(x => x[0] === name)) return change(whole(m.filter(x => x[0] !== name)));
+  if (m.some(x => x[0] === name)) return change(m.filter(x => x[0] !== name));
   m = m.filter(x => all().includes(x[0]));  // a style somebody described in words can't be mixed with anything
   if (m.length >= MOST) return act.toast(`Up to ${MOST}. Take one out first`);
-  const share = Math.round(100 / (m.length + 1));
-  change(whole([...m.map(([n, w]) => [n, w * (100 - share) / 100]), [name, share]]));
+  change([...m, [name, m.length ? m.reduce((s, x) => s + x[1], 0) / m.length : USUAL]]);
 }
 
 function change(m) { drafts[kind] = m; draw(); }
@@ -57,7 +54,7 @@ function change(m) { drafts[kind] = m; draw(); }
 // tune: change the station; pick: go to one of the listener's own
 export async function setUp(actions) {
   act = actions;
-  ring = new Ring($("ring"), { label: "The mix", onmove: shares => change(mix().map(([n], i) => [n, shares[i]])) });
+  ring = new Ring($("ring"), { label: "The mix", onmove: (i, level) => give(mix()[i][0], level) });
   document.querySelectorAll("[data-mix]").forEach(b => { b.onclick = () => choose(b.dataset.mix); });
   $("tunein").onclick = tuneIn;
   $("putback").onclick = () => { for (const k in drafts) delete drafts[k]; draw(); };
@@ -67,12 +64,14 @@ export async function setUp(actions) {
 }
 
 function tuneIn() {
-  const shares = m => Object.fromEntries(m.map(([n, w]) => [n, w / 100])), wish = {};
+  const shares = m => Object.fromEntries(heard(m).map(([n, w]) => [n, w / 100])), wish = {};
   if (dirty("genres")) wish.blend = drafts.genres.length ? shares(drafts.genres) : { "for you": 1 };
   if (dirty("instruments")) wish.balance = shares(drafts.instruments);
   const sent = { ...drafts };
-  Promise.resolve(act.tune(wish)).then(ok => { if (ok) for (const k in sent) if (drafts[k] === sent[k]) delete drafts[k]; draw(); });
+  Promise.resolve(act.tune(wish)).then(ok => { if (ok) for (const k in sent) if (drafts[k] === sent[k]) keep(k); draw(); });
 }
+
+function keep(k) { tuned[k] = drafts[k]; delete drafts[k]; }
 
 function choose(which) {
   kind = which;
@@ -94,8 +93,8 @@ function hues(m) {
 
 function draw() {
   if (!state) return;
-  const m = mix(), ink = hues(m), names = m.map(x => x[0]);
-  ring.show(m.map(([n, share], i) => ({ text: text(n), hue: ink[i], share })), EMPTY[kind]);
+  const m = mix(), share = percents(m), ink = hues(m), names = m.map(x => x[0]);
+  ring.show(m.map(([, level], i) => ({ hue: ink[i], level })), EMPTY[kind]);
   $("mixnote").textContent = NOTE[kind];
   $("mixnote").hidden = !!m.length;
   // The rows stay in place while a slider is being dragged
@@ -103,8 +102,8 @@ function draw() {
   if (rowsOf !== key) {
     rowsOf = key;
     $("faders").replaceChildren(...m.map(([n], i) => {
-      const slider = make("input", { type: "range", min: 0, max: 100, step: 1, ariaLabel: `${nameOf(n)}, percent`, oninput: e => give(n, +e.target.value) });
-      const exact = make("input", { type: "number", min: LEAST, max: 100, inputMode: "numeric", ariaLabel: `${nameOf(n)}, exact percent`, onchange: e => { give(n, +e.target.value); e.target.value = mix().find(x => x[0] === n)[1]; }, onfocus: e => e.target.select() });
+      const slider = make("input", { type: "range", min: 1, max: 100, step: "any", ariaLabel: `${nameOf(n)}, how much`, oninput: e => give(n, +e.target.value) });
+      const exact = make("input", { type: "number", min: LEAST, max: 100, inputMode: "numeric", ariaLabel: `${nameOf(n)}, exact percent`, onchange: e => { giveExactly(n, +e.target.value); e.target.value = percents(mix()).find(x => x[0] === n)[1]; }, onfocus: e => e.target.select() });
       const row = make("li", {}, make("span", { textContent: text(n), title: nameOf(n) }), make("label", {}, exact, "%"), slider);
       row.style.setProperty("--ink", ink[i]);
       return row;
@@ -112,10 +111,12 @@ function draw() {
   }
   [...$("faders").children].forEach((row, i) => {
     const [exact, slider] = [row.querySelector("[type=number]"), row.querySelector("[type=range]")];
-    slider.value = m[i][1];
+    const level = m.length < 2 ? 100 : m[i][1];
+    if (document.activeElement !== slider || Math.abs(slider.value - level) > .5) slider.value = level;
+    row.classList.toggle("none", !share[i][1]);
     slider.disabled = exact.disabled = m.length < 2;
-    slider.style.setProperty("--full", `${m[i][1]}%`);
-    if (document.activeElement !== exact) exact.value = m[i][1];
+    slider.style.setProperty("--full", `${level}%`);
+    if (document.activeElement !== exact) exact.value = share[i][1];
   });
   const options = [...names.filter(n => !all().includes(n)), ...all()], list = JSON.stringify([kind, options.length]);
   if ($("choices").dataset.of !== list) {
@@ -134,7 +135,7 @@ function draw() {
 
 export function show(now, own) {
   state = now;
-  for (const k in drafts) if (!dirty(k)) delete drafts[k];
+  for (const k in drafts) if (!dirty(k)) keep(k);
   draw();
   const key = JSON.stringify([own.map(s => [s.name, s.genre]), now.name]);
   if (key === drawn) return;

@@ -1,66 +1,59 @@
-// A black disc that ink runs into: one stretch of the rim for each thing in the mix. Drag a white dot on the rim to move the
-// border between two of them. It only draws and reports; stations.js decides what is in the mix.
+// A disc cut into equal pieces, one for each thing in the mix. Each fills from the middle outwards, the more there is of it,
+// and the centre shows the colour they make together. Drag inside a piece to fill or empty it.
+// It only draws and reports; stations.js decides what is in the mix.
 
-const NS = "http://www.w3.org/2000/svg", R = 100, RIM = 13, LEAST = 5;
+import { blend, css } from "./colours.js";
+
+const NS = "http://www.w3.org/2000/svg", R = 108, HUB = 24;
 const make = (tag, props = {}, ...children) => { const e = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(props)) e.setAttribute(k, v); e.append(...children); return e; };
-const point = (part, r) => { const a = part * 2 * Math.PI - Math.PI / 2; return [Math.cos(a) * r, Math.sin(a) * r]; };
+const point = (part, r) => { const a = part * 2 * Math.PI - Math.PI / 2; return `${Math.cos(a) * r} ${Math.sin(a) * r}`; };
 let made = 0;
 
 export class Ring {
-  // onmove gets the new percentages while a dot is dragged
+  // onmove gets which piece, and how full it is from 0 to 100
   constructor(box, { label, onmove }) {
-    Object.assign(this, { onmove, mix: [], id: `ring${made++}` });
-    const { id } = this;
-    this.ink = make("g", { filter: `url(#${id}i)` });
-    this.rim = make("g");
-    this.dots = make("g");
-    this.word = make("text", { class: "word", y: 5 });
-    this.svg = make("svg", { viewBox: "-116 -116 232 232", class: "ring", role: "img", "aria-label": label },
-      make("defs", {}, make("clipPath", { id: `${id}c` }, make("circle", { r: R - 1 })),
-        make("filter", { id: `${id}i`, x: "-30%", y: "-30%", width: "160%", height: "160%" }, make("feGaussianBlur", { stdDeviation: 9 }),
-          make("feTurbulence", { type: "fractalNoise", baseFrequency: .022, numOctaves: 3, seed: made * 7, result: "n" }), make("feDisplacementMap", { in: "SourceGraphic", in2: "n", scale: 0 }),
-          make("feGaussianBlur", { stdDeviation: 8, result: "b" }), make("feDisplacementMap", { in: "b", in2: "n", scale: 58, xChannelSelector: "R", yChannelSelector: "G" }))),
-      make("circle", { r: R, class: "disc" }), make("g", { "clip-path": `url(#${id}c)` }, this.ink),
-      ...[30, 42, 54, 66, 78].map(r => make("circle", { r, class: "groove" })), make("circle", { r: R - RIM / 2, class: "track", "stroke-width": RIM }), this.rim, this.word, this.dots);
+    this.onmove = onmove;
+    this.id = `ring${made++}`;
+    this.defs = make("defs");
+    this.pieces = make("g");
+    this.cuts = make("g", { class: "cuts" });
+    this.hub = make("circle", { r: HUB - 4, class: "hub" });
+    this.word = make("text", { class: "word", y: 6 });
+    this.svg = make("svg", { viewBox: "-112 -112 224 224", class: "ring", role: "img", "aria-label": label }, this.defs, make("circle", { r: R, class: "disc" }), this.pieces, this.cuts, this.hub, this.word);
     box.replaceChildren(this.svg);
-    this.svg.onpointermove = e => { if (this.held !== undefined) this.#drag(e); };
+    this.svg.onpointerdown = e => {
+      const [part, r] = this.#at(e);
+      if (this.count < 2 || r > R + 4) return;
+      e.preventDefault();
+      this.held = Math.min(this.count - 1, Math.floor(part * this.count));
+      this.svg.setPointerCapture(e.pointerId);
+      this.#fill(r);
+    };
+    this.svg.onpointermove = e => { if (this.held !== undefined) this.#fill(this.#at(e)[1]); };
     this.svg.onpointerup = this.svg.onpointercancel = () => { this.held = undefined; };
   }
 
-  // [{text, hue, share}], shares in percent. `empty` is what no mix at all means
+  // [{hue, level}], levels from 0 to 100. `empty` is what no mix at all means
   show(mix, empty) {
-    this.mix = mix;
-    this.word.textContent = mix.length ? "" : empty;
-    const ink = [], rim = [], dots = [];
-    let from = 0;
-    mix.forEach(({ hue, share }, i) => {
-      const to = from + share / 100, style = `--ink: ${hue}`, only = share >= 99.9;
-      const arc = (r, a, b) => only ? `M0 ${-r}A${r} ${r} 0 1 1 -.01 ${-r}` : `M${point(a, r)}A${r} ${r} 0 ${b - a > .5 ? 1 : 0} 1 ${point(b, r)}`;
-      // The bigger the share, the further its ink gets
-      ink.push(make("path", { d: arc(R - 24, from, to), "stroke-width": 34 + share * .55, style }));
-      const gap = mix.length > 1 ? .006 : 0;
-      rim.push(make("path", { d: arc(R - RIM / 2, from + gap, to - gap), "stroke-width": RIM, style }));
-      if (mix.length > 1) {
-        const [cx, cy] = point(from, R - RIM / 2), dot = make("circle", { cx, cy, r: 9 });
-        dot.onpointerdown = e => { e.preventDefault(); this.held = i; this.svg.setPointerCapture(e.pointerId); };
-        dots.push(dot);
-      }
-      from = to;
-    });
-    this.ink.replaceChildren(...ink);
-    this.rim.replaceChildren(...rim);
-    this.dots.replaceChildren(...dots);
+    const n = this.count = mix.length, key = JSON.stringify(mix.map(m => m.hue));
+    this.word.textContent = n ? "" : empty;
+    this.hub.style.display = n > 1 ? "" : "none";
+    this.svg.classList.toggle("still", n < 2);
+    if (this.drawn !== key) {
+      this.drawn = key;
+      const shape = i => n === 1 ? `M0 ${-R}A${R} ${R} 0 1 1 -.01 ${-R}Z` : `M0 0L${point(i / n, R)}A${R} ${R} 0 0 1 ${point((i + 1) / n, R)}Z`;
+      this.defs.replaceChildren(...mix.map(({ hue }, i) => make("radialGradient", { id: `${this.id}g${i}`, gradientUnits: "userSpaceOnUse", cx: 0, cy: 0, r: R },
+        make("stop", { offset: .15, "stop-color": `oklch(.5 .2 ${hue})` }), make("stop", { offset: 1, "stop-color": `oklch(.72 .21 ${hue})` }))));
+      this.pieces.replaceChildren(...mix.map(({ hue }, i) => make("g", { style: `--ink: ${hue}` }, make("path", { class: "room", d: shape(i) }), make("path", { class: "full", d: shape(i), fill: `url(#${this.id}g${i})` }))));
+      this.cuts.replaceChildren(...n > 1 ? mix.map((_, i) => make("path", { d: `M0 0L${point(i / n, R + 1)}` })) : []);
+    }
+    [...this.pieces.children].forEach((piece, i) => { piece.lastChild.style.transform = `scale(${n === 1 ? 1 : (HUB + (R - HUB) * mix[i].level / 100) / R})`; });
+    this.hub.style.fill = css(blend(mix.map(m => [m.hue, m.level])), .66);
   }
 
-  // Dot i is the border between number i and the one before it. The first dot turns with the rest standing still, so it trades with the last
-  #drag(e) {
-    const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(this.svg.getScreenCTM().inverse()), n = this.mix.length, i = this.held;
-    const at = ((Math.atan2(p.y, p.x) / 2 / Math.PI + .25) % 1 + 1) % 1 * 100, start = this.mix.slice(0, i).reduce((s, m) => s + m.share, 0);
-    const before = (i + n - 1) % n, both = this.mix[i].share + this.mix[before].share;
-    const moved = Math.round((at - start + 150) % 100 - 50), share = Math.min(both - LEAST, Math.max(LEAST, this.mix[i].share - moved));
-    if (share === this.mix[i].share) return;
-    const shares = this.mix.map(m => m.share);
-    [shares[i], shares[before]] = [share, both - share];
-    this.onmove(shares);
+  #at(e) {
+    const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(this.svg.getScreenCTM().inverse());
+    return [(Math.atan2(p.y, p.x) / 2 / Math.PI + 1.25) % 1, Math.hypot(p.x, p.y)];
   }
+  #fill(r) { this.onmove(this.held, Math.min(100, Math.max(1, (r - HUB) / (R - HUB) * 100))); }
 }
