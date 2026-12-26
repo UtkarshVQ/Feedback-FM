@@ -149,7 +149,11 @@ The music model treats an instrument as a hint. What was measured, with a classi
 - Neither: strings, horns, upright bass, pedal steel, synth pads, tuba, clavinet, vocoder. The page marks these and the organ as hit or miss. The classifier is a poor judge of the last three.
 
 ### After the second blind test
-- The lyrics page is the dial stood on end: the words slide past a lit window with a needle, with the time of each line down the side.
+- The page is one screen, after the owner's concept pictures. On a PC: dial on top, RJ, words and prompt on the left, station and queue on the right, player along the bottom. On a phone the same parts sit behind three tabs, so nothing hides below a scroll. The bar that used to slide in is gone, because the player never leaves.
+- The lyrics are a plain panel that closes with a click outside it. (A version styled after the dial was tried and felt overdesigned.)
+- Dark and light, in the settings. Every colour comes from the two lists at the top of `web/style.css`.
+- No emojis anywhere.
+- Listening along with others was considered and left out: the radio only answers to this computer, and opening it to others would need a guest mode and a tunnel.
 - Each RJ has a panel of their own for manner, voice and accent.
 
 ## Step 7: demo mode and README

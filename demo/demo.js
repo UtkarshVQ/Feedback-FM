@@ -129,7 +129,12 @@ window.WebSocket = class { constructor() { socket = this; setTimeout(show); } };
 const $ = id => document.getElementById(id);
 document.body.classList.add("demo");
 $("tapenote").hidden = false;
-$("text").placeholder = "Try one of the requests above";
+// On a wide page the suggestions take the place of the station's controls, which a recording can't follow
+const wide = matchMedia("(min-width: 900px)");
+const place = () => wide.matches ? document.querySelector(".station").append($("tapenote")) : $("say").before($("tapenote"));
+wide.onchange = place;
+place();
+$("text").placeholder = "Try one of the suggestions";
 $("requests").replaceChildren(...tape.requests.map(r => Object.assign(document.createElement("button"), { textContent: r.text, onclick: () => { $("text").value = r.text; $("say").requestSubmit(); } })));
 
 s.now = { track: null, began: wall() + 1, in_at: 0, cue: 0, fade_s: .3, join: null };

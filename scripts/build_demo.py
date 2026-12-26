@@ -14,16 +14,14 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-NOTE = """<section id="tapenote" class="card" hidden>
-  <h3>You're hearing a recording</h3>
-  <p class="dim">Every song, voice and answer here was made by the real station, which writes and records new music on its owner's computer and answers whatever you ask it. Try one of the requests it was asked:</p>
-  <div id="requests" class="chips"></div>
-</section>
-
-"""
+NOTE = """<div id="tapenote" hidden>
+    <p class="dim">This is a recording. Try one of these:</p>
+    <div id="requests" class="chips"></div>
+  </div>
+  """
 STYLE = """
 /* The demo */
-#tapenote p { max-width: 70ch; margin-bottom: 12px } .demo #casting, .demo #talkto, .demo #hint, .demo .host > .chips, .demo #whotitle, .demo #whotitle + .switch, .demo #opendesign, .demo #settings, .demo #gear, .demo #save, .demo #addtopic, .demo .check, .demo [data-kind]:not([aria-checked=true]) { display: none !important }
+#tapenote p { font-size: .92rem; margin-bottom: 8px } .station #tapenote { margin-top: 14px } .station #requests { display: grid; justify-items: start; gap: 0 } .station #requests button { font-size: .9rem; min-height: 26px; padding: 1px 8px; margin-left: -8px; background: none; border-color: transparent; text-align: left } .station #requests button:hover { text-decoration: underline } .host #talk:not(:empty) ~ #tapenote p { display: none } .demo .station > :is(h4, .switch, #topics) { display: none } .demo :is(#casting, #talkto, #hint, #quick, #whotitle, #whotitle + .switch, #opendesign, #insides, #save, #addtopic, .check, [data-kind]:not([aria-checked=true])) { display: none !important }
 """
 
 
@@ -41,7 +39,7 @@ def build(out: Path, recording: Path = ROOT / "demo" / "recording") -> None:
     (out / "assets").mkdir()
     shutil.copy(ROOT / "assets" / "static.wav", out / "assets" / "static")
     page = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
-    for old, new in ((' src="app.js"', ' src="demo.js"'), ('<section class="card host">', NOTE + '<section class="card host">')):
+    for old, new in ((' src="app.js"', ' src="demo.js"'), ('<form id="say">', NOTE + '<form id="say">')):
         assert page.count(old) == 1, old
         page = page.replace(old, new)
     (out / "index.html").write_text(page, encoding="utf-8")

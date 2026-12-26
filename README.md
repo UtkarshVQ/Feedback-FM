@@ -36,9 +36,10 @@ Open http://127.0.0.1:8000 and press play. Saved songs play for the first minute
 ## Using it
 
 - **Ask for anything.** Type, or hold the space bar and talk. A change is usually heard in about a minute, because the song has to be made first. The RJ tells you when.
-- **Thumbs.** Up plays more like it. Down skips it and plays less like it. The **For you** station at the start of the dial picks genres by them; on other stations they shape everything you left open. The settings button shows what it has learnt and can forget it. All of it stays in `data/taste.json`, except that a short summary goes to Gemini with each request for lyrics.
+- **Thumbs.** Up plays more like it. Down skips it and plays less like it. The **For you** station at the start of the dial picks genres by them; on other stations they shape everything you left open. The settings show what it has learnt and can forget it. All of it stays in `data/taste.json`, except that a short summary goes to Gemini with each request for lyrics.
 - **Turn the dial** for a genre. **Design a station** makes your own, saved in `data/stations.json`. Fine-tune it by asking, then press **Save changes**.
-- **Click the lyrics** to see all of them. Click a line to go there.
+- **Click the lyrics** to see all of them. Click a line to go there, or anywhere outside to close them.
+- **Settings** has a dark and a light look.
 - **Click the RJ's name** for who is on air, their voice and accent, answers in writing only, or no RJ at all.
 
 ### Instruments

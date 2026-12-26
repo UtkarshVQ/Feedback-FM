@@ -79,22 +79,21 @@ function show() {
   const t = snap.now.track, s = snap.state;
   if (drawn.title !== t.id) {
     drawn.title = t.id;
-    $("title").textContent = $("dtitle").textContent = t.title;
+    $("title").textContent = t.title;
     document.title = `${t.title} · AI Radio`;
-    $("seek").max = $("dseek").max = t.seconds;
+    $("seek").max = t.seconds;
     $("length").textContent = clock(t.seconds);
-    document.querySelector(".player").classList.toggle("wordless", !t.lines.length && !t.lyrics);
+    document.querySelector(".host").classList.toggle("wordless", !t.lines.length && !t.lyrics);
     words.setSong(t);
     drawn.line = null;
     peaks = null;
     drawSong();
   }
   $("about").textContent = `${t.genre[0].toUpperCase()}${t.genre.slice(1)} · ${Math.round(t.bpm)} BPM · ${t.key}`;
-  $("dabout").textContent = $("about").textContent;
   $("band").textContent = t.band ? `Tonight's band: ${t.band}` : "";
   document.querySelectorAll("[data-like]").forEach(b => { b.ariaPressed = String(t.liked === (b.dataset.like === "yes")); });
   $("save").disabled = t.saved;
-  $("save").lastChild.textContent = t.saved ? "Saved" : "Save song";
+  $("save").lastChild.textContent = $("save").ariaLabel = $("save").title = t.saved ? "Saved" : "Save song";
   showPlay();
   if (document.activeElement !== $("crossfade")) $("crossfade").value = snap.crossfade_s;
   showFade();
@@ -119,8 +118,8 @@ const secs = v => v == null ? "not known yet" : `${v}s`;
 
 function showPlay() {
   const going = on && !snap?.paused;
-  for (const id of ["playicon", "wplayicon", "dplayicon"]) $(id).setAttribute("d", going ? PAUSE : PLAY);
-  for (const id of ["play", "wplay", "dockplay"]) $(id).ariaLabel = $(id).title = going ? "Pause" : "Play";
+  $("playicon").setAttribute("d", going ? PAUSE : PLAY);
+  $("play").ariaLabel = $("play").title = going ? "Pause" : "Play";
 }
 
 function showStatus() {
@@ -173,6 +172,7 @@ function showQueue() {
     if (snap.making) rows.push(make("li", { className: "making" }, make("p", {}, snap.making, make("br"), make("small", { textContent: "Being made" }))));
     return rows.length ? rows : [make("li", { className: "making dim" }, make("p", { textContent: "Writing the next one" }))];
   });
+  $("savedcount").textContent = snap.saved.length || "";
   redraw("saved", snap.saved.map(x => x.title), () => snap.saved.map(x => make("li", {}, make("p", {}, x.title, make("br"), make("small", { textContent: x.genre })),
     iconButton(`Play ${x.title}`, PLAY, () => { switchOn(); post("/api/play", { title: x.title }).catch(oops); }),
     ...(x.kept ? [iconButton(`Delete ${x.title} from your saved songs`, CROSS, () => confirm(`Delete ${x.title} from your saved songs?`) && post("/api/unsave", { title: x.title }).catch(oops))] : []))));
@@ -215,12 +215,13 @@ async function drawSong() {
   if (on && !peaks) { const found = await player.peaks(id, 110).catch(() => null); if (snap.now.track.id === id) peaks = found; }
 }
 function drawWave(part) {
-  const w = canvas.clientWidth * devicePixelRatio, h = canvas.clientHeight * devicePixelRatio, n = 110, step = w / n;
-  if (canvas.width !== Math.round(w)) { canvas.width = w; canvas.height = h; }
+  const w = canvas.clientWidth * devicePixelRatio, h = canvas.clientHeight * devicePixelRatio, n = 110, step = w / n, style = getComputedStyle(canvas);
+  const [played, ahead] = [style.getPropertyValue("--accent"), style.getPropertyValue("--ahead")];
+  if (canvas.width !== Math.trunc(w) || canvas.height !== Math.trunc(h)) { canvas.width = w; canvas.height = h; }
   pen.clearRect(0, 0, w, h);
   for (let i = 0; i < n; i++) {
     const tall = Math.max(.06, peaks ? peaks[i] ** 1.3 : .12) * h * .94;
-    pen.fillStyle = i / n < part ? "#f2a33a" : "#54432f";
+    pen.fillStyle = i / n < part ? played : ahead;
     pen.beginPath();
     pen.roundRect(i * step + step * .2, (h - tall) / 2, step * .6, tall, step * .3);
     pen.fill();
@@ -231,14 +232,14 @@ setInterval(() => {
   if (!snap) return;
   const { track, began, in_at } = snap.now, now = (snap.paused ? snap.time : Date.now() / 1000 + player.skew);
   const at = Math.min(track.seconds, in_at + Math.max(0, now - began));
-  if (!dragging) { $("seek").value = $("dseek").value = at; $("dseek").style.setProperty("--part", `${100 * at / track.seconds}%`); $("at").textContent = clock(at); }
+  if (!dragging) { $("seek").value = at; $("at").textContent = clock(at); }
   drawWave((dragging ? +$("seek").value : at) / track.seconds);
   let i = track.lines.findIndex(l => at < l.end + .3);
   if (i < 0) i = track.lines.length;
   words.follow(at);
   if (drawn.line !== i) {
     drawn.line = i;
-    $("lyrics").replaceChildren(...[-1, 0, 1].map(d => make("span", { className: d ? "" : "now", textContent: track.lines.length ? track.lines[i + d]?.text ?? "" : d ? "" : "Show the lyrics" })));
+    $("lyrics").replaceChildren(...[-2, -1, 0, 1, 2].map(d => make("span", { className: d ? Math.abs(d) > 1 ? "far" : "" : "now", textContent: track.lines.length ? track.lines[i + d]?.text ?? "" : d ? "" : "Show the lyrics" })));
   }
   showStatus();
 }, 200);
@@ -309,7 +310,7 @@ scale.onkeydown = e => {
   if (!step) return;
   e.preventDefault();
   turn();
-  scale.scrollLeft += step * 150;
+  scale.scrollLeft += step * scale.firstChild.offsetWidth;
 };
 
 // ---- the conversation ----
@@ -349,7 +350,7 @@ function entry({ id, text, lines = [], changes = [], notes = [], arrives }) {
   const chips = [...(whole ? [whole] : changes).map(c => make("span", { textContent: c })), ...notes.filter(n => !lines.some(l => l.text.includes(n))).map(n => make("span", { className: "no", textContent: n }))];
   if (arrives) chips.push(make("span", { className: "when", textContent: arrives.after_this ? "from the next song" : arrives.another_first ? `one song first, then this (about ${arrives.in_s}s)` : `in about ${arrives.in_s}s` }));
   e.li.replaceChildren(...(e.text ? [make("p", { className: "you", textContent: `You: ${e.text}` })] : [make("p", { className: "dim", textContent: "You changed the station" })]),
-    ...lines.map(l => make("p", { textContent: `${l.host}: ${l.text}` })), ...(chips.length ? [make("div", { className: "took" }, ...chips)] : []));
+    ...lines.map(l => make("p", { className: "line", textContent: `${l.host}: ${l.text}` })), ...(chips.length ? [make("div", { className: "took" }, ...chips)] : []));
   $("talk").scrollTop = $("talk").scrollHeight;
 }
 
@@ -371,7 +372,7 @@ function answered() { if (!waiting) return; waiting = false; $("talkto").classLi
 function say(text) { player.hush(); thinking(); return post("/api/say", { text }).catch(oops); }
 
 // ---- hold to talk ----
-const HINT = () => snap?.rj === "off" ? "Hold the space bar or the microphone to talk." : "Hold the space bar or the microphone to talk. Interrupt whenever you like.";
+const HINT = () => snap?.rj === "off" ? "Hold the space bar or the microphone to talk" : "Hold the space bar or the microphone to talk, any time";
 async function startTalking() {
   if (holding) return;
   holding = true;
@@ -425,47 +426,38 @@ $("play").onclick = async () => {
   if (snap?.paused) post("/api/resume").catch(oops);
   else if (!first) post("/api/pause").catch(oops);
 };
-$("wplay").onclick = () => $("play").click();
-$("wskip").onclick = () => $("skip").click();
-$("wprevious").onclick = () => $("previous").click();
-$("dockplay").onclick = () => $("play").click();
-$("dskip").onclick = () => $("skip").click();
-$("dprevious").onclick = () => $("previous").click();
 document.querySelectorAll("[data-like]").forEach(b => { b.onclick = () => {
   const yes = b.dataset.like === "yes", { id, liked } = snap.now.track;
   post("/api/like", { track_id: id, liked: liked === yes ? null : yes }).catch(oops);
 }; });
 $("forget").onclick = () => confirm("Forget everything the thumbs have taught it?") && post("/api/taste/forget").catch(oops);
 
-// ---- the bar at the bottom, for when the player has scrolled away ----
+// ---- the shape of the page ----
 
-const dock = $("dock"), host = document.querySelector(".host"), gap = make("div");
-let playerSeen = true, hostSeen = false;
-function showDock() {
-  const open = !$("panel").hidden, up = open || !playerSeen;
-  dock.classList.toggle("up", up);
-  dock.inert = !up;
-  document.body.classList.toggle("docked", up);
-  $("ask").classList.toggle("unneeded", !open && hostSeen);  // the real one is on the screen already
+// On a phone the page is one screen with three tabs, and the less used sliders move into the settings
+const small = matchMedia("(max-width: 899px)");
+function fit() { (small.matches ? $("levelslot") : $("player")).append($("levels")); if (tunedTo) centre(tunedTo); }
+small.onchange = fit;
+fit();
+function openTab(name) {
+  document.body.dataset.tab = name;
+  document.querySelectorAll("#tabs button").forEach(b => { b.ariaCurrent = b.dataset.tab === name ? "page" : null; });
+  if (name === "air") $("talk").scrollTop = $("talk").scrollHeight;
 }
-// The same card moves into the bar and back, so the conversation and half-typed words stay as they are
-function openAsk(open) {
-  if (open === !$("panel").hidden) return;
-  if (open) { gap.style.height = `${host.offsetHeight}px`; host.replaceWith(gap); $("panel").append(host); } else gap.replaceWith(host);
-  $("panel").hidden = !open;
-  $("ask").ariaExpanded = String(open);
-  $("ask").firstChild.textContent = open ? "Close" : "Ask for anything";
-  $("talk").scrollTop = $("talk").scrollHeight;
-  open ? $("text").focus() : $("ask").focus();
-  showDock();
-}
-$("ask").onclick = () => openAsk($("panel").hidden);
-addEventListener("keydown", e => { if (e.key === "Escape" && !document.querySelector("dialog[open], :popover-open")) openAsk(false); });
-addEventListener("pointerdown", e => { if (!$("panel").hidden && !dock.contains(e.target) && !e.target.closest("dialog, [popover]")) openAsk(false); });
-new IntersectionObserver(([e]) => { playerSeen = e.isIntersecting; showDock(); }).observe(document.querySelector(".deck"));
-new IntersectionObserver(([e]) => { if ($("panel").hidden) { hostSeen = e.isIntersecting; showDock(); } }, { threshold: .4 }).observe($("say"));
+document.querySelectorAll("#tabs button").forEach(b => { b.onclick = () => openTab(b.dataset.tab); });
+openTab("air");
 
-$("lyrics").onclick = () => { words.openWords(); };
+const daylight = matchMedia("(prefers-color-scheme: light)");
+function dress(look = localStorage.look ?? "dark") {
+  localStorage.look = look;
+  document.documentElement.dataset.look = look === "auto" ? daylight.matches ? "light" : "dark" : look;
+  document.querySelectorAll("button[data-look]").forEach(b => { b.ariaChecked = String(b.dataset.look === look); });
+}
+daylight.onchange = () => dress();
+document.querySelectorAll("button[data-look]").forEach(b => { b.onclick = () => dress(b.dataset.look); });
+dress();
+
+$("lyrics").onclick = words.openWords;
 words.setUp(position => post("/api/seek", { track_id: snap.now.track.id, position }).catch(oops));
 design.setUp({ post, toast, switchOn });
 $("opendesign").onclick = () => design.openDesign(snap.state, snap.stations);
@@ -474,8 +466,6 @@ $("skip").onclick = async () => { await switchOn(); post("/api/next").catch(oops
 $("previous").onclick = async () => { await switchOn(); post("/api/previous").catch(oops); };
 $("seek").oninput = e => { dragging = true; $("at").textContent = clock(+e.target.value); };
 $("seek").onchange = e => post("/api/seek", { track_id: snap.now.track.id, position: +e.target.value }).catch(oops).finally(() => { dragging = false; });
-$("dseek").oninput = () => { dragging = true; };
-$("dseek").onchange = e => post("/api/seek", { track_id: snap.now.track.id, position: +e.target.value }).catch(oops).finally(() => { dragging = false; });
 $("crossfade").oninput = showFade;
 $("crossfade").onchange = e => { e.target.blur(); post("/api/crossfade", { seconds: +e.target.value }).catch(oops); };
 $("save").onclick = () => post("/api/save", { track_id: snap.now.track.id }).catch(oops);
