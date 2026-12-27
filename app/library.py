@@ -13,7 +13,7 @@ from pathlib import Path
 from pydantic import BaseModel
 
 from .analysis import SongAnalysis
-from .genres import FOR_YOU
+from .genres import FOR_YOU, NEAREST
 from .models import StationState, StationType
 
 # Genres that can stand in for each other while something new is being made
@@ -26,6 +26,9 @@ def far(genre: str, wanted: dict[str, float]) -> float:
     """How unlike the wanted genres this one is, 0 to 2."""
     if genre in wanted:
         return 0.4 * (1 - wanted[genre])
+    genre, wanted = NEAREST.get(genre, genre), {NEAREST.get(g, g): w for g, w in wanted.items()}  # one the listener added is judged by the one it's closest to
+    if genre in wanted:
+        return 0.6
     return 0.9 if any(genre in k and k & wanted.keys() for k in KIN) else 2.0
 
 

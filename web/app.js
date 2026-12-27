@@ -110,7 +110,7 @@ function show() {
   if (snap.ready) $("ready").children[1].textContent = `${snap.ready.title} is ready`;
   $("twotakes").checked = !!snap.two_takes;
   showPlay();
-  if (document.activeElement !== $("crossfade")) $("crossfade").value = snap.crossfade_s;
+  if (document.activeElement !== $("crossfade") && snap.crossfade_s) $("crossfade").value = snap.crossfade_s;
   showFade();
   showHosts();
   showQueue();
@@ -146,7 +146,12 @@ function showStatus() {
     : snap.next ? `Next: ${snap.next.track.title}` : "";
 }
 
-function showFade() { const v = +$("crossfade").value; $("fadefor").textContent = v ? `${v}s` : "Off"; }
+function showFade() {
+  const going = snap.crossfade_s > 0;
+  $("fadeon").ariaChecked = String(going);
+  $("crossfade").hidden = $("fadefor").hidden = !going;
+  $("fadefor").textContent = `${$("crossfade").value}s`;
+}
 
 function showHosts() {
   const names = snap.hosts.map(h => h.name);
@@ -425,7 +430,7 @@ dress();
 
 $("begin").onclick = e => { e.stopPropagation(); $("play").click(); };
 echo.start(player);
-stations.setUp({ tune: async change => { await switchOn(); return tune(change); }, pick: name => { switchOn(); post("/api/station", { name }).catch(oops); }, toast }).then(() => { if (snap) show(); });
+stations.setUp({ post, tune: async change => { await switchOn(); return tune(change); }, pick: name => { switchOn(); post("/api/station", { name }).catch(oops); }, toast }).then(() => { if (snap) show(); });
 words.setUp(position => post("/api/seek", { track_id: snap.now.track.id, position }).catch(oops));
 design.setUp({ post, toast, switchOn });
 $("opendesign").onclick = () => design.openDesign(snap.state, snap.stations);
@@ -436,7 +441,9 @@ $("previous").onclick = async () => { await switchOn(); post("/api/previous").ca
 $("seek").oninput = e => { dragging = true; $("at").textContent = clock(+e.target.value); };
 $("seek").onchange = e => post("/api/seek", { track_id: snap.now.track.id, position: +e.target.value }).catch(oops).finally(() => { dragging = false; });
 $("crossfade").oninput = showFade;
-$("crossfade").onchange = e => { e.target.blur(); post("/api/crossfade", { seconds: +e.target.value }).catch(oops); };
+const setFade = seconds => { if (seconds) localStorage.fade = seconds; snap.crossfade_s = seconds; if (seconds) $("crossfade").value = seconds; showFade(); post("/api/crossfade", { seconds }).catch(oops); };
+$("crossfade").onchange = e => { e.target.blur(); setFade(+e.target.value); };
+$("fadeon").onclick = () => setFade(snap.crossfade_s > 0 ? 0 : Math.min(12, Math.max(1, +localStorage.fade || 4)));  // on again: as long as it was
 $("save").onclick = e => {
   const t = snap.now.track;
   t.saved && !document.body.classList.contains("demo") ? songMenu(e.currentTarget, snap.saved.find(x => x.title === t.title) ?? { title: t.title, kept: true }) : post("/api/save", { track_id: t.id }).catch(oops);

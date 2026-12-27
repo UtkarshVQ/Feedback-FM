@@ -17,6 +17,7 @@
 <main>
 <section class="host off" data-panel="air">
   <div id="stage">
+    <canvas id="ink" aria-hidden="true"></canvas>
     <canvas id="echo" aria-hidden="true"></canvas>
     <div id="sheet" tabindex="0" aria-label="Lyrics"></div>
     <div id="cover"><b id="covertitle"></b><button id="begin"><svg viewBox="0 0 24 24"><path d="M7 4v16l13-8z"/></svg>Start listening</button><span id="nowords">Instrumental</span></div>
@@ -45,9 +46,11 @@
   <div class="cardtop"><h3 id="station">The station</h3><button id="opendesign">Fine-tune</button></div>
   <div class="switch mixbar" role="radiogroup" aria-label="What to mix"><button role="radio" data-mix="genres">Genres</button><button role="radio" data-mix="instruments">Instruments</button></div>
   <div class="mixer"><div id="ring"></div><div><ul id="faders"></ul><p id="mixnote" class="dim"></p></div></div>
+  <form id="find" hidden><svg viewBox="0 0 24 24"><circle class="line" cx="11" cy="11" r="6.5"/><path class="line" d="M16 16l4.500 4.500"/></svg><input id="findtext" type="search" maxlength="40" autocomplete="off" aria-controls="choices"></form>
+  <p id="findnote" class="dim" role="status" hidden></p>
   <div id="choices" class="chips" role="group" aria-label="What goes in the mix"></div>
   <div id="lock" hidden><button id="tunein" class="primary">Tune in</button><button id="putback" class="quiet">Put it back</button></div>
-  <div class="own"><button id="newstation"><svg viewBox="0 0 24 24"><path class="line" d="M12 5v14M5 12h14"/></svg>Save this mix</button><div id="mine" class="chips" role="group" aria-label="Your stations"></div></div>
+  <div class="own"><button id="newstation"><svg viewBox="0 0 24 24"><path class="line" d="M12 5v14M5 12h14"/></svg>Save this mix</button><button id="openpresets" popovertarget="presets" aria-haspopup="true"><span>Presets</span><svg viewBox="0 0 24 24"><path class="line" d="M7 14l5-5 5 5"/></svg></button></div>
   <div id="edited" hidden><span class="dim">Changed since you saved it.</span> <button id="keepedits">Save changes</button></div>
 </section>
 
@@ -83,9 +86,9 @@
         <button class="round thumb" data-like="yes" aria-pressed="false" aria-label="I like this" title="I like this: play more like it"><svg viewBox="0 0 24 24"><path d="M3 10.5h4V21H3zM8.5 20V10.2L12.4 3c1.5 0 2.6 1.2 2.3 2.8L14 9.5h5.2c1.3 0 2.2 1.2 1.9 2.4l-1.7 7A2.2 2.2 0 0 1 17.3 20.6H10.5z"/></svg></button>
       </div>
   <div class="levels" id="levels">
-    <label class="fade">Crossfade <input id="crossfade" type="range" min="0" max="12" step="1" value="4"><output id="fadefor">4s</output></label>
     <label class="volume" title="Volume"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path class="line" d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/></svg>
     <input id="volume" type="range" min="0" max="1" step="0.01" value="0.9" aria-label="Volume"></label>
+    <div class="fade"><button type="button" id="fadeon" role="switch" aria-checked="true" title="Songs run into each other">Crossfade <i></i></button><input id="crossfade" type="range" min="1" max="12" step="1" value="4" aria-label="Crossfade, seconds"><output id="fadefor">4s</output></div>
   </div>
 </section>
 
@@ -95,6 +98,12 @@
   <button data-tab="queue"><svg viewBox="0 0 24 24"><path class="line" d="M4 6h16M4 12h16M4 18h9"/></svg>Coming up</button>
   <button data-tab="station"><svg viewBox="0 0 24 24"><path class="line" d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle class="line" cx="15" cy="7" r="2"/><circle class="line" cx="9" cy="17" r="2"/></svg>Station</button>
 </nav>
+
+<div id="presets" popover>
+  <div id="yours"><h4 class="first">Yours</h4><ul id="mine"></ul></div>
+  <h4>Ready made</h4>
+  <ul id="readymade"></ul>
+</div>
 
 <div id="songmenu" popover role="menu">
   <b id="menutitle"></b>

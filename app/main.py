@@ -19,10 +19,11 @@ from . import blind, config
 from . import hosts as cast
 from .audio import as_mp3
 from .ears import MAX_S, RATE, Ears, is_silent
-from .genres import ALWAYS_AROUND, GENRES, HIT_OR_MISS, INSTRUMENT_GROUPS, MOODS
+from .genres import ALWAYS_AROUND, FOR_YOU, GENRES, HIT_OR_MISS, INSTRUMENT_GROUPS, INSTRUMENTS, MOODS, NEAREST, PUT_AWAY
 from .models import MAX_BPM, MIN_BPM, Singer, StatePatch, StationState, StationType
 from .state import MAX_INSTRUMENTS, MAX_MOODS
-from .station import EVERYTHING, GENRE_NAMES, Station
+from .own import INSTRUMENTS_WE_CAN_ADD, STYLES
+from .station import EVERYTHING, Station
 from .transitions import LONGEST_FADE_S
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -100,6 +101,11 @@ class Design(BaseModel):
 
 
 class Named(BaseModel):
+    name: str = Field(min_length=1, max_length=40)
+
+
+class Addition(BaseModel):
+    kind: Literal["genres", "instruments"]
     name: str = Field(min_length=1, max_length=40)
 
 
@@ -238,16 +244,32 @@ def create_app(station: Station | None = None, ears: Ears | None = None) -> Fast
 
     @app.post("/api/tune")
     async def tune(want: Tuning):
-        if not {*([want.genre] if want.genre is not None else []), *(want.blend or {})} <= set(GENRE_NAMES):
+        if not {*([want.genre] if want.genre is not None else []), *(want.blend or {})} <= {FOR_YOU, *GENRES}:
             raise HTTPException(422, "there's nothing on that frequency")
         return app.state.station.tune(StatePatch(**want.model_dump()))
 
     @app.get("/api/kit")
     async def kit():
         """Everything a station can be made of."""
-        return {"genres": {n: {"bpm": g.bpm, "key": g.key, "moods": g.moods, "instruments": g.instruments} for n, g in GENRES.items()}, "moods": list(MOODS),
-                "instruments": INSTRUMENT_GROUPS, "hit_or_miss": sorted(HIT_OR_MISS), "always_around": sorted(ALWAYS_AROUND),
+        return {"genres": {n: {"bpm": g.bpm, "key": g.key, "moods": g.moods, "instruments": g.instruments} for n, g in GENRES.items() if n not in PUT_AWAY}, "moods": list(MOODS),
+                "instruments": {k: kept for k, v in INSTRUMENT_GROUPS.items() if (kept := [i for i in v if i not in PUT_AWAY])},
+                "also": {n: g.names for n, g in GENRES.items() if g.names} | {n: names for n, names in INSTRUMENTS.items() if names}, "nearest": NEAREST,
+                "own": app.state.station.own.shown(), "more": {"genres": list(STYLES), "instruments": INSTRUMENTS_WE_CAN_ADD}, "hit_or_miss": sorted(HIT_OR_MISS), "always_around": sorted(ALWAYS_AROUND),
                 "most": {"moods": MAX_MOODS, "instruments": MAX_INSTRUMENTS}, "bpm": [MIN_BPM, MAX_BPM]}
+
+    @app.post("/api/add")
+    async def add(want: Addition):
+        """Put a genre or an instrument the music model knows on the mixer."""
+        name = await app.state.station.own.add(want.kind, want.name, app.state.station.providers.language)
+        if name is None:
+            raise HTTPException(404, "the band doesn't know that one")
+        return {"name": name}
+
+    @app.post("/api/put-away")
+    async def put_away(want: Addition):
+        if not app.state.station.own.put_away(want.kind, want.name):
+            raise HTTPException(404, "that isn't one you added")
+        return {"ok": True}
 
     @app.post("/api/design")
     async def design(want: Design):

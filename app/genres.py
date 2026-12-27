@@ -197,6 +197,12 @@ OPPOSITES = {
 }
 
 
+# What the listener added: see own.py. It is put into the tables above, so everything else treats it like the rest
+NEAREST: dict[str, str] = {}  # each added genre, and the one of ours it is closest to
+PUT_AWAY: set[str] = set()    # added once and taken off the mixer again. Old songs and stations may still need it
+ADDED = "Added by you"        # its group of instruments
+
+
 def family(name: str) -> set[str]:
     return {name, *FAMILIES.get(name, [])}
 

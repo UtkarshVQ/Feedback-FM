@@ -29,7 +29,7 @@ export function setUp(tools) {
 }
 
 export async function openDesign(state, saved) {
-  try { kit ??= await fetch("/api/kit").then(r => { if (!r.ok) throw new Error(); return r.json(); }); }
+  try { kit = await fetch("/api/kit").then(r => { if (!r.ok) throw new Error(); return r.json(); }); }
   catch { page.toast("The station isn't answering. Try again in a moment."); return; }
   d = structuredClone(state);
   stations = saved;

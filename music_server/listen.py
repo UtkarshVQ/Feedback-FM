@@ -26,6 +26,12 @@ ALL_SOUNDS = {
     **SOUNDS, "drums": ["Drum kit", "Drum", "Snare drum", "Bass drum", "Drum machine", "Drum roll"], "percussion": ["Percussion", "Tabla", "Shaker", "Tambourine", "Cowbell"],
     "bass": ["Bass guitar"], "electric guitar": ["Electric guitar", "Distortion", "Tapping (guitar technique)"], "acoustic guitar": ["Acoustic guitar", "Strum"], "piano": ["Piano", "Keyboard (musical)"],
     "synth": ["Synthesizer", "Sampler", "Theremin"],
+    # What a listener may add to the mixer (assets/styles.json). Those AudioSet has no word for are left out
+    "violin": ["Violin, fiddle"], "fiddle": ["Violin, fiddle"], "cello": ["Cello"], "harp": ["Harp"], "sitar": ["Sitar"],
+    "mandolin": ["Mandolin"], "ukulele": ["Ukulele"], "marimba": ["Marimba, xylophone"], "vibraphone": ["Vibraphone"], "steel pan": ["Steelpan"],
+    "tabla": ["Tabla"], "choir": ["Choir", "Chant"], "koto": ["Zither"], "guzheng": ["Zither"], "qanun": ["Zither"],
+    "bansuri": ["Flute"], "ney": ["Flute"], "dizi": ["Flute"], "shakuhachi": ["Flute"], "beatbox": ["Beatboxing"],
+    "spanish guitar": ["Acoustic guitar", "Strum"], "taiko": ["Drum", "Timpani", "Bass drum"], "gamelan": ["Gong", "Mallet percussion"],
 }
 _extractor = _model = None
 

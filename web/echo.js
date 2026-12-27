@@ -1,12 +1,12 @@
 // The picture behind the lyrics, drawn by the sound. Each frame is the last one, faded and moved a little, with
 // something new on top: video feedback, in a small canvas so it costs next to nothing. Every family of genres moves its own way.
 
-import { blend, css, hueOfInstrument, hues, instrumentsIn, rangeOf } from "./colours.js";
+import { blend, css, hueOfInstrument, hues, instrumentsIn, nearest, rangeOf } from "./colours.js";
 
 const canvas = document.getElementById("echo"), pen = canvas.getContext("2d");
 const WIDE = 520, FRAME_MS = 33, TAU = 2 * Math.PI;
 const still = matchMedia("(prefers-reduced-motion: reduce)");
-let last = 0, clock = 0, loud = 0, low = 0, usual = 0, hit = 0, struck = 0, move = "rings", bits = [];
+let last = 0, clock = 0, loud = 0, low = 0, usual = 0, hit = 0, struck = 0, move = "rings", bits = [], shade = "";
 
 const FAMILIES = {
   rings: ["trap", "chill rap", "r&b", "lo-fi hip hop"],
@@ -16,18 +16,18 @@ const FAMILIES = {
   strings: ["jazz", "blues", "soul", "country", "acoustic folk", "bossa nova", "reggae"],
   mist: ["ambient", "cinematic orchestral"],
 };
-// Every instrument, and the singer, pulls the colour of the whole stage towards its own while it can be heard. Together they mix.
-// The stage has four parts that run into each other. Each player leans on one of them, so a full band makes a richer picture than one voice
+// Every instrument, and the singer, has a place on the edge of the stage. While it can be heard its colour bleeds in from there,
+// the louder the further. Where two of them meet they mix, and in the middle is the colour of all of them together
 const PART_S = 5, MOST = 8, stage = document.getElementById("stage"), root = document.documentElement;
-const PULL = { vocals: 1.1, drums: .45, percussion: .45, bass: .6, "upright bass": .6, "synth bass": .6 };  // the rest: .95
-const AREAS = [["--stage", .5], ["--stage2", .51], ["--deep", .3], ["--stage3", .5]];
-let parts = [], areas = null, at = 0, spans = [], frames = 0, tones = new Uint8Array(512);
+const PULL = { vocals: 1.1, drums: .7, percussion: .7 };  // the rest: 1
+const ink = document.getElementById("ink"), brush = ink.getContext("2d"), GRID = 64;
+let parts = [], heart = null, sheet = null, at = 0, spans = [], frames = 0, tones = new Uint8Array(512);
 export function wearSong(track) {
   const names = [...new Set([...(track.vocals?.length ? ["vocals"] : []), ...(track.instruments ?? instrumentsIn(track.band ?? ""))])].slice(0, MOST);
   spans = track.vocals ?? [];
   parts = names.map((name, i) => {
     const heard = track.parts?.[name], most = heard ? Math.max(...heard) : 0;
-    return { name, hue: hueOfInstrument(name), range: rangeOf(name), area: i % AREAS.length, pull: PULL[name] ?? .95, heard: most >= .04 ? heard.map(v => .15 + .85 * Math.sqrt(v / most)) : null, level: 0, top: .15 };
+    return { name, hue: hueOfInstrument(name), range: rangeOf(name), pull: PULL[name] ?? 1, side: (i + .5) / names.length * TAU - TAU * .4, heard: most >= .04 ? heard.map(v => .15 + .85 * Math.sqrt(v / most)) : null, level: 0, top: .15 };
   });
   document.getElementById("players").replaceChildren(...parts.map(p => {
     const e = Object.assign(document.createElement("span"), { textContent: p.name });
@@ -50,22 +50,60 @@ function listen(rate) {
     p.label.style.setProperty("--on", Math.min(1, p.level * 1.3).toFixed(2));
   }
 }
+const rad = h => [Math.cos(h * Math.PI / 180) * .2, Math.sin(h * Math.PI / 180) * .2];
+const LIGHT = Uint8ClampedArray.from({ length: 1025 }, (_, i) => { const v = i / 1024; return 255 * (v <= .0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - .055); });
+const byte = v => LIGHT[v <= 0 ? 0 : v >= 1 ? 1024 : Math.round(v * 1024)];
+
 function colour() {
   const [h, h2] = hues();
   if (h === undefined) return;  // no song yet
-  const base = [[[h, 1]], [[h2, 1]], [[h, 1]], [[h, .5], [h2, .5]]];
-  const goal = AREAS.map((_, k) => blend([...base[k], ...parts.map(p => [p.hue, p.pull * p.level * (p.area === k ? 1.5 : .45)])]));
-  areas = areas ? areas.map((c, k) => c.map((v, i) => v + (goal[k][i] - v) * .14)) : goal;
+  const loud = parts.map(p => Math.min(1, p.level * 1.5) * p.pull), goal = blend([[h, .35], [h2, .2], ...parts.map((p, i) => [p.hue, loud[i]])]);
+  heart = heart ? heart.map((v, i) => v + (goal[i] - v) * .14) : goal;
   if (++frames % 2) return;
-  AREAS.forEach(([name, light], k) => stage.style.setProperty(name, css(areas[k], light)));
-  stage.style.setProperty("--ring", css(areas[1].map(v => v * .55), .92, .08));
+  paint(h, h2, loud);
   if (frames % 6) return;
   // The rest of the page takes a little of it
-  root.style.setProperty("--mood", css(areas[0], .5));
-  root.style.setProperty("--mood2", css(areas[1], .58));
+  const top = loud.indexOf(Math.max(...loud)), second = top >= 0 && loud[top] > .2 ? parts[top].hue : h2;
+  stage.style.setProperty("--stage", css(heart, .5));
+  stage.style.setProperty("--ring", css(heart.map(v => v * .55), .92, .08));
+  root.style.setProperty("--mood", css(heart, .5));
+  root.style.setProperty("--mood2", css(blend([[second, 1], [h2, 1]]), .58));
 }
 
-export const moveOf = genre => Object.keys(FAMILIES).find(f => FAMILIES[f].includes(genre)) ?? "rings";
+// A few thousand dots, each its own mixture, stretched over the stage by the browser, which smooths them
+function paint(h, h2, loud) {
+  const w = GRID, tall = Math.min(96, Math.max(24, Math.round(GRID * stage.clientHeight / Math.max(1, stage.clientWidth))));
+  if (ink.width !== w || ink.height !== tall || !sheet) { ink.width = w; ink.height = tall; sheet = brush.createImageData(w, tall); }
+  const out = sheet.data, [mid, mid2] = heart, [a1, b1] = rad(h), [a2, b2] = rad(h2);
+  const from = parts.map((p, i) => {
+    const a = p.side + .16 * Math.sin(clock * .21 + i * 2.1), c = Math.cos(a), s = Math.sin(a), k = 1.08 / Math.max(Math.abs(c), Math.abs(s)), far = .3 + .34 * loud[i];
+    return [c * k, s * k, loud[i] * 2.6, 1 / (2 * far * far), ...rad(p.hue)];
+  }).filter(p => p[2] > .02);
+  for (let y = 0, o = 0; y < tall; y++) {
+    const v = y / (tall - 1) * 2 - 1;
+    for (let x = 0; x < w; x++, o += 4) {
+      const u = x / (w - 1) * 2 - 1, wu = u + .11 * Math.sin(v * 2.6 + clock * .37) + .05 * Math.sin(v * 6.1 - clock * .5), wv = v + .11 * Math.sin(u * 2.3 - clock * .31) + .05 * Math.sin(u * 5.3 + clock * .43);
+      const centre = .12 + 1.5 * Math.exp(-(wu * wu + wv * wv) * 1.9), side = .5 + .3 * (wu - wv);
+      let sum = centre + .35, a = mid * centre + .35 * (a1 + (a2 - a1) * side), b = mid2 * centre + .35 * (b1 + (b2 - b1) * side);
+      for (const [px, py, much, tight, pa, pb] of from) {
+        const k = much * Math.exp(-((wu - px) ** 2 + (wv - py) ** 2) * tight);
+        sum += k; a += k * pa; b += k * pb;
+      }
+      a /= sum; b /= sum;
+      const strong = .245 / (Math.hypot(a, b) + .045), L = .49;  // opposite colours would go grey where they meet. One lightness everywhere, so the words stay readable
+      a *= strong; b *= strong;
+      const l = (L + .3963377774 * a + .2158037573 * b) ** 3, m = (L - .1055613458 * a - .0638541728 * b) ** 3, s = (L - .0894841775 * a - 1.291485548 * b) ** 3;
+      out[o] = byte(4.0767416621 * l - 3.3077115913 * m + .2309699292 * s);
+      out[o + 1] = byte(-1.2684380046 * l + 2.6097574011 * m - .3413193965 * s);
+      out[o + 2] = byte(-.0041960863 * l - .7034186147 * m + 1.707614701 * s);
+      out[o + 3] = 255;
+    }
+  }
+  brush.putImageData(sheet, 0, 0);
+}
+
+const familyOf = genre => Object.keys(FAMILIES).find(f => FAMILIES[f].includes(genre));
+export const moveOf = genre => familyOf(genre) ?? familyOf(nearest[genre]) ?? "rings";
 export function wearMove(genre) { move = moveOf(genre); }
 
 // The last frame again: bigger, turned, shifted or fainter
@@ -88,31 +126,38 @@ function line(points, wide, closed = false) {
   pen.stroke();
 }
 
+// Everything is measured by the shorter side, so shapes keep theirs. A bigger or longer stage gets more of them, not wider ones
+const USUAL = 520 * 230, corner = (w, h) => Math.hypot(w, h) / 2, room = (w, h) => Math.min(4, Math.max(1, w * h / USUAL));
+
 const MOVES = {
-  // Slow liquid ripples from the middle
+  // Slow liquid ripples from the middle, as many as it takes to reach the corners
   rings(wave, w, h) {
     again(.955, 1.012 + .03 * loud);
-    pen.globalAlpha = .25 + .6 * loud;
-    const n = 160, r = .27 + .07 * loud, turn = clock * .13;
-    line(Array.from({ length: n + 1 }, (_, i) => {
-      const a = i / n * TAU, edge = Math.min(1, i / 12, (n - i) / 12), k = r + (wave[i * 6] * .22 * edge || .012 * Math.sin(a * 3 + clock));
-      return [w / 2 + Math.cos(a + turn) * w * k * 1.15, h / 2 + Math.sin(a + turn) * h * k * 1.25];
-    }), 1.2 + 2.6 * loud, true);
+    const n = 160, short = Math.min(w, h), turn = clock * .13;
+    for (let k = 0, base = .3 + .07 * loud; short * base < corner(w, h) * .92; k++, base += .36) {
+      pen.globalAlpha = (.25 + .6 * loud) / (1 + k * .35);
+      line(Array.from({ length: n + 1 }, (_, i) => {
+        const a = i / n * TAU + k * .7, edge = Math.min(1, i / 12, (n - i) / 12), r = short * (base + (wave[(i * 6 + k * 170) % 1024] * .22 * edge || .012 * Math.sin(a * 3 + clock)));
+        return [w / 2 + Math.cos(a + turn) * r, h / 2 + Math.sin(a + turn) * r];
+      }), 1.2 + 2.6 * loud, true);
+    }
   },
   // Jagged bolts that crack outward on every hit, and shake
   shards(wave, w, h) {
     again(.86, 1.05 + .06 * hit, 0, (Math.random() - .5) * 14 * hit, (Math.random() - .5) * 10 * hit);
     pen.globalAlpha = .3 + .7 * Math.max(hit, loud * .5);
-    for (let k = 0, n = 3 + Math.round(6 * hit); k < n; k++) {
+    const far = corner(w, h);
+    for (let k = 0, n = Math.round((3 + 6 * hit) * room(w, h)); k < n; k++) {
       const a = Math.random() * TAU, pts = [];
-      for (let d = .3; d < 1.05; d += .11) { const off = (Math.random() - .5) * .3; pts.push([w / 2 + Math.cos(a + off) * w * .5 * d, h / 2 + Math.sin(a + off) * h * .62 * d]); }
+      for (let d = Math.min(w, h) * .16; d < far; d += 30) { const off = (Math.random() - .5) * 26; pts.push([w / 2 + Math.cos(a) * d - Math.sin(a) * off, h / 2 + Math.sin(a) * d + Math.cos(a) * off]); }
       line(pts, 1 + 2.5 * hit);
     }
   },
   // Bubbles that jump on the beat and pop
   bounce(wave, w, h) {
     again(.8, 1);
-    if (struck || bits.length < 7) for (let i = 0; i < (struck ? 5 : 1) && bits.length < 46; i++) bits.push({ x: Math.random() * w, y: h + 10, up: 3.5 + Math.random() * 5.5 * (h / 220), r: 4 + Math.random() * 15, side: (Math.random() - .5) * 1.6 });
+    const many = room(w, h);
+    if (struck || bits.length < 7 * many) for (let i = 0; i < (struck ? 5 * many : 1) && bits.length < 46 * many; i++) bits.push({ x: Math.random() * w, y: h + 10, up: 3.5 * Math.sqrt(h / 220) + Math.random() * 5.5 * Math.sqrt(h / 220), r: 4 + Math.random() * 15, side: (Math.random() - .5) * 1.6 });
     bits = bits.filter(b => b.y < h + 30);
     for (const b of bits) {
       b.x += b.side; b.y -= b.up; b.up -= .13;
@@ -127,26 +172,26 @@ const MOVES = {
   tunnel(wave, w, h) {
     again(.94, 1.045 + .025 * loud, .006);
     pen.globalAlpha = Math.min(1, .25 + .5 * loud + .75 * hit);
-    const s = .1 + .03 * loud, a = clock * .25;
-    line([0, 1, 2, 3].map(i => { const b = a + i * TAU / 4; return [w / 2 + Math.cos(b) * w * s, h / 2 + Math.sin(b) * w * s]; }), 1 + 3 * hit, true);
+    const short = Math.min(w, h), s = .2 + .06 * loud, a = clock * .25;
+    line([0, 1, 2, 3].map(i => { const b = a + i * TAU / 4; return [w / 2 + Math.cos(b) * short * s, h / 2 + Math.sin(b) * short * s]; }), 1 + 3 * hit, true);
   },
   // A handful of strings, plucked
   strings(wave, w, h) {
     again(.83, 1, 0, 0, -.6);
-    const n = 5;
+    const n = Math.max(4, Math.round(h / 46)), gap = h / n;
     for (let k = 0; k < n; k++) {
       pen.globalAlpha = .28 + .5 * loud;
-      const y = h * (k + .5) / n, size = h * (.12 + .3 * loud) * (k % 2 ? 1 : .7);
-      line(Array.from({ length: 66 }, (_, i) => { const x = i / 65, held = Math.sin(x * Math.PI); return [x * w, y + held * (Math.sin(x * (5 + k) + clock * (1 + k * .17)) * h * .035 + (wave[(i * 7 + k * 90) % 1024] || 0) * size)]; }), 1.1 + .35 * k);
+      const y = h * (k + .5) / n, size = gap * (.6 + 1.5 * loud) * (k % 2 ? 1 : .7);
+      line(Array.from({ length: 66 }, (_, i) => { const x = i / 65, held = Math.sin(x * Math.PI); return [x * w, y + held * (Math.sin(x * (5 + k % 5) + clock * (1 + k % 5 * .17)) * gap * .17 + (wave[(i * 7 + k * 90) % 1024] || 0) * size)]; }), 1.1 + .35 * (k % 5));
     }
   },
   // Large soft clouds, hardly moving
   mist(wave, w, h) {
     again(.9, 1.004);
-    for (let k = 0; k < 4; k++) {
-      const x = w * (.5 + .42 * Math.sin(clock * .13 * (k + 1) + k * 2)), y = h * (.5 + .4 * Math.cos(clock * .11 * (k + 1) + k)), r = w * (.13 + .12 * loud), g = pen.createRadialGradient(x, y, 0, x, y, r);
-      g.addColorStop(0, pen.strokeStyle);
-      g.addColorStop(1, "transparent");
+    for (let k = 0, n = Math.round(4 * room(w, h)); k < n; k++) {
+      const x = w * (.5 + .42 * Math.sin(clock * .13 * (k % 4 + 1) + k * 2)), y = h * (.5 + .4 * Math.cos(clock * .11 * (k % 4 + 1) + k)), r = Math.min(w, h * 2) * (.13 + .12 * loud), g = pen.createRadialGradient(x, y, 0, x, y, r);
+      g.addColorStop(0, shade);
+      g.addColorStop(1, shade.replace(")", " / 0)"));
       pen.globalAlpha = .07 + .08 * loud;
       pen.fillStyle = g;
       pen.beginPath();
@@ -164,7 +209,14 @@ export function start(player) {
     clock += Math.min(100, t - last) / 1000;
     last = t;
     const tall = Math.round(WIDE * canvas.clientHeight / Math.max(1, canvas.clientWidth));
-    if (canvas.width !== WIDE || Math.abs(canvas.height - tall) > 2) { canvas.width = WIDE; canvas.height = tall; }
+    if (canvas.width !== WIDE || Math.abs(canvas.height - tall) > 2) {
+      // The stage has opened or closed: what was drawn stays, in the middle and in its own shape
+      const old = canvas.width && canvas.height ? Object.assign(document.createElement("canvas"), { width: canvas.width, height: canvas.height }) : null;
+      old?.getContext("2d").drawImage(canvas, 0, 0);
+      canvas.width = WIDE;
+      canvas.height = tall;
+      if (old) pen.drawImage(old, (WIDE - old.width) / 2, (tall - old.height) / 2);
+    }
     if (!player.wave(wave)) wave.fill(0);
     // Loudness, and the hits of the kick: sudden jumps in the lowest part of the sound
     let sum = 0, deep = 0;
@@ -175,8 +227,7 @@ export function start(player) {
     struck = low > usual * 1.35 + .012 && hit < .45;
     usual += (low - usual) * .08;
     hit = struck ? 1 : hit * .84;
-    const ink = getComputedStyle(canvas).color;
-    pen.strokeStyle = pen.fillStyle = ink;
+    shade = pen.strokeStyle = pen.fillStyle = getComputedStyle(canvas).color;
     pen.lineJoin = "round";
     MOVES[move](wave, canvas.width, canvas.height);
     if (!player.tones(tones)) tones.fill(0);

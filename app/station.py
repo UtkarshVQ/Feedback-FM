@@ -41,6 +41,7 @@ from .genres import ALWAYS_AROUND, FOR_YOU, GENRES
 from .library import Library, SavedTrack
 from .lyrics import fit, natural_length
 from .models import Arrangement, Context, DjEvent, GeneratedSong, Interpretation, Line, Lyrics, SongRequest, StatePatch, StationState, StationType
+from .own import Own
 from .providers.base import NotReady, ProviderError
 from .providers.gemini import read_meaning
 from .providers.live import RATE as VOICE_RATE
@@ -83,7 +84,6 @@ CONVERSATION_S = 120.0  # after this long, either host may pick up
 CHIME_IN = 0.5          # with two hosts on, how often the other one adds something
 HARSH_GENRES = {"drum and bass", "heavy drum and bass"}  # busy drums: soften these fully
 HOLD_AFTER_LIKE = 3     # songs to stay close after "more like this"
-GENRE_NAMES = [FOR_YOU, *GENRES]
 STARTS_REMEMBERED = 6   # opening songs of earlier evenings, not to be repeated
 HOPELESS = -0.35        # a waiting song this far from the listener's taste is dropped after a dislike
 EVERYTHING = StationState(genre=FOR_YOU, moods=(), instruments=())
@@ -269,6 +269,7 @@ class Station:
         self.rjs = rjs or [hosts.with_voice(h, **settings.get("voice_choice", {}).get(h.name.lower(), {})) for h in hosts.chosen_hosts()]
         self.rj = settings.get("rj") if settings.get("rj") in RJ_MODES else "on"
         self.stations, self.taste = Stations(folder / "stations.json"), Taste(folder / "taste.json")
+        self.own = Own(folder / "own.json")
         self.rng = random.Random(seed)
         self.second_versions = bool(settings.get("two_takes", False)) if second_versions is None else second_versions  # for calibration: make songs twice and ask which is better
         self.now: Playing | None = None
@@ -1605,7 +1606,7 @@ class Station:
                 "now": {"track": self.now.track.public(), "began": self._wall(self.now.began), "in_at": self.now.in_at, "cue": self.now.cue, "fade_s": self.now.fade_s,
                         "join": self.now.join.public() if self.now.join else None},
                 "crossfade_s": self.crossfade_s, "live": bool(self.providers.live and self.providers.live.ready), "awaited": self._awaited, "ready": self._ready_now(), "two_takes": self.second_versions, "holding": self._hold > 0,
-                "genres": GENRE_NAMES, "taste": {**self.taste.learnt(), "ratings": len(self.taste.ratings)}, "voices": {n: [{"id": i, "about": t.about, "samples": t.voices} for i, t in tones.items()] for n, tones in hosts.TONES.items()}, "accents": hosts.ACCENTS, "rj": self.rj,
+                "taste": {**self.taste.learnt(), "ratings": len(self.taste.ratings)}, "voices": {n: [{"id": i, "about": t.about, "samples": t.voices} for i, t in tones.items()] for n, tones in hosts.TONES.items()}, "accents": hosts.ACCENTS, "rj": self.rj,
                 "stations": [s.model_dump(mode="json", exclude={"revision"}) for s in self.stations.all], "paused": self.paused, "hello": self.hello, "hosts": [{"name": h.name, "style": h.style, "tone": h.tone, "accent": h.accent} for h in self.rjs],
                 "saved": [{"title": x.title, "genre": x.genre, "kept": x.kept} for x in self.library.everything],
                 "next": self._coming_public() if self.coming else None, "queue": [t.public() for t in self.queue],

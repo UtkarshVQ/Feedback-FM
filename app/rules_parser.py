@@ -30,6 +30,15 @@ def _vocabulary(table):
 
 GENRE_RE, GENRE_NAMES = _vocabulary(GENRES)
 INSTRUMENT_RE, INSTRUMENT_NAMES = _vocabulary(INSTRUMENTS)
+
+
+def learn_words() -> None:
+    """After the listener has added a genre or an instrument."""
+    global GENRE_RE, GENRE_NAMES, INSTRUMENT_RE, INSTRUMENT_NAMES
+    GENRE_RE, GENRE_NAMES = _vocabulary(GENRES)
+    INSTRUMENT_RE, INSTRUMENT_NAMES = _vocabulary(INSTRUMENTS)
+
+
 MOOD_RE, MOOD_NAMES = _vocabulary(MOODS)
 WORD_LIST = re.compile(r"^[\s,]*(?:(?:the|any|a|an|and|or|nor|&)[\s,]*)*$")
 

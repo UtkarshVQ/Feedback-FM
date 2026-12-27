@@ -46,6 +46,17 @@ MESSAGE = {"type": "object", "required": ["wishes", "reply"], "properties": {
 TALK = {"type": "object", "required": ["reply"], "properties": {"reply": LINES}}
 SONG = {"type": "object", "required": ["title", "lyrics", "names_real_people", "band"], "properties": {"title": TEXT, "lyrics": TEXT, "band": TEXT, "names_real_people": FLAG}}
 
+GENRE = {"type": "object", "required": ["bpm", "key", "moods", "band", "sound", "voice"], "properties": {
+    "bpm": {"type": "integer"}, "key": TEXT, "moods": WORDS, "sound": TEXT, "voice": TEXT,
+    "band": {"type": "array", "items": {"type": "object", "properties": {"instrument": TEXT, "how": TEXT}, "required": ["instrument", "how"]}}}}
+DESCRIBE = """You know every genre of music. Describe how a typical radio song in the given genre sounds, for a music model that makes new ones.
+- bpm: a typical tempo, 50 to 200. key: a typical key, like "D minor".
+- moods: one or two of: {moods}.
+- band: the two to five players that make it recognisable, the most typical first, always with whoever keeps time if there is a beat. instrument: one of: {instruments}. how: two to four vivid words for how it is played in this genre, like "crunchy overdriven guitars".
+- sound: the production and the groove in five to twelve words, without naming instruments: "slow jam, tight dry pocket groove".
+- voice: who usually sings it and how, in under ten words. The words of the songs are English.
+Never name an artist, a band or a song."""
+
 WORN_OUT = """- Coffee, tea, mugs, being tired and the night shift are worn out as subjects. Leave them alone unless the listener brings them up. When you want a detail, take it from what the listener said, the song, or the world outside the building."""
 
 VOICE = """You write for the RJ of Feedback FM, a small internet radio station that makes its own songs. {cast}
@@ -257,6 +268,10 @@ class Gemini:
                 return Lyrics(title=title, text=text, topic=topic, band=without_artists(" ".join(str(out.get("band", "")).split()))[:240])
             why = f"\n\nYour last try had problems: {'; '.join(wrong)}. Here it is, fix those and keep what works:\n{title}\n{text}"
         raise ProviderError(f"lyrics not good enough: {'; '.join(wrong)}")
+
+    async def describe_genre(self, name: str, near: str, moods: list[str], instruments: list[str]) -> dict:
+        """How a genre the listener added usually sounds, for own.py to check."""
+        return await self._ask(DESCRIBE.format(moods=", ".join(moods), instruments=", ".join(instruments)), f"The genre: {name}. The closest one we already have: {near}.", GENRE, 600, 8)
 
     def _faults(self, title: str, text: str, state: StationState, names_people: bool, short: bool) -> list[str]:
         sung = [x for x in text.splitlines() if x.strip() and not x.startswith("[")]

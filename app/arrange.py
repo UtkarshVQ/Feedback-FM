@@ -8,10 +8,10 @@ Likes and dislikes (app/taste.py) weigh every choice.
 
 import random
 
+from . import rules_parser
 from .blend import genre_of, led
-from .genres import FOR_YOU, GENRES, NOTE_NAMES, OPPOSITES, family
+from .genres import FOR_YOU, GENRES, NOTE_NAMES, OPPOSITES, PUT_AWAY, family
 from .models import USUAL_BPM, USUAL_KEY, Arrangement, StationState
-from .rules_parser import INSTRUMENT_NAMES, INSTRUMENT_RE
 from .taste import Taste
 
 EXPLORE = 0.2     # how often a choice ignores what the listener likes, so the radio can still surprise
@@ -98,7 +98,7 @@ COLOURS = (["tape-warm and close", "wide and airy", "small-room, late at night",
 
 def names_in(text: str) -> set[str]:
     """Our words for the instruments mentioned in a description."""
-    return {INSTRUMENT_NAMES[m[1]] for m in INSTRUMENT_RE.finditer(text.lower())}
+    return {rules_parser.INSTRUMENT_NAMES[m[1]] for m in rules_parser.INSTRUMENT_RE.finditer(text.lower())}
 
 
 def banned_in(text: str, exclusions) -> bool:
@@ -118,7 +118,7 @@ def settle_genre(state: StationState, taste: Taste, rng: random.Random, recent: 
         return led(state, recent, rng)
     if state.genre != FOR_YOU:
         return state
-    fitting = [g for g, x in GENRES.items() if g not in list(recent)[-3:]
+    fitting = [g for g, x in GENRES.items() if g not in list(recent)[-3:] and g not in PUT_AWAY
                and (state.bpm == USUAL_BPM or 0.75 < x.bpm / state.bpm < 1.33)
                and not any(banned_in(g, [e]) for e in state.exclusions)
                and not any(c in x.moods for m in state.moods for c in OPPOSITES.get(m, []))]

@@ -205,3 +205,13 @@ The owner found the splashes blotchy, the black middle of the disc odd, and want
 
 - **The stage** no longer has splashes. Each instrument and the singer pulls the background's own colours towards theirs while they can be heard, some more than others (`PULL` in `web/echo.js`), and the results mix as light does. The page behind it takes a little of that too. It costs the browser no more than the splashes did. Lightness never changes, so the words stay readable.
 - **The circle** has an equal piece for each genre that fills from the middle as its slider goes up. The levels don't move each other: a percentage is a level's share of them all, and under 4% counts as nothing. Typing a percentage finds the level that comes to it. The centre shows the colour of the mix.
+
+### The disc is back, and more genres
+The owner preferred the look of the black disc, wanted instruments to colour the stage more and from its edges, niche genres, presets, and patterns that aren't stretched when the lyrics open.
+
+- **The disc** looks as it did, with the sliders of the round after it. A stretch of rim is as wide as its share, its ink gets further the higher its level, and the middle has the colour of the whole mix. It can always be dragged, with no edit mode: nothing goes on air before **Tune in** anyway.
+- **The stage** is a small picture of 64 dots across, each its own mixture, which the browser stretches and smooths. Every instrument has a place on the edge. Lightness is the same everywhere: white on it has a contrast of at least 4.9 in any colour.
+- **The patterns** are measured by the stage's shorter side. A larger stage gets more rings, bolts, strings or clouds.
+- **More genres** (`app/own.py`, `assets/styles.json`): ACE-Step ships 178,571 descriptions of the music it was trained on. `scripts/build_styles.py` counts the separate styles in them, keeps those in at least ten, merges spellings and leaves out words that aren't styles, such as moods and nationalities. That makes about 1,300 genres, and 32 instruments mentioned at least eight times. This shows that the model has met them, **not that it plays them well**: nobody has listened to them yet. Instruments are hardly ever named in those descriptions, so they are the weaker half.
+- **A new genre** needs a tempo, key, band, sound and voice. Gemini describes it once and `described` checks the answer. Taking one off the mixer only hides it, because old songs and stations may still need it.
+- **Crossfade** is a small switch under the volume, and its slider shows only while it is on.

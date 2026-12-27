@@ -7,13 +7,17 @@ const HUES = {
   "blues": [255, 220], "jazz": [262, 50], "bossa nova": [170, 100], "lo-fi hip hop": [295, 350], "ambient": [210, 165], "cinematic orchestral": [270, 30], "polka": [25, 100],
 };
 
+// Genres the listener added, and the one of ours each is closest to. Filled in by stations.js
+export const nearest = {};
 export function huesOf(genre) {
   if (HUES[genre]) return HUES[genre];
   const h = [...genre].reduce((sum, c) => (sum * 31 + c.codePointAt(0)) % 360, 7);  // one we don't know: always the same made-up pair
+  const kin = HUES[nearest[genre]];
+  if (kin) return [(kin[0] + 15 + h % 40) % 360, (kin[1] + 15 + h % 40) % 360];  // like its nearest, but not the same
   return [h, (h + 60) % 360];
 }
 
-export const nameOf = genre => ({ edm: "EDM", "uk garage": "UK garage", "r&b": "R&B" })[genre] ?? genre[0].toUpperCase() + genre.slice(1);
+export const nameOf = genre => (genre[0].toUpperCase() + genre.slice(1)).replace(/\b(edm|r&b|uk|mpb|ebm|idm|rpg|jrpg|aor|opm)\b/gi, x => x.toUpperCase());
 
 export function tint(element, genre) {
   const [a, b] = huesOf(genre);
@@ -46,8 +50,12 @@ const INKS = {
   vocals: [350, 300, 3400], drums: [85, 5000, 12000], percussion: [60, 6000, 13000], timpani: [40, 60, 220], bass: [290, 45, 240], "upright bass": [275, 45, 260], "synth bass": [310, 40, 200],
   piano: [230, 260, 2200], "electric piano": [200, 220, 1600], organ: [20, 250, 2600], clavinet: [120, 500, 3000], accordion: [5, 350, 3200], "acoustic guitar": [65, 300, 3000], "electric guitar": [28, 250, 3600], guitar: [45, 280, 3200], "pedal steel": [175, 400, 3000],
   banjo: [105, 700, 4500], synth: [165, 500, 6000], "synth pads": [195, 200, 1500], vocoder: [325, 300, 3000], strings: [250, 500, 4500], saxophone: [50, 350, 2600], trumpet: [75, 600, 4500], horns: [55, 350, 3500], brass: [35, 300, 3500], flute: [150, 800, 5000], tuba: [265, 50, 350], harmonica: [135, 600, 4000],
+  oud: [30, 200, 2000], ney: [180, 500, 3500], guzheng: [160, 400, 4000], ukulele: [95, 400, 3000], choir: [320, 250, 3000], duduk: [15, 250, 1800], taiko: [0, 50, 300], bansuri: [140, 500, 3500], cello: [335, 90, 1200],
+  "music box": [185, 1200, 7000], "spanish guitar": [40, 250, 3000], violin: [240, 500, 5000], beatbox: [70, 100, 6000], mandolin: [110, 500, 4500], sitar: [80, 300, 4000], erhu: [355, 400, 3500], harp: [205, 250, 4000],
+  gamelan: [90, 400, 5000], shehnai: [55, 600, 4500], dhol: [12, 80, 2000], saz: [100, 300, 3500], koto: [130, 400, 4000], dizi: [155, 700, 5000], tabla: [22, 100, 3000], shakuhachi: [170, 400, 3000],
+  vibraphone: [215, 300, 4000], fiddle: [245, 500, 5000], "steel pan": [190, 400, 4000], marimba: [48, 200, 2500], darbuka: [8, 150, 4000], qanun: [120, 400, 4500], kalimba: [145, 400, 4000],
 };
 export const hueOfInstrument = name => INKS[name]?.[0] ?? huesOf(name)[0];
 export const rangeOf = name => INKS[name]?.slice(1) ?? [300, 4000];
 // The longest names first, so an upright bass isn't a bass as well
-export const instrumentsIn = words => Object.keys(INKS).sort((a, b) => b.length - a.length).filter(n => { const name = new RegExp(`\\b${n.replace(/s$/, "")}`, "gi"), there = name.test(words); words = words.replace(name, "_"); return there; });
+export const instrumentsIn = words => Object.keys(INKS).sort((a, b) => b.length - a.length).filter(n => { const name = new RegExp(`\\b${n.replace(/s$/, "")}(?!sichord)`, "gi"), there = name.test(words); words = words.replace(name, "_"); return there; });
