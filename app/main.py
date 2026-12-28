@@ -46,8 +46,21 @@ class Thumb(BaseModel):
     liked: bool | None  # None takes it back
 
 
+class Order(BaseModel):
+    ids: list[Annotated[str, Field(max_length=80)]] = Field(max_length=100)
+
+
+class GoLive(BaseModel):
+    on: bool | None = None
+    kind: Literal["station", "together"] | None = None
+
+
 class Title(BaseModel):
     title: str = Field(min_length=1, max_length=200)
+
+
+class QueueUp(Title):
+    first: bool = False
 
 
 class Rename(Title):
@@ -139,6 +152,12 @@ class OneOrAll(BaseModel):
 class Rating(BaseModel):
     track_id: str
     choice: Literal["a", "b"]
+
+
+def file_name(title: str) -> str:
+    """The title itself, without what Windows won't have in a file name."""
+    name = " ".join("".join(" " if c in '<>:"/\\|?*' or not c.isprintable() else c for c in title).split()).strip(" .")
+    return f"{name} song" if name.split(".")[0].upper() in {"CON", "PRN", "AUX", "NUL", *(f"{p}{n}" for p in ("COM", "LPT") for n in range(1, 10))} else name or "song"
 
 
 def from_here(origin: str | None) -> bool:
@@ -357,11 +376,27 @@ def create_app(station: Station | None = None, ears: Ears | None = None, tunnel:
         return {"message": message}
 
     @app.post("/api/queue")
-    async def queue(song: Title):
-        title = app.state.station.queue_up(song.title)
+    async def queue(song: QueueUp):
+        title = app.state.station.queue_up(song.title, song.first)
         if title is None:
             raise HTTPException(409, "that one is on already, or gone")
         return {"title": title}
+
+    @app.post("/api/order")
+    async def order(want: Order):
+        app.state.station.reorder(want.ids)
+        return {"ok": True}
+
+    @app.post("/api/queue/clear")
+    async def clear_queue():
+        return {"removed": app.state.station.clear_queue()}
+
+    @app.post("/api/alike")
+    async def alike(song: Title):
+        result = app.state.station.alike(song.title)
+        if result is None:
+            raise HTTPException(404, "that song is gone")
+        return result
 
     @app.post("/api/rename")
     async def rename(want: Rename):
@@ -376,9 +411,10 @@ def create_app(station: Station | None = None, ears: Ears | None = None, tunnel:
         path = app.state.station.file_of(title)
         if path is None or not path.exists():
             raise HTTPException(404, "that song is gone")
-        name = "".join(c for c in title if c.isalnum() or c in " -_()'").strip() or "song"
+        name = file_name(title)
         sound = await asyncio.to_thread(as_mp3, path)
-        return Response(sound, media_type="audio/mpeg", headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(name)}.mp3"})
+        plain = name.encode("ascii", "replace").decode().replace("?", "_")  # for whatever can't read the other
+        return Response(sound, media_type="audio/mpeg", headers={"Content-Disposition": f"attachment; filename=\"{plain}.mp3\"; filename*=UTF-8''{quote(name, safe='')}.mp3"})
 
     @app.post("/api/calibrate")
     async def calibrate(want: Calibrate):
@@ -391,9 +427,12 @@ def create_app(station: Station | None = None, ears: Ears | None = None, tunnel:
         return {"ok": True}
 
     @app.post("/api/live")
-    async def go_live(want: Switch):
+    async def go_live(want: GoLive):
         """Let others listen through a link, or stop that."""
-        await (app.state.broadcast.go_live() if want.on else app.state.broadcast.stop())
+        if want.kind:
+            app.state.broadcast.set_kind(want.kind)
+        if want.on is not None:
+            await (app.state.broadcast.go_live() if want.on else app.state.broadcast.stop())
         if want.on and app.state.broadcast.trouble:
             raise HTTPException(503, app.state.broadcast.trouble)
         return {"ok": True}

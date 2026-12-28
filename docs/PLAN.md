@@ -242,3 +242,14 @@ The owner noticed the same lyrics in different genres. The log agreed: of 436 so
 - When the main model is too slow, the second one is asked. Words also wait for the music model to load, instead of being written again every three seconds.
 - "Carry Me Over (Late Mix)" had the words of "Carry Me Over", so it no longer comes with the radio.
 - Two versions of one song in calibration still share their words, on purpose. So do copies the listener keeps.
+
+## Songs like that one, and listening together
+
+The owner asked for songs like "Dead Battery" (trap, 144 BPM), and got lo-fi. The log showed why: the RJ's only way to say "like a song" was "more like the one that's playing". So it gave "Deep End" and "Dust on the Needle" a thumbs-up nobody gave, and moved the station to lo-fi.
+
+- **A song to go by** is its own field now (`like_song`), and `titles.py` checks the listener's words for it as well, whoever read the message. The station takes that song's settings, and its band for the first song. Kept songs save both from now on; older ones have genre, tempo, key, mood and instruments. One undo takes it all back, and no thumb is given.
+- **The RJ owns up**: if it says it will change something and nothing changed, it asks instead.
+- **Gemini's second model** is asked after 40% of the time limit instead of after a failure. The first good answer wins.
+- **Checked** with seven messages, three of them the owner's own: the real Gemini got all seven right. Without Gemini, "don't play anything like X" isn't understood, and the RJ says so.
+- **Listen together** is the same small server as the station's, with four more messages: a name, add, take out one's own, and vote to skip. Each names a song by a code, never a file. A guest can have 5 songs waiting, all guests 30. On a station those messages do nothing.
+- **Dragging** (`web/drag.js`) works with a mouse, a finger and the arrow keys. A song that arrives while you drag goes to the end.

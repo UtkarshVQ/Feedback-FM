@@ -18,6 +18,7 @@ export function setUp(tools) {
     busy = false;
     show(now);
   };
+  document.querySelectorAll("[data-livekind]").forEach(b => { b.onclick = () => post("/api/live", { kind: b.dataset.livekind }).catch(oops); });
   $("copylink").onclick = () => navigator.clipboard.writeText(now.address).then(() => toast("Link copied"), () => { $("link").select(); toast("Press Ctrl+C to copy it"); });
   $("link").onclick = () => $("link").select();
   $("acceptall").onclick = () => accept(null);
@@ -30,12 +31,19 @@ export function show(live) {
   if (!live) return;
   now = busy && live.state === "off" ? { ...live, state: "starting" } : live;
   const { state, listeners, asks } = now, on = state === "live";
+  const together = now.kind === "together";
+  document.querySelectorAll("[data-livekind]").forEach(b => { b.ariaChecked = String(b.dataset.livekind === now.kind); });
+  $("kindabout").textContent = together ? "For friends. Everyone sees what's coming, adds songs from your saved ones, asks for music, and can vote to skip. So they see the titles of your saved songs."
+    : "For an audience. They listen and send in requests, and you decide what gets played. They can't see your saved songs.";
+  $("askhead").textContent = together ? "Your guests ask for" : "Listeners ask for";
+  $("skipvotes").hidden = !on || !together || !now.skips.have;
+  $("skipvotes").textContent = `${now.skips.have} of ${now.skips.need} votes to skip this song.`;
   const people = `${listeners} ${listeners === 1 ? "listener" : "listeners"}`;
   $("live").classList.toggle("onair", on);
   $("livelabel").textContent = on ? `Live · ${listeners}` : state === "starting" ? "Going live" : "Go live";
   $("live").ariaLabel = $("live").title = on ? `Live, with ${people}${asks.length ? ` and ${asks.length} waiting ${asks.length === 1 ? "request" : "requests"}` : ""}` : "Let other people listen along";
   $("waiting").textContent = asks.length || "";
-  $("livenow").textContent = on ? listeners ? `${people} right now.` : "Nobody has opened the link yet." : now.trouble ? `${now.trouble}.` : "";
+  $("livenow").textContent = on ? listeners ? together ? `Here now: ${now.names.join(", ")}.` : `${people} right now.` : "Nobody has opened the link yet." : now.trouble ? `${now.trouble}.` : "";
   $("liveabout").hidden = on;
   $("golive").disabled = state === "starting";
   $("golive").textContent = on ? "Stop" : state === "starting" ? "Getting a link, up to a minute" : "Go live";

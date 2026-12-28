@@ -103,6 +103,7 @@ const api = {
   "/api/like": ({ track_id, liked: yes }) => { yes === null ? liked.delete(track_id) : liked.set(track_id, yes); send("liked", { title: songs.get(track_id).title, liked: yes }); if (yes === false) { order = order.filter(x => x !== track_id); fill(); skipTo(order[0]); } else show(); },
   "/api/taste/forget": () => { liked.clear(); show(); },
   "/api/play": ({ title }) => { const t = tape.songs.find(x => x.title === title); t ? skipTo(t.id) : no(); },
+  "/api/order": ({ ids }) => { order = [...ids.filter(x => order.includes(x)), ...order.filter(x => !ids.includes(x))]; s.next = null; show(); plan(); },
   "/api/remove": ({ track_id }) => { order = order.filter(x => x !== track_id); fill(); s.next = null; show(); plan(); },
   "/api/tune": ({ genre, blend }) => {
     if (blend) genre = Object.entries(blend).sort((a, b) => b[1] - a[1])[0][0];  // the nearest thing that was recorded

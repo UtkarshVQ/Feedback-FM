@@ -43,7 +43,9 @@ Open http://127.0.0.1:8000 and press play. Saved songs play for the first minute
 - **Add a genre or an instrument**: type in the search box above the list. It suggests about 1,300 more genres and 32 instruments, all from the music model's own training, and won't add one the model has never met. Gemini works out how a new genre usually sounds; without it, it borrows from the nearest one. The × takes it off the mixer again. They are kept in `data/own.json`.
 - **Presets**, under the mixer, has your saved mixes and a dozen ready-made ones. Choosing one tunes in straight away.
 - **Mix instruments** the same way, to bring some of them forward.
-- **Saved songs** have a menu: play after this one, download as an MP3, rename, delete.
+- **Name a song to go by.** "Play songs like Dead Battery" takes that song's genre, tempo, key and sound, whatever is playing. "More like this" is about the song that's on.
+- **Coming up** is yours to arrange. The + next to a saved song adds it to the queue. Drag the dots to reorder, or select them and use the arrow keys. **Clear added** takes out everything that was added, and the station's own songs stay.
+- **The three dots** next to a song, or next to **Save song** for the one that's playing: play next, add to the queue, make more like it, download, rename, delete. A download is an MP3 named after the song.
 - **Save this mix** keeps it as a station of your own, in `data/stations.json`. **Fine-tune** opens everything else: tempo, key, mood, singer and more.
 - **Click the lyrics** to see all of them. Click a line to go there, or anywhere else to close them. The page takes its colours and its moving background from the genre that's playing, and every instrument and voice bleeds in from the edge in its own colour while it plays. In the middle they make one colour.
 - **Settings** has a dark and a light look. **Calibration** there makes songs in two versions and asks which is better, to teach the radio your taste. It is off unless you want it.
@@ -51,9 +53,14 @@ Open http://127.0.0.1:8000 and press play. Saved songs play for the first minute
 
 ### Go live
 
-**Go live**, at the top, gives you a link after up to a minute. Whoever has it hears the music and the RJs at the same moment as you, with the lyrics, and can send in requests. It is a free Cloudflare quick tunnel: no account, nothing to set up. The first time, it downloads Cloudflare's own program (56MB) into `models/`.
+**Go live**, at the top, gives you a link after up to a minute. Choose what it is first, or switch while you're live:
 
-- **They hear** the songs and everything the RJs say out loud, including their answers to you. **They don't get** your voice, what you type, your saved songs or any controls: their page has a small server of its own, where those don't exist.
+- **Station**: people listen and send in requests, and you decide.
+- **Listen together**: for friends. They also see what's coming up, add your saved songs to the queue under their own name, take their own out again, and vote to skip, which takes more than half of them. Their requests go on air without asking you, unless you switch that off. They can't pause, reorder or remove anything of yours.
+
+Whoever has the link hears the music and the RJs at the same moment as you, with the lyrics, and can send in requests. It is a free Cloudflare quick tunnel: no account, nothing to set up. The first time, it downloads Cloudflare's own program (56MB) into `models/`.
+
+- **They hear** the songs and everything the RJs say out loud, including their answers to you. **They don't get** your voice, what you type or any controls, and on a station they can't see your saved songs: their page has a small server of its own, where those don't exist.
 - **Requests** are added together, one vote each: "7 listeners. Most asked for: jazz (3), soul (2)." **Play this** puts that on air, **Not now** clears it, and **One by one** lets you choose. Or let them go on air by themselves, at most one change at a time.
 - **Nobody can talk the radio into anything else.** A request can only choose a genre, tempo, mood, instrument, kind of song and a few plain words to sing about. Anything you've ruled out stays out. Songs about people, adverts and orders are dropped. What a song is about is judged by an AI, so a rude one can slip through now and then: leave the switch for automatic requests off if that matters.
 - Your PC has to stay on, and the link is new every time. There is room for 40 listeners, each using about 0.2 Mbit/s of your upload. Cloudflare means these links for trying things out, so they come without promises.

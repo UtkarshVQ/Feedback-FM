@@ -1,6 +1,6 @@
 // The page for people who listen along through the link. It plays what the station plays, and can send a request. There is nothing else it could do.
 
-import { nameOf, nearest, wear } from "./colours.js";
+import { nameOf, nearest, tint, wear } from "./colours.js";
 import * as echo from "./echo.js";
 import { Player } from "./player.js";
 import { setUp as setUpVolume, volume } from "./volume.js";
@@ -10,11 +10,12 @@ import * as words from "./words.js";
 const $ = id => document.getElementById(id);
 const player = new Player(), captions = new Map();
 const PLAY = "M7 4v16l13-8z", STOP = "M6 6h12v12H6z";
-let ws, snap = null, on = false, turning = false, cue = null, agreed = "", peaks = null, shown = "", retry = 1500, gone = false;
+let offered = false, ws, snap = null, on = false, turning = false, cue = null, agreed = "", peaks = null, shown = "", retry = 1500, gone = false;
 
 function connect() {
   ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws`);
   ws.onmessage = e => { retry = 1500; const m = JSON.parse(e.data); if (m.time) player.setSkew(m.time); events[m.kind]?.(m); };
+  offered = false;
   ws.onclose = () => { if (gone) return; label("Off air. Looking for the station", true); setTimeout(connect, retry * (.7 + Math.random() * .6)); retry = Math.min(retry * 2, 30000); };
 }
 
@@ -30,9 +31,10 @@ const events = {
 };
 
 function answer({ state, words, seconds }) {
+  if (state === "name") { localStorage.removeItem("guest"); $("nameno").textContent = "That name is taken, or it won't do. Try another."; if (!$("naming").open) $("naming").showModal(); return; }
   $("answer").textContent = { waiting: `Sent: ${words}. You'll see here if it gets picked.`, coming: `Picked: ${words}. It comes on in a song or two.`, playing: `That's what's on already: ${words}.`, no: `Not this time: ${words}. Try another one.`,
-    unclear: "That didn't sound like a music request. Try a genre, a mood, an instrument or something to sing about.", wait: `One at a time. You can send another in ${seconds}s.`, full: "There are enough requests from where you are. Try again later." }[state] ?? "";
-  $("answer").classList.toggle("good", state === "coming" || state === "waiting");
+    unclear: "That didn't sound like a music request. Try a genre, a mood, an instrument or something to sing about.", added: `${words} is in the queue.`, there: `${words} is in the queue already.`, on: `${words} is on right now.`, plenty: `You can have ${words} songs waiting. Take one out, or let one play first.`, wait: `One at a time. You can send another in ${seconds}s.`, full: "There are enough requests from where you are. Try again later." }[state] ?? "";
+  $("answer").classList.toggle("good", ["coming", "waiting", "added"].includes(state));
 }
 
 // Bring the sound in line with the station
@@ -79,7 +81,58 @@ function show() {
   if ($("faces").textContent !== snap.hosts.map(n => n[0]).join("")) $("faces").replaceChildren(...snap.hosts.map(n => Object.assign(document.createElement("span"), { className: `face ${n.toLowerCase()}`, textContent: n[0] })));
   if (!player.speaking) $("who").textContent = snap.hosts.join(" and ");
   document.body.classList.toggle("playing", on && !snap.paused);
+  showShared();
 }
+
+// ---- listening together: everyone sees the queue, adds songs and can vote to skip ----
+
+const make = (tag, props = {}, ...children) => { const e = Object.assign(document.createElement(tag), props); e.append(...children); return e; };
+const send = what => { if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(what)); };
+const icon = (label, path, action) => make("button", { className: "round", type: "button", title: label, ariaLabel: label, onclick: action, innerHTML: `<svg viewBox="0 0 24 24"><path d="${path}"/></svg>` });
+const PLUS = "M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z", CROSS = "M6.4 5 5 6.4 10.6 12 5 17.6 6.4 19 12 13.4 17.6 19 19 17.6 13.4 12 19 6.4 17.6 5 12 10.6z";
+let drawnQueue = "", drawnSongs = "";
+
+function showShared() {
+  const { together } = snap;
+  document.body.classList.toggle("together", together);
+  $("shared").hidden = $("tabs").hidden = $("skip").hidden = $("me").hidden = !together;
+  if (!together) { openTab("air"); return; }
+  $("me").firstChild.textContent = snap.you;
+  $("me").ariaLabel = `You are ${snap.you}. Change your name`;
+  $("count").title = `Here now: ${["the host", ...snap.names].join(", ")}`;
+  label(snap.paused ? "On a break" : `Together · ${snap.listeners + 1} here`, snap.paused);
+  $("skip").disabled = snap.skips.mine || snap.paused;
+  $("skip").lastChild.textContent = snap.skips.have ? `Skip: ${snap.skips.have} of ${snap.skips.need}` : "Vote to skip";
+  const coming = [...(snap.next ? [{ ...snap.next.track, agreed: true }] : []), ...snap.queue], key = JSON.stringify(coming.map(q => [q.id, q.by, q.mine, q.agreed]));
+  if (key !== drawnQueue) {
+    drawnQueue = key;
+    $("queue").replaceChildren(...(coming.length ? coming.map(q => make("li", {}, tint(make("i", { className: "swatch" }), q.genre),
+      make("p", {}, q.title, make("br"), make("small", { textContent: `${clock(q.seconds)} · ${q.agreed ? "Up next" : q.mine ? "You added this" : q.by ? `Added by ${q.by}` : nameOf(q.genre)}` })),
+      ...(q.mine ? [icon(`Take ${q.title} out`, CROSS, () => send({ drop: q.id }))] : []))) : [make("li", {}, make("p", { className: "dim", textContent: "The next one is being made" }))]));
+  }
+  showSongs();
+  if (!offered) {
+    offered = true;
+    if (localStorage.guest) send({ name: localStorage.guest }); else { $("name").value = ""; $("naming").showModal(); }
+  }
+}
+function showSongs() {
+  const find = $("findsong").value.trim().toLowerCase(), list = snap.songs.filter(x => !find || `${x.title} ${x.genre}`.toLowerCase().includes(find)), key = JSON.stringify([find, list.map(x => x.key + x.title)]);
+  if (key === drawnSongs) return;
+  drawnSongs = key;
+  $("songs").replaceChildren(...(list.length ? list.map(x => make("li", {}, tint(make("i", { className: "swatch" }), x.genre), make("p", {}, x.title, make("br"), make("small", { textContent: nameOf(x.genre) })),
+    icon(`Add ${x.title}`, PLUS, () => { send({ add: x.key }); }))) : [make("li", {}, make("p", { className: "dim", textContent: "Nothing by that name. Ask for it instead." }))]));
+}
+function openTab(name) {
+  document.body.dataset.tab = name;
+  document.querySelectorAll("#tabs button").forEach(b => { b.ariaCurrent = b.dataset.tab === name ? "page" : null; });
+}
+document.querySelectorAll("#tabs button").forEach(b => { b.onclick = () => openTab(b.dataset.tab); });
+$("findsong").oninput = showSongs;
+$("skip").onclick = () => send({ skip: true });
+$("me").onclick = () => { $("name").value = snap.you; $("nameno").textContent = ""; $("naming").showModal(); };
+$("later").onclick = () => $("naming").close();
+$("naming").querySelector("form").onsubmit = () => { const name = $("name").value.trim(); if (name) { localStorage.guest = name; $("nameno").textContent = ""; send({ name }); } };
 
 function speaking(host, text) { if (host) $("who").textContent = host; if (text) $("rj").textContent = text; }
 player.onspeak = line => {

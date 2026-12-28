@@ -5,6 +5,7 @@ products, so only the listener's messages, the station's settings and the songs'
 are sent. One call per message returns both the station changes and the spoken reply.
 """
 
+import asyncio
 import json
 import os
 import random
@@ -27,7 +28,7 @@ from .mock_language import CHATS
 
 URL = "https://generativelanguage.googleapis.com/v1beta/interactions"
 REST_S = 60          # after a rate limit, use the rule parser for this long before asking again
-PATIENT_S = 20       # with at least this long to answer, there is time to ask the other model as well
+SLOW = 0.4           # with this much of the time gone, ask the other model as well and take whichever answers first
 REPLY_LIMIT_S = 8.0  # nobody waits longer than this for a radio host
 BACKUP_MODEL = "gemini-3.1-flash-lite"
 MAX_CLICHES = 2
@@ -38,7 +39,7 @@ CHANGES = {
     "genre": TEXT, "bpm": {"type": "integer"}, "tempo_factor": {"type": "number"}, "key": TEXT, "add_moods": WORDS, "remove_moods": WORDS,
     "add_instruments": WORDS, "remove_instruments": WORDS, "exclude": WORDS, "station_type": {"type": "string", "enum": [t.value for t in StationType]},
     "add_topics": WORDS, "remove_topics": WORDS, "clean_mode": FLAG, "sound": TEXT, "add_lyric_style": WORDS,
-    "lead": TEXT, "singer": {"type": "string", "enum": list(get_args(Singer))}}
+    "like_song": TEXT, "lead": TEXT, "singer": {"type": "string", "enum": list(get_args(Singer))}}
 ACTIONS = ["undo", "more_like_this", "keep_vibe", "skip", "previous", "pause", "resume", "save", "play", "remove", "host", "station", "rj", "dislike"]
 MESSAGE = {"type": "object", "required": ["wishes", "reply"], "properties": {
     "wishes": {**WORDS, "description": "every separate thing they want, and the field for it"},  # small models skip parts of a long message unless they list them first
@@ -91,11 +92,12 @@ UNDERSTAND = """
 You also decide what changes. {fields}
 - wishes: first list every separate thing they want changed, with its field and value: ["add_instruments: strings", "bpm: 118", "exclude: organ", "add_topics: the sea", "remove_topics: trucks"]. Empty if they only chat. Then fill in the field for every one of them: a wish without its field does not happen.
 - If they correct themselves in mid-sentence ("jazz, no wait, metal"), the last thing said wins.
-- reply: what the RJ says back. Say in passing what is about to change, in words a person would use, never settings or numbers off a form."""
+- reply: what the RJ says back. Say in passing what is about to change, in words a person would use, never settings or numbers off a form. Never say you'll do something you left out of the fields. If you offered something and they say yes ("go for it"), fill in the fields for what you offered."""
 
 FIELDS = """Only fill in what the listener asked for and leave everything else out.
 The station has: genre, bpm (50-200), key, moods, instruments, exclusions, lead, singer, topics, sound, lyric_style, station_type (vocal = normal songs, unhinged = comedy songs, instrumental = nobody sings).
 - genre: one of these if it fits: {genres}. Otherwise a short name of a real genre. "for you" is a bit of everything, chosen by what they have liked: for "surprise me", "anything", "whatever I like".
+- like_song: a title from the known songs that the next ones should sound like: "songs like Dead Battery", "same vibe as Slow Week", "these are nothing like Slow Week". It sets genre, tempo, key, moods and instruments by itself, so leave those out unless they ask for a difference. Never use more_like_this for a song that isn't playing. "Play X and more like it" is action play, target X and like_song X.
 - "keep it slow" or "tempo at 75" is about bpm, even in passing. A bit faster is tempo_factor 1.07, faster 1.15, much faster 1.3; slower is the reverse. Use bpm OR tempo_factor.
 - An artist, song, film, place or feeling is a description: work out the genre, tempo, instruments and a `sound` that match it, and never write the artist's name in any field. Daft Punk is french house with a vocoder, not punk.
 - sound: under 15 vivid words about production and playing, for a music model: "filtered disco loops, robotic vocoder hook". Rewrite it whole when you change it. Leave it out for simple requests.
@@ -108,7 +110,7 @@ The station has: genre, bpm (50-200), key, moods, instruments, exclusions, lead,
 - moods: such as {moods}.
 - topics: what songs should be about, in a few words. remove_topics takes them away again ("all" for every one). lyric_style: wishes about the writing, such as "intricate internal rhymes".
 - Refuse topics that are hateful, sexual about minors, or that mock a real private person: leave the topic out and say no in your own way.
-- action: undo (the last change to the sound: "put it back how it was"), skip (next song now), previous (the last song again, or this one from the top), pause ("stop", "hold on"), resume, save (keep the song that's playing), dislike (they can't stand the song that's playing: "I hate this one"), more_like_this, keep_vibe, play (target = a title from the known songs, even if they only say part of it), remove (target = a waiting title), host (target = rakim, luna or both), station (target = one of the listener's own stations, when they ask for it by name), rj (target = off to be rid of the hosts, muted for writing only, on to have them back). A song that isn't in the known songs can't be played: say so and offer to make something like it.
+- action: undo (the last change to the sound: "put it back how it was"), skip (next song now), previous (the last song again, or this one from the top), pause ("stop", "hold on"), resume, save (keep the song that's playing), dislike (they can't stand the song that's playing: "I hate this one"), more_like_this (only the song that's playing now), keep_vibe, play (target = a title from the known songs, even if they only say part of it), remove (target = a waiting title), host (target = rakim, luna or both), station (target = one of the listener's own stations, when they ask for it by name), rj (target = off to be rid of the hosts, muted for writing only, on to have them back). A song that isn't in the known songs can't be played: say so and offer to make something like it.
 - An action and changes can go together: "more of this but slower".
 - If they are vague but the direction is clear ("a bit much", "I'm falling asleep", "less cheesy", "my nan is here", "make it nice"), act on your best guess now rather than ask.
 - If they contradict themselves or you truly can't tell, put the reason in `unclear`, change nothing that is in doubt, and ask one short question."""
@@ -164,20 +166,36 @@ class Gemini:
         except httpx.HTTPError as e:
             raise ProviderError(f"Gemini: {type(e).__name__}") from e  # never the request itself: it holds the key
 
+    async def _either(self, *ask) -> httpx.Response:
+        """The main model's answer, or its sister's when the main one is used up, overloaded or slow. Each has a free limit of its own."""
+        limit_s = ask[4]
+        if time.monotonic() < self._spent_until:
+            return await self._post(BACKUP_MODEL, *ask)
+        main = asyncio.create_task(self._post(self.model, *ask))
+        jobs, sister = {main}, None
+        try:
+            await asyncio.wait(jobs, timeout=limit_s * SLOW)
+            while True:
+                for job in (main, sister):
+                    if job and job.done() and not job.exception() and job.result().status_code not in (429, 500, 503):
+                        return job.result()
+                if main.done() and not main.exception() and main.result().status_code == 429:
+                    self._spent_until = time.monotonic() + REST_S
+                if sister is None:
+                    sister = asyncio.create_task(self._post(BACKUP_MODEL, *ask))
+                    jobs.add(sister)
+                elif all(job.done() for job in jobs):
+                    return sister.result()  # or its error
+                await asyncio.wait({job for job in jobs if not job.done()}, return_when=asyncio.FIRST_COMPLETED)
+        finally:
+            for job in jobs:
+                job.cancel()
+            await asyncio.gather(*jobs, return_exceptions=True)
+
     async def _ask(self, system: str, message: str, schema: dict, max_tokens: int, limit_s: float, thinking: str = "minimal") -> dict:
         if time.monotonic() < self._rest_until:
             raise RateLimited("Gemini is resting after a rate limit")
-        r = None
-        if time.monotonic() >= self._spent_until:
-            try:
-                r = await self._post(self.model, system, message, schema, max_tokens, limit_s, thinking)
-            except ProviderError:
-                if limit_s < PATIENT_S:
-                    raise
-            if r is not None and r.status_code == 429:
-                self._spent_until = time.monotonic() + REST_S
-        if r is None or r.status_code in (429, 500, 503):  # "overloaded" happens daily on the free tier, but rarely to both models. Each has a free limit of its own
-            r = await self._post(BACKUP_MODEL, system, message, schema, max_tokens, limit_s, thinking)
+        r = await self._either(system, message, schema, max_tokens, limit_s, thinking)
         self.calls += 1
         if r.status_code == 429:
             self._rest_until = time.monotonic() + REST_S
@@ -374,7 +392,7 @@ def from_wishes(out: dict) -> dict:
 
 def read_meaning(out: dict, lines: list[Line] = ()) -> Interpretation:
     """Turn what the AI filled in into station changes, dropping anything that isn't valid."""
-    given = {k: out[k] for k in CHANGES if out.get(k) not in (None, "", [], 0)}
+    given = {k: out[k] for k in CHANGES if k != "like_song" and out.get(k) not in (None, "", [], 0)}
     try:
         patch = StatePatch(**given)
     except ValidationError as e:  # keep what is fine, drop what isn't
@@ -395,7 +413,7 @@ def read_meaning(out: dict, lines: list[Line] = ()) -> Interpretation:
     patch.sound = without_artists(patch.sound) if patch.sound else None
     patch.add_topics = [t.strip()[:80] for t in patch.add_topics if t.strip()]
     action = out.get("action")
-    return Interpretation(patch=patch, action=action if action not in (None, "", "none") else None, target=out.get("target") or None,
+    return Interpretation(patch=patch, action=action if action not in (None, "", "none") else None, target=out.get("target") or None, like_song=str(out.get("like_song") or "").strip() or None,
                           notes=[out["unclear"]] if out.get("unclear") else [], replies=list(lines), source="gemini")
 
 

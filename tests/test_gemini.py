@@ -153,3 +153,27 @@ async def test_an_unreadable_song_is_asked_for_once_more():
     assert (await gemini("{oops", song).write_lyrics(StationState(), 75, 1)).title == "Kettle On"
     with pytest.raises(ProviderError):
         await gemini("{oops").write_lyrics(StationState(), 75, 1)
+
+
+def test_a_song_to_go_by():
+    from app.providers.gemini import read_meaning
+    meaning = read_meaning({"like_song": " Dead Battery ", "genre": "", "action": "none"})
+    assert meaning.like_song == "Dead Battery" and meaning.understood and meaning.action is None
+    assert read_meaning({"genre": "jazz"}).like_song is None
+
+
+async def test_a_slow_model_gets_help_from_its_sister():
+    import asyncio
+    import time
+    asked = []
+
+    async def server(request):
+        model = json.loads(request.content)["model"]
+        asked.append(model)
+        if len(asked) == 1:
+            await asyncio.sleep(30)
+        return httpx.Response(200, json={"steps": [{"type": "model_output", "content": [{"type": "text", "text": json.dumps({"ok": model})}]}]})
+
+    g, began = Gemini("key", httpx.MockTransport(server)), time.monotonic()
+    answer = await g._ask("", "", {}, 10, 1.0)
+    assert answer == {"ok": asked[1]} and asked[0] != asked[1] and time.monotonic() - began < 1

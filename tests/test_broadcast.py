@@ -86,7 +86,7 @@ def test_listening_along(tmp_path):
         async with radio(tmp_path) as (live, host), httpx.AsyncClient(base_url=f"http://{host}") as web, join(host) as ws:
             first = await until(ws, "snapshot")
             assert first["now"]["track"]["title"] == live.station.now.track.title
-            assert set(first) == {"kind", "time", "paused", "rj", "hosts", "listeners", "now", "next", "soon", "nearest"}
+            assert set(first) == {"kind", "time", "paused", "rj", "hosts", "listeners", "together", "now", "next", "soon", "nearest"} and not first["together"]
             assert not {"liked", "saved", "band", "source", "requested", "other"} & set(first["now"]["track"])
             sound = await web.get(first["now"]["track"]["url"])
             assert sound.status_code == 200 and sound.headers["content-type"] == "audio/mpeg"
@@ -201,3 +201,68 @@ def test_the_owners_buttons(tmp_path):
     with app(Broken(), "b") as c:
         r = c.post("/api/live", json={"on": True})
         assert r.status_code == 503 and "No address today" in r.text and c.get("/api/state").json()["broadcast"]["state"] == "off"
+
+
+def test_listening_together(tmp_path, monkeypatch):
+    monkeypatch.setattr(module, "SONGS_EACH", 2)
+
+    async def go():
+        async with radio(tmp_path) as (live, host):
+            live.set_kind("together")
+            assert live.auto  # friends' requests don't wait for a yes
+            async with join(host) as a, join(host, "2.2.2.2") as b:
+                first = await until(a, "snapshot")
+                assert first["together"] and first["you"].startswith("Guest") and first["songs"]
+                assert all(set(s) == {"key", "title", "genre"} for s in first["songs"]) and str(live.station.library.everything[0].path) not in json.dumps(first)
+
+                async def send(ws, **what):
+                    await ws.send(json.dumps(what))
+
+                await send(a, name="  Asha<b> ")
+                assert "Asha b" in (await until(a, "snapshot", you="Asha b"))["names"]
+                await send(b, name="asha B")
+                await until(b, "ask", state="name")  # taken
+                on = live.station.now.track.title
+                one, two, three = [s for s in first["songs"] if s["title"] != on][:3]
+                await send(a, add=one["key"])
+                await until(a, "ask", state="added")
+                await send(b, add=one["key"])
+                await until(b, "ask", state="there")
+                await send(b, add=two["key"])
+                await until(b, "ask", state="added")
+                await send(a, add=next(s["key"] for s in first["songs"] if s["title"] == on))
+                await until(a, "ask", state="on")
+                await send(a, add=three["key"])
+                await until(a, "ask", state="added")
+                await send(a, add=next(s["key"] for s in first["songs"][::-1] if s["title"] not in (on, one["title"], two["title"], three["title"])))
+                await until(a, "ask", state="plenty")
+                mine, theirs = live.station.queue[0], live.station.queue[1]
+                assert (mine.title, mine.by[1], theirs.title) == (one["title"], "Asha b", two["title"])
+                for odd in ({"add": ["x"]}, {"add": "../../.env"}, {"drop": theirs.id}, {"drop": {}}, {"skip": "yes"}, {"pause": True}, {"name": 5}):
+                    await send(a, **odd)
+                await until(a, "ask", state="name")
+                assert theirs in live.station.queue and not live.station.paused and live.station.now.track.title == on
+                await send(a, drop=mine.id)
+                await send(a, skip=True)
+                await send(a, skip=True)  # one vote each
+                await asyncio.sleep(.3)
+                assert mine not in live.station.queue and live.station.now.track.title == on and live._votes() == {"have": 1, "need": 2}
+                await send(b, skip=True)
+                await asyncio.sleep(.3)
+                assert live.station.now.track.title == two["title"] and live._votes()["have"] == 0
+    asyncio.run(go())
+
+
+def test_a_stations_listeners_cant_touch_the_queue(tmp_path):
+    async def go():
+        async with radio(tmp_path) as (live, host), join(host) as ws:
+            seen, on = await until(ws, "snapshot"), live.station.now.track
+            assert not {"queue", "songs", "names", "you", "skips"} & set(seen)
+            key = module.song_key(next(s.file for s in live.station.library.everything if s.title != on.title))
+            for what in ({"add": key}, {"skip": True}, {"name": "Asha"}):
+                await ws.send(json.dumps(what))
+            await ws.send(json.dumps({"ask": "jazz"}))
+            await until(ws, "ask", state="waiting")
+            assert not live.station.queue and live.station.now.track is on
+        assert Broadcast(live.station, Pretend()).kind == "station"
+    asyncio.run(go())

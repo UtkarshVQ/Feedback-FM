@@ -68,7 +68,7 @@
 </section>
 
 <section class="card upnext" data-panel="queue">
-  <h3>Coming up</h3>
+  <div class="cardtop"><h3>Coming up</h3><button id="clearqueue" class="quiet" hidden title="Take out the songs that were added. The station's own stay">Clear added</button></div>
   <ul id="queue" class="songs"></ul>
   <details><summary>Saved songs <span id="savedcount"></span></summary><ul id="saved" class="songs"></ul></details>
 </section>
@@ -77,7 +77,8 @@
 
 <section id="player" aria-label="Player">
   <div class="song"><p><b id="title">Connecting</b><small id="about"></small></p>
-    <button id="save" class="quiet"><svg viewBox="0 0 24 24"><path d="M12 20S4 15 4 9.2A4.2 4.2 0 0 1 12 7a4.2 4.2 0 0 1 8 2.2C20 15 12 20 12 20z"/></svg><span>Save song</span></button></div>
+    <button id="save" class="quiet"><svg viewBox="0 0 24 24"><path d="M12 20S4 15 4 9.2A4.2 4.2 0 0 1 12 7a4.2 4.2 0 0 1 8 2.2C20 15 12 20 12 20z"/></svg><span>Save song</span></button>
+    <button id="more" class="round" aria-label="More for this song" aria-haspopup="menu" title="Download, and more"><svg viewBox="0 0 24 24"><path d="M5 10a2 2 0 1 1 0 4 2 2 0 0 1 0-4zM12 10a2 2 0 1 1 0 4 2 2 0 0 1 0-4zM19 10a2 2 0 1 1 0 4 2 2 0 0 1 0-4z"/></svg></button></div>
   <div class="track dim"><span id="at">0:00</span><div class="wave"><canvas id="wave" aria-hidden="true"></canvas><input id="seek" type="range" min="0" max="1" step="0.1" value="0" aria-label="Song position"></div><span id="length">0:00</span></div>
   <div class="deck">
         <button class="round thumb" data-like="no" aria-pressed="false" aria-label="Not for me" title="Not for me: skip it, and play less like it"><svg style="rotate:180deg" viewBox="0 0 24 24"><path d="M3 10.5h4V21H3zM8.5 20V10.2L12.4 3c1.5 0 2.6 1.2 2.3 2.8L14 9.5h5.2c1.3 0 2.2 1.2 1.9 2.4l-1.7 7A2.2 2.2 0 0 1 17.3 20.6H10.5z"/></svg></button>
@@ -108,7 +109,9 @@
 
 <div id="songmenu" popover role="menu">
   <b id="menutitle"></b>
-  <button role="menuitem" id="menuqueue">Play after this one</button>
+  <button role="menuitem" id="menunext">Play next</button>
+  <button role="menuitem" id="menuqueue">Add to queue</button>
+  <button role="menuitem" id="menualike">Make more like this</button>
   <a role="menuitem" id="menudownload" download>Download</a>
   <button role="menuitem" id="menurename">Rename</button>
   <button role="menuitem" id="menudelete">Delete</button>
@@ -125,12 +128,15 @@
 
 <div id="broadcast" popover>
   <h3>Go live</h3>
-  <p id="liveabout" class="dim">You get a link, and anyone who has it can listen along. They hear the music and the RJ, including the RJ's answers to you. They don't get your voice, what you type, your saved songs or any of the controls. The link works until you stop or close the radio.</p>
+  <div class="switch" role="radiogroup" aria-label="What kind"><button role="radio" data-livekind="station">Station</button><button role="radio" data-livekind="together">Listen together</button></div>
+  <p id="kindabout" class="dim"></p>
+  <p id="liveabout" class="dim">You get a link, and it works for anyone who has it until you stop or close the radio. They hear the music and the RJ, including the RJ's answers to you. They never get your voice, what you type or the rest of the controls.</p>
   <div id="invite"><input id="link" readonly aria-label="The link to share"><button id="copylink" class="primary">Copy</button></div>
   <p id="livenow" role="status"></p>
+  <p id="skipvotes" class="dim" hidden></p>
   <button id="golive" class="primary">Go live</button>
   <div id="requestbox">
-    <h4>Listeners ask for</h4>
+    <h4 id="askhead">Listeners ask for</h4>
     <p id="wanted"></p>
     <div id="decide"><button id="acceptall" class="primary">Play this</button><button id="dismissall">Not now</button></div>
     <details id="each"><summary>One by one</summary><ul id="asks"></ul></details>

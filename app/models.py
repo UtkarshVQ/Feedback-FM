@@ -109,13 +109,14 @@ class Interpretation(BaseModel):
     patch: StatePatch
     action: Action | None = None
     target: str | None = None  # the song to play or remove, the host to bring on, the station to tune to, or on, muted or off for the RJ
+    like_song: str | None = None  # the next songs should sound like this one
     replies: list[Line] = []   # what the RJ says back, when the AI wrote it. Otherwise stock lines are used
     notes: list[str] = []  # contradictions, or things we could not act on
     source: str = "rules"
 
     @property
     def understood(self) -> bool:
-        return self.action is not None or self.patch != StatePatch()
+        return self.action is not None or self.like_song is not None or self.patch != StatePatch()
 
 
 class Arrangement(BaseModel):
