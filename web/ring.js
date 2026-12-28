@@ -1,5 +1,5 @@
 // A disc that ink runs into from the rim: one stretch for each thing in the mix, as wide as its share. The higher its level, the
-// further its ink gets, and in the middle they make one colour. Drag a white dot to move the border between two of them, or drag a
+// further its ink gets, and in the middle they make one colour. Drag the notch between two of them to move the border, or drag a
 // stretch towards the middle or back out for more or less of it. It only draws and reports; stations.js decides what is in the mix.
 
 import { blend, css } from "./colours.js";
@@ -16,7 +16,7 @@ export class Ring {
     const { id } = this;
     this.ink = make("g", { class: "ink", filter: `url(#${id}i)` });
     this.rim = make("g");
-    this.dots = make("g", { class: "dots" });
+    this.notches = make("g", { class: "notches" });
     this.heart = make("circle", { r: 74, fill: `url(#${id}h)`, class: "heart" });
     this.word = make("text", { class: "word", y: 5 });
     this.svg = make("svg", { viewBox: "-116 -116 232 232", class: "ring", role: "img", "aria-label": label },
@@ -25,26 +25,26 @@ export class Ring {
         make("filter", { id: `${id}i`, x: "-30%", y: "-30%", width: "160%", height: "160%" }, make("feTurbulence", { type: "fractalNoise", baseFrequency: .022, numOctaves: 3, seed: made * 7, result: "n" }),
           make("feGaussianBlur", { in: "SourceGraphic", stdDeviation: 9, result: "b" }), make("feDisplacementMap", { in: "b", in2: "n", scale: 58, xChannelSelector: "R", yChannelSelector: "G" }))),
       make("circle", { r: R, class: "disc" }), make("g", { "clip-path": `url(#${id}c)` }, this.ink, this.heart),
-      ...[30, 42, 54, 66, 78].map(r => make("circle", { r, class: "groove" })), make("circle", { r: R - RIM / 2, class: "track", "stroke-width": RIM }), this.rim, this.word, this.dots);
+      ...[30, 42, 54, 66, 78].map(r => make("circle", { r, class: "groove" })), make("circle", { r: R - RIM / 2, class: "track", "stroke-width": RIM }), this.rim, this.word, this.notches);
     box.replaceChildren(this.svg);
     this.svg.onpointerdown = e => {
       const [part, r] = this.#at(e), n = this.mix.length;
       if (n < 2 || r > R + 12) return;
       e.preventDefault();
       this.svg.setPointerCapture(e.pointerId);
-      const dot = [...this.dots.children].indexOf(e.target);
-      if (dot >= 0) { this.held = { dot }; return; }
+      const notch = [...this.notches.children].indexOf(e.target.parentNode);
+      if (notch >= 0) { this.held = { notch }; this.notches.children[notch].classList.add("held"); return; }
       const i = this.starts.findIndex((from, k) => (part - from + 2) % 1 < this.parts[k]);
       if (i >= 0) this.held = { i, r, level: this.mix[i].level };
       this.svg.classList.add("pulling");
     };
     this.svg.onpointermove = e => {
       if (!this.held) return;
-      const [part, r] = this.#at(e), { i, dot } = this.held;
-      if (dot === undefined) this.onmove(i, Math.min(100, Math.max(1, this.held.level + (this.held.r - r) / (R - 25) * 100)));
-      else this.#border(dot, part);
+      const [part, r] = this.#at(e), { i, notch } = this.held;
+      if (notch === undefined) this.onmove(i, Math.min(100, Math.max(1, this.held.level + (this.held.r - r) / (R - 25) * 100)));
+      else this.#border(notch, part);
     };
-    this.svg.onpointerup = this.svg.onpointercancel = () => { this.held = undefined; this.svg.classList.remove("pulling"); };
+    this.svg.onpointerup = this.svg.onpointercancel = () => { this.held = undefined; this.svg.classList.remove("pulling"); this.notches.querySelector(".held")?.classList.remove("held"); };
   }
 
   // [{hue, level}], levels from 0 to 100. `empty` is what no mix at all means
@@ -56,7 +56,7 @@ export class Ring {
     this.starts = [];
     this.word.textContent = n ? "" : empty;
     this.svg.classList.toggle("still", n < 2);
-    const ink = [], rim = [], dots = [];
+    const ink = [], rim = [], turns = [];
     let from = this.turn;
     mix.forEach(({ hue, level }, i) => {
       const part = this.parts[i], to = from + part, style = `--ink: ${hue}`;
@@ -64,14 +64,14 @@ export class Ring {
       const deep = 10 + .62 * (n === 1 ? 80 : level), gap = n > 1 ? Math.min(.006, part / 4) : 0;
       ink.push(make("path", { d: arc(R + 15 - deep / 2, from, to), "stroke-width": deep + 30, style }));  // it starts outside the rim, so its rough edge doesn't show there
       rim.push(make("path", { d: arc(R - RIM / 2, from + gap, to - gap), "stroke-width": RIM, style }));
-      if (n > 1) { const [cx, cy] = point(from, R - RIM / 2); dots.push(make("circle", { cx, cy, r: 9 })); }
+      if (n > 1) turns.push(`rotate(${from * 360})`);
       this.starts.push(from);
       from = to;
     });
     this.ink.replaceChildren(...ink);
     this.rim.replaceChildren(...rim);
-    if (this.dots.children.length === dots.length) dots.forEach((d, i) => { for (const k of ["cx", "cy"]) this.dots.children[i].setAttribute(k, d.getAttribute(k)); });  // the one being held has to stay the same element
-    else this.dots.replaceChildren(...dots);
+    if (this.notches.children.length !== turns.length) this.notches.replaceChildren(...turns.map(() => make("g", {}, make("circle", { cy: RIM / 2 - R, r: 12 }), ...["cut", "line"].map(c => make("path", { class: c, d: `M0 ${-R}V${RIM - R}` })))));  // the circle is only there to be easy to grab
+    turns.forEach((t, k) => this.notches.children[k].setAttribute("transform", t));  // the one being held has to stay the same element
     this.svg.style.color = css(blend(mix.map(m => [m.hue, m.level])), .64, .15);
     this.heart.style.opacity = Math.min(.9, (n === 1 ? 80 : whole / (n || 1)) / 70);
   }
@@ -80,7 +80,7 @@ export class Ring {
     const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(this.svg.getScreenCTM().inverse());
     return [(Math.atan2(p.y, p.x) / 2 / Math.PI + 1.25) % 1, Math.hypot(p.x, p.y)];
   }
-  // Dot i is the border between number i and the one before it. Everything else stays where it is, also when it's the first dot
+  // Notch i is the border between number i and the one before it. Everything else stays where it is, also when it's the first one
   #border(i, at) {
     const n = this.mix.length, before = (i + n - 1) % n, from = this.starts[before], both = this.parts[i] + this.parts[before];
     let moved = (at - from + 3) % 1;
