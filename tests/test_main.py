@@ -5,7 +5,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.config import Providers
-from app.main import create_app
+from app.main import create_app, file_name
 from app.models import Lyrics, SongRequest, StationState
 from app.providers.base import NotReady, ProviderError
 from app.providers.faulty import Faulty
@@ -115,8 +115,18 @@ def test_saved_songs_can_be_lined_up_renamed_and_downloaded(client):
     assert client.post("/api/rename", json={"title": "nope", "new": "x"}).status_code == 409
     assert client.post("/api/rename", json={"title": "My tune", "new": ""}).status_code == 422
     got = client.get("/api/download", params={"title": "My tune"})
-    assert got.headers["content-type"] == "audio/mpeg" and "My%20tune.mp3" in got.headers["content-disposition"] and len(got.content) > 100_000
+    assert got.headers["content-type"] == "audio/mpeg" and 'filename="My tune.mp3"' in got.headers["content-disposition"] and len(got.content) > 100_000
     assert client.get("/api/download", params={"title": "../.env"}).status_code == 404
     assert client.post("/api/queue", json={"title": "Last Exit Open"}).json() == {"title": "Last Exit Open"}
     assert state()["queue"][0]["title"] == "Last Exit Open"
+    assert client.post("/api/queue", json={"title": "Slow Elevator", "first": True}).status_code == 200
+    ids = [t["id"] for t in state()["queue"]]
+    assert client.post("/api/order", json={"ids": ids[::-1]}).status_code == 200 and [t["id"] for t in state()["queue"]] == ids[::-1]
+    assert client.post("/api/alike", json={"title": "Teeth of the Storm"}).json()["changes"] and client.post("/api/alike", json={"title": "nope"}).status_code == 404
+    assert client.post("/api/queue/clear").json() == {"removed": 2}
     assert client.post("/api/calibrate", json={"two_takes": True}).status_code == 200 and state()["two_takes"]
+
+
+@pytest.mark.parametrize("title, name", [("Dead Battery", "Dead Battery"), ('What? "Now"/Later', "What Now Later"), ("..", "song"), ("con", "con song"), ("Señor Rain", "Señor Rain"), ("Mr. T.", "Mr. T"), ("a\r\nb", "a b")])
+def test_downloads_are_named_after_the_song(title, name):
+    assert file_name(title) == name

@@ -52,8 +52,8 @@ if __name__ == "__main__":
             sys.exit("The music engine isn't here yet. Run scripts/get_models.py once, or use --mock.")
         (ROOT / "data").mkdir(exist_ok=True)
         log = open(ROOT / "data" / "engine.log", "w", encoding="utf-8")
-        # Without --keep-loaded it holds one part of the model at a time, which is what makes it fit in 4GB
-        music = subprocess.Popen([str(ENGINE), "--models", str(MUSIC), "--host", "127.0.0.1", "--port", str(args.music_port),
+        # Without --keep-loaded it holds one part of the model at a time, and turning the result into sound in small pieces takes 2GB instead of 6
+        music = subprocess.Popen([str(ENGINE), "--models", str(MUSIC), "--host", "127.0.0.1", "--port", str(args.music_port), "--vae-chunk", "256",
                                   *os.environ.get("ENGINE_OPTIONS", "").split()], stdout=log, stderr=subprocess.STDOUT)
         print("Saved songs play until the first new one is ready.")
     try:

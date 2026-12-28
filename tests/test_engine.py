@@ -55,7 +55,7 @@ async def test_a_song_is_ordered_and_arrives_whole(tmp_path):
     assert rate == 48000 and audio.shape == (96000, 2) and np.allclose(audio, sf.read(io.BytesIO(wav()))[0], atol=1e-3)
     order = json.loads(seen[0].content)
     assert "hi there" in order["lyrics"] and order["duration"] == 90 and order["seed"] == 5
-    assert order["synth_model"] and order["inference_steps"] == 8 and order["output_format"] == "wav16"
+    assert order["synth_model"] and order["inference_steps"] == 32 and order["output_format"] == "wav16"
     await fake(seen=seen).generate(QUIET, tmp_path)
     assert [json.loads(r.content) for r in seen if r.url.path == "/synth"][-1]["lyrics"] == "[Instrumental]"
 
@@ -64,7 +64,24 @@ async def test_settings_can_be_changed(monkeypatch):
     monkeypatch.setenv("ENGINE_INFERENCE_STEPS", "12")
     monkeypatch.setenv("ENGINE_SHIFT", "")
     order = fake().order(SONG)
-    assert order["inference_steps"] == 12 and order["shift"] == 3.0
+    assert order["inference_steps"] == 12 and order["shift"] == 1.0
+    monkeypatch.setenv("ENGINE_SPEED", "Quick")
+    assert fake().order(SONG)["shift"] == 3.0
+
+
+async def test_a_slow_computer_changes_to_the_quick_model(monkeypatch):
+    e = fake()
+    for took in (80, 20, 80):  # the first song loads everything, and one slow song may be bad luck
+        e.took = {"music": took}
+        e._keep_up(90)
+    assert e.order(SONG)["synth_model"] == engine.CAREFUL["synth_model"]
+    e._keep_up(90)
+    assert e.order(SONG)["synth_model"] == engine.QUICK["synth_model"]
+    monkeypatch.setenv("ENGINE_SPEED", "careful")
+    e = fake()
+    e.took = {"music": 500}
+    e._keep_up(90), e._keep_up(90)
+    assert e.speed == "careful"
 
 
 async def test_one_bad_answer_does_not_lose_a_song(tmp_path):
@@ -140,7 +157,7 @@ def test_lines_that_were_missed_go_next_to_the_others():
 
 def test_the_model_it_asks_for_is_one_that_gets_downloaded():
     from scripts.get_models import MUSIC_FILES
-    assert engine.SETTINGS["synth_model"] in MUSIC_FILES  # the engine wants the whole file name, or it refuses every song
+    assert {engine.CAREFUL["synth_model"], engine.QUICK["synth_model"]} <= set(MUSIC_FILES)  # the engine wants the whole file name, or it refuses every song
 
 
 def test_nvidias_library_is_unpacked_next_to_the_engine(tmp_path, monkeypatch):

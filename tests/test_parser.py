@@ -3,6 +3,7 @@ import pytest
 from app.models import Context, StationState, StationType
 from app.rules_parser import parse
 from app.state import apply_patch
+from app.titles import only_compared, song_to_match, song_to_play
 
 BASE = StationState(genre="lo-fi hip hop", bpm=78, key="F major", moods=("relaxed",),
                     instruments=("electric piano", "drums", "upright bass"), station_type="instrumental")
@@ -230,3 +231,27 @@ def test_changing_your_mind_and_dropping_a_subject():
     assert parse("no more drums", about).patch.remove_topics == []
     patch = parse("slower, no synth, and a woman singing about the sea", SINGING).patch
     assert (patch.singer, patch.add_topics, patch.exclude) == ("woman", ["the sea"], ["synth"])
+
+
+TITLES = ["Dead Battery", "Dust on the Needle", "Deep End", "Slow Week (Late Mix)"]
+
+
+@pytest.mark.parametrize("text, like, play", [
+    ("play music that is similar to Dead Battery", "Dead Battery", None),
+    ("play dead battery and songs of that exact vibe from thereon", "Dead Battery", "Dead Battery"),
+    ("these songs are nowhere like Dead Battery, what's going on", "Dead Battery", None),
+    ("why you playing me jazz, play me songs like Dead Battery. matter of fact play dead battery while you look", "Dead Battery", "Dead Battery"),
+    ("more like slow week", "Slow Week (Late Mix)", None),
+    ("don't play anything like Dead Battery", None, None),
+    ("don't play Dead Battery", None, None),
+    ("play Deep End", None, "Deep End"),
+    ("more like this", None, None),
+    ("songs about a dead phone", None, None),
+])
+def test_a_song_to_go_by_or_to_play(text, like, play):
+    assert (song_to_match(text, TITLES), song_to_play(text, TITLES)) == (like, play)
+
+
+def test_a_song_named_only_to_compare():
+    assert only_compared("play music that is similar to Dead Battery", "Dead Battery") and only_compared("songs like dead battery but slower", "Dead Battery")
+    assert not only_compared("throw on dead battery, then more like dead battery", "Dead Battery") and not only_compared("play it", "Dead Battery")

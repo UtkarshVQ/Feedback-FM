@@ -2,11 +2,11 @@
 
 Feedback FM for laptops: the nonstop AI radio with a host you can talk to, meant for graphics cards with 4GB of memory, such as the laptop RTX 3050 Ti. It is a project of its own. Nothing here reads or changes the full radio, and both can be installed on one PC.
 
-**Not measured yet:** how much graphics memory a song takes, how long one takes to make, and how it sounds. It has never run on a 3050 Ti. See [the plan](docs/PLAN.md).
+On an RTX 3060 Ti it uses about 2GB of graphics memory and makes a two-minute song in about 20 seconds, plus about 40 on the processor to find the singer and time the lyrics. **It has never run on a 3050 Ti**, which is slower, so expect longer there. The singing is nearly as clear as the full radio's: 89% of the words could be recognised, against 93%. See [the measurements](docs/PLAN.md#next-to-the-full-radio).
 
 ## What you need
 
-- Windows with an NVIDIA graphics card with 4GB, and 6GB of free disk space. Without a card, `--mock` plays synthesizer music.
+- Windows with an NVIDIA graphics card with 4GB, and 8GB of free disk space. Without a card, `--mock` plays synthesizer music.
 - [uv](https://docs.astral.sh/uv/).
 - A free [Gemini key](https://aistudio.google.com/apikey), with billing left off. Without it, the RJ understands simple requests only and there are lyrics for about 20 songs. After those, the band plays without a singer.
 
@@ -14,7 +14,7 @@ Feedback FM for laptops: the nonstop AI radio with a host you can talk to, meant
 
 ```
 uv sync
-.venv\Scripts\python scripts\get_models.py    # the music engine, the music model and backup voices: about 5GB, once
+.venv\Scripts\python scripts\get_models.py    # the music engine, the music model and backup voices: about 7GB, once
 ```
 
 The music engine is [acestep.cpp](https://github.com/ServeurpersoCom/acestep.cpp). Its author offers the ready-made Windows version on their own site rather than on GitHub, without published fingerprints. The script only accepts the exact files this project was made with, but nobody else has vouched for them. To be independent of that site, build it from its source and put the result in `engine/`.
@@ -32,13 +32,15 @@ Copy `.env.example` to `.env` and paste in the key.
 
 Open http://127.0.0.1:8020 and press play. Saved songs play until the first new one is ready. Stop it with Ctrl+C. If there is no new music, look in `data/engine.log`. Keep a laptop plugged in: on battery the graphics card runs much slower.
 
-If it runs out of graphics memory, put `ENGINE_OPTIONS=--vae-chunk 512` in `.env`, and close other programs that use the card.
+It starts with the careful music model. If two songs in a row take almost as long to make as to play, it changes to a quick one until you restart it: more than twice as fast, but the words are harder to make out. `ENGINE_SPEED=quick` or `careful` in `.env` settles it yourself.
+
+If it runs out of graphics memory, close other programs that use the card, or put `ENGINE_OPTIONS=--vae-chunk 128` in `.env`.
 
 ## What is different from the full radio
 
 | | Full | Lite |
 |---|---|---|
-| Music | ACE-Step 1.5, the careful model, 32 steps | the same family, a half-careful, half-fast model, 8 steps |
+| Music | ACE-Step 1.5, the careful model, 32 steps | the same model, stored more roughly (5 bits instead of 8), or a quick one on slow computers |
 | Runs in | PyTorch, whole model in memory | a small C++ program, one part of the model at a time |
 | Finding the singer, timing the lyrics | graphics card | processor |
 | Checks that the main instrument can be heard | yes, and tries once more if not | no |
@@ -52,7 +54,9 @@ If it runs out of graphics memory, put `ENGINE_OPTIONS=--vae-chunk 512` in `.env
 - **Add a genre or an instrument**: type in the search box above the list. It suggests about 1,300 more genres and 32 instruments, all from the music model's own training, and won't add one the model has never met. Gemini works out how a new genre usually sounds; without it, it borrows from the nearest one. The × takes it off the mixer again. They are kept in `data/own.json`.
 - **Presets**, under the mixer, has your saved mixes and a dozen ready-made ones. Choosing one tunes in straight away.
 - **Mix instruments** the same way, to bring some of them forward.
-- **Saved songs** have a menu: play after this one, download as an MP3, rename, delete.
+- **Name a song to go by.** "Play songs like Dead Battery" takes that song's genre, tempo, key and sound, whatever is playing. "More like this" is about the song that's on.
+- **Coming up** is yours to arrange. The + next to a saved song adds it to the queue. Drag the dots to reorder, or select them and use the arrow keys. **Clear added** takes out everything that was added, and the station's own songs stay.
+- **The three dots** next to a song, or next to **Save song** for the one that's playing: play next, add to the queue, make more like it, download, rename, delete. A download is an MP3 named after the song.
 - **Save this mix** keeps it as a station of your own, in `data/stations.json`. **Fine-tune** opens everything else: tempo, key, mood, singer and more.
 - **Click the lyrics** to see all of them. Click a line to go there, or anywhere else to close them. The page takes its colours and its moving background from the genre that's playing, and every instrument and voice bleeds in from the edge in its own colour while it plays. In the middle they make one colour.
 - **Settings** has a dark and a light look. **Calibration** there makes songs in two versions and asks which is better, to teach the radio your taste. It is off unless you want it.
@@ -60,9 +64,14 @@ If it runs out of graphics memory, put `ENGINE_OPTIONS=--vae-chunk 512` in `.env
 
 ### Go live
 
-**Go live**, at the top, gives you a link after up to a minute. Whoever has it hears the music and the RJs at the same moment as you, with the lyrics, and can send in requests. It is a free Cloudflare quick tunnel: no account, nothing to set up. The first time, it downloads Cloudflare's own program (56MB) into `models/`.
+**Go live**, at the top, gives you a link after up to a minute. Choose what it is first, or switch while you're live:
 
-- **They hear** the songs and everything the RJs say out loud, including their answers to you. **They don't get** your voice, what you type, your saved songs or any controls: their page has a small server of its own, where those don't exist.
+- **Station**: people listen and send in requests, and you decide.
+- **Listen together**: for friends. They also see what's coming up, add your saved songs to the queue under their own name, take their own out again, and vote to skip, which takes more than half of them. Their requests go on air without asking you, unless you switch that off. They can't pause, reorder or remove anything of yours.
+
+Whoever has the link hears the music and the RJs at the same moment as you, with the lyrics, and can send in requests. It is a free Cloudflare quick tunnel: no account, nothing to set up. The first time, it downloads Cloudflare's own program (56MB) into `models/`.
+
+- **They hear** the songs and everything the RJs say out loud, including their answers to you. **They don't get** your voice, what you type or any controls, and on a station they can't see your saved songs: their page has a small server of its own, where those don't exist.
 - **Requests** are added together, one vote each: "7 listeners. Most asked for: jazz (3), soul (2)." **Play this** puts that on air, **Not now** clears it, and **One by one** lets you choose. Or let them go on air by themselves, at most one change at a time.
 - **Nobody can talk the radio into anything else.** A request can only choose a genre, tempo, mood, instrument, kind of song and a few plain words to sing about. Anything you've ruled out stays out. Songs about people, adverts and orders are dropped. What a song is about is judged by an AI, so a rude one can slip through now and then: leave the switch for automatic requests off if that matters.
 - Your PC has to stay on, and the link is new every time. There is room for 40 listeners, each using about 0.2 Mbit/s of your upload. Cloudflare means these links for trying things out, so they come without promises.

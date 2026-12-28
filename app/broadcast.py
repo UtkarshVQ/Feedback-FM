@@ -1,11 +1,16 @@
 """Going live: other people listen along through a link, and send in requests.
 
-They get a server of their own. It has the listeners' page, the sound that is on air, and one thing they can send: a request.
-Nothing that controls the radio exists there, so there is nothing to find. What they are told is picked field by field below.
+There are two kinds. On a station, people listen and send requests, and the owner decides. Listening together is for friends: they also
+see what's coming, add songs from the owner's collection, take their own out again, and vote to skip.
+
+They get a server of their own. It has the listeners' page, the sound that is on air, and a handful of messages they can send, each
+checked in `_do`. Nothing else that controls the radio exists there, so there is nothing to find. What they are told is picked field by field below.
 """
 
 import asyncio
+import hashlib
 import json
+import re
 import time
 import uuid
 from collections import OrderedDict, deque
@@ -20,6 +25,7 @@ from fastapi.responses import FileResponse
 from .audio import as_mp3
 from .callers import LONGEST, Ask, Callers, Wish, together
 from .genres import NEAREST
+from .safety import problem
 from .station import Station
 from .tunnel import NoTunnel, Tunnel
 
@@ -30,6 +36,9 @@ ASK_EVERY_S = 20
 MESSAGES = (10, 20)       # this many seconds, this many messages: more is no person typing
 COLLECT_S = 20            # the first request waits this long for others to join it
 BETWEEN_S = 90            # and requests that go on air by themselves leave each other this much room
+COLLECT_FRIENDS_S, BETWEEN_FRIENDS_S = 5, 30
+SONGS_EACH, SONGS_IN_ALL = 5, 30  # that guests can have waiting
+NAME_LETTERS = 20
 SMALLER = .5              # how far songs are squeezed for the trip: about 130 kbit/s
 SONG = ("id", "title", "url", "genre", "blend", "seconds", "gain", "bpm", "key", "vocals", "parts", "instruments", "lines", "lyrics")
 VOICE = ("id", "url", "seconds", "host", "text", "after", "quick")
@@ -45,12 +54,23 @@ def only(names: tuple[str, ...], thing: dict) -> dict:
 
 class Person:
     def __init__(self, address: str):
-        self.id, self.address, self.asked_at, self.messages = uuid.uuid4().hex, address, float("-inf"), deque(maxlen=MESSAGES[1])
+        self.id, self.address, self.asked_at, self.messages, self.name = uuid.uuid4().hex, address, float("-inf"), deque(maxlen=MESSAGES[1]), ""
         self.news: asyncio.Queue = asyncio.Queue(maxsize=20)  # what only they are told
 
     def tell(self, **what) -> None:
         if not self.news.full():
             self.news.put_nowait({"kind": "ask", **what})
+
+
+def tidy_name(raw: object) -> str:
+    """What a guest calls themselves: a few letters, and nothing rude."""
+    name = " ".join(re.sub(r"[^\w' .-]|_", " ", raw if isinstance(raw, str) else "").split())[:NAME_LETTERS].strip()
+    return "" if not name or problem(name, clean=True) else name
+
+
+def song_key(file: str) -> str:
+    """Names a saved song without giving away where it is."""
+    return hashlib.sha256(file.encode()).hexdigest()[:16]
 
 
 class OwnServer(uvicorn.Server):
@@ -64,7 +84,10 @@ class Broadcast:
         self.station, self.tunnel = station, tunnel or Tunnel()
         self.callers = Callers(lambda: station.providers.language)
         self.state, self.address, self.trouble = "off", "", ""  # off, starting or live
-        self.auto = bool(station._remembered().get("auto_requests", False))
+        settings = station._remembered()
+        self.kind = "together" if settings.get("live_kind") == "together" else "station"
+        self._auto = {"station": bool(settings.get("auto_requests", False)), "together": bool(settings.get("auto_together", True))}  # friends don't need permission
+        self._skips: tuple[str, set[str]] = ("", set())     # for which song, and who
         self.people: dict[str, Person] = {}
         self.app = self._make_app()
         self._server: OwnServer | None = None
@@ -77,9 +100,18 @@ class Broadcast:
 
     # ---- the owner's side ----
 
+    @property
+    def auto(self) -> bool:
+        return self._auto[self.kind]
+
+    def set_kind(self, kind: str) -> None:
+        self.kind = kind
+        self.station._remember(live_kind=kind)
+        self._changed()
+
     def public(self) -> dict:
         asks, all_of_it = self.callers.waiting, together(self.callers.waiting)
-        return {"state": self.state, "address": self.address, "trouble": self.trouble, "auto": self.auto, "listeners": len(self.people),
+        return {"state": self.state, "address": self.address, "trouble": self.trouble, "auto": self.auto, "kind": self.kind, "listeners": len(self.people), "names": [p.name for p in self.people.values()], "skips": self._votes(),
                 "summary": all_of_it.summary() if all_of_it else "", "asks": [{"id": a.id, "text": a.text, "read_as": a.wish.words()} for a in asks]}
 
     def _changed(self) -> None:
@@ -138,8 +170,8 @@ class Broadcast:
         self._small.clear()
 
     def set_auto(self, on: bool) -> None:
-        self.auto = on
-        self.station._remember(auto_requests=on)
+        self._auto[self.kind] = on
+        self.station._remember(**{"auto_requests" if self.kind == "station" else "auto_together": on})
         self._changed()
 
     def accept(self, ask: str | None = None, by_itself: bool = False) -> dict | None:
@@ -174,7 +206,8 @@ class Broadcast:
     def _ripe(self) -> bool:
         """Whether it's time for the requests to go on air by themselves: never while another change is still on its way."""
         asks, now = self.callers.waiting, time.monotonic()
-        return bool(self.auto and asks and now - min(a.at for a in asks) >= COLLECT_S and now - self._last >= BETWEEN_S
+        collect, between = (COLLECT_FRIENDS_S, BETWEEN_FRIENDS_S) if self.kind == "together" else (COLLECT_S, BETWEEN_S)
+        return bool(self.auto and asks and now - min(a.at for a in asks) >= collect and now - self._last >= between
                     and self.station._awaited is None and not self.station.paused)
 
     async def _accept_by_itself(self) -> None:
@@ -198,14 +231,28 @@ class Broadcast:
         self._given.append(voice["id"])
         return only(VOICE, voice)
 
-    def snapshot(self) -> dict:
+    def _votes(self) -> dict:
+        """To skip the song that's on: more than half of the guests."""
+        song, who = self._skips
+        return {"have": len(who & self.people.keys()) if self.station.now and song == self.station.now.track.id else 0, "need": len(self.people) // 2 + 1}
+
+    def _shared(self, person: Person | None) -> dict:
+        """What only friends who listen together get to see: what's coming, and the songs they can add."""
+        if self.kind != "together":
+            return {}
+        waiting = [{"id": t.id, "title": t.title, "genre": t.played_as.genre, "seconds": t.analysis.end, "by": t.by[1] if t.by else "", "mine": bool(person and t.by and t.by[0] == person.id)} for t in self.station.queue]
+        song, who = self._skips
+        return {"queue": waiting, "songs": [{"key": song_key(s.file), "title": s.title, "genre": s.genre} for s in self.station.library.everything], "names": [p.name for p in self.people.values()],
+                "you": person.name if person else "", "skips": {**self._votes(), "mine": bool(person and song == self.station.now.track.id and person.id in who)}}
+
+    def snapshot(self, person: Person | None = None) -> dict:
         """All that listeners are told about the radio."""
         s, soon = self.station.snapshot(), self.station.queue[0] if self.station.queue else None
         now, after = s["now"], s["next"]
         genres = {g for t in (now["track"], after and after["track"]) if t for g in (t["genre"], *t["blend"])}
         if soon:
             self._given.append(soon.id)
-        return {"kind": "snapshot", "time": s["time"], "paused": s["paused"], "rj": s["rj"], "hosts": [h["name"] for h in s["hosts"]], "listeners": len(self.people),
+        return {"kind": "snapshot", "time": s["time"], "paused": s["paused"], "rj": s["rj"], "hosts": [h["name"] for h in s["hosts"]], "listeners": len(self.people), "together": self.kind == "together", **self._shared(person),
                 "now": {**only(("began", "in_at", "cue", "fade_s"), now), "track": self._song(now["track"]), "join": self._bridge(now["join"])},
                 "next": after and {**only(("change", "at"), after), "track": self._song(after["track"]), "join": self._bridge(after["join"]), "voices": [self._voice(v) for v in after["voices"]]},
                 "soon": soon and {"id": soon.id, "url": f"/audio/{soon.id}"}, "nearest": {g: NEAREST[g] for g in genres if g in NEAREST}}
@@ -264,16 +311,64 @@ class Broadcast:
                 said = json.loads(message)
             except (ValueError, RecursionError):
                 return
-            await self._asked(person, said.get("ask") if isinstance(said, dict) else None)
+            if not isinstance(said, dict):
+                continue
+            if "ask" in said:
+                await self._asked(person, said["ask"])
+            elif self.kind == "together":
+                self._do(person, said)
+
+    def _do(self, person: Person, said: dict) -> None:
+        """What friends can do besides asking."""
+        station = self.station
+        if "name" in said:
+            wanted = tidy_name(said["name"])
+            others = {p.name.lower() for p in self.people.values() if p is not person}
+            if not wanted or wanted.lower() in others:
+                person.tell(state="name")
+                return
+            person.name = wanted
+            for t in station.queue:
+                if t.by and t.by[0] == person.id:
+                    t.by = (person.id, wanted)
+        elif "add" in said:
+            song = next((s for s in station.library.everything if song_key(s.file) == said["add"]), None)
+            theirs = [t for t in station.queue if t.by]
+            if song is None:
+                return
+            if any(t.title == song.title for t in station.queue):
+                person.tell(state="there", words=song.title)
+                return
+            if sum(t.by[0] == person.id for t in theirs) >= SONGS_EACH or len(theirs) >= SONGS_IN_ALL:
+                person.tell(state="plenty", words=str(SONGS_EACH))
+                return
+            title = station.queue_up(song.title, by=(person.id, person.name))
+            person.tell(state="added" if title else "on", words=song.title)
+        elif "drop" in said:
+            if any(t.id == said["drop"] and t.by and t.by[0] == person.id for t in station.queue):
+                station.remove(said["drop"])
+            return
+        elif said.get("skip") is True:
+            song = station.now.track.id
+            if self._skips[0] != song:
+                self._skips = (song, set())
+            self._skips[1].add(person.id)
+            votes = self._votes()
+            if votes["have"] >= votes["need"] and not station.paused:
+                self._skips = ("", set())
+                station.next()
+        else:
+            return
+        self._changed()
 
     async def _inform(self, person: Person, ws: WebSocket, events: asyncio.Queue) -> None:
-        await ws.send_json(self.snapshot())
+        await ws.send_json(self.snapshot(person))
         while True:
             event = await events.get()
             if passed := self._event(event):
                 await ws.send_json(passed)
             elif event["kind"] in WORTH_A_LOOK and not any(e["kind"] in WORTH_A_LOOK for e in list(events._queue)):
-                await ws.send_json(self.snapshot())
+                await ws.send_json(self.snapshot(person))
             if not self.station.is_listening(events):
                 return  # fell too far behind: the page will reconnect
 
@@ -309,6 +404,7 @@ class Broadcast:
                 await ws.close(1013)
                 return
             person = Person(address)
+            person.name = next(name for n in range(1, MOST + 2) if (name := f"Guest {n}") not in {p.name for p in self.people.values()})
             self.people[person.id] = person
             events = self.station.subscribe()
             self._changed()

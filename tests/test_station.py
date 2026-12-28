@@ -923,3 +923,74 @@ async def test_words_wait_for_the_music_model(make):
     s = await make(FakeMusic(1, lambda n: NotReady("loading") if n < 4 else None), Counting(), second_versions=False)
     await until(lambda: s.metrics.songs_made >= 1)
     assert len(asked) <= 2
+
+
+class Says(MockLanguage):
+    """Understands every message the same way."""
+    def __init__(self, **meaning):
+        super().__init__()
+        self.meaning = meaning
+
+    async def interpret(self, text, state, context):
+        return Interpretation(**{"patch": StatePatch(), "source": "gemini", **self.meaning})
+
+
+@pytest.mark.parametrize("language", [
+    MockLanguage(),
+    Says(like_song="Teeth of the Storm", replies=[Line(host="Rakim", text="Loud it is.")]),
+    Says(action="more_like_this", replies=[Line(host="Rakim", text="More of it.")]),  # what went wrong: that's about the song that's on
+])
+async def test_songs_like_a_named_song_are_like_that_song(make, language):
+    s = await make(second_versions=False, language=language, state=StationState(genre="lo-fi hip hop", bpm=78, station_type=StationType.instrumental, topics=("rain",)))
+    s.request("Slow Elevator")
+    playing, before = s.now.track, s.state
+    reply = await s.say("play music that is similar to Teeth of the Storm")
+    that = next(x for x in s.library.everything if x.title == "Teeth of the Storm")
+    assert (s.state.genre, s.state.bpm, s.state.key) == (that.genre, that.bpm, that.key) and s.state.has_vocals and s.state.topics == ("rain",)
+    assert reply["changes"][0] == "sounds like: Teeth of the Storm"
+    assert s.now.track is playing and playing.liked is None and not s.taste.ratings
+    n = len(s.providers.music.requests)
+    await until(lambda: len(s.providers.music.requests) > n + 1)
+    assert s.providers.music.requests[-1].state.genre == that.genre
+    s._do("undo", None)
+    assert sound_of(s.state) == sound_of(before)
+
+
+async def test_a_song_to_play_and_go_by(make):
+    s = await make(second_versions=False)
+    s.request("Slow Elevator")
+    await s.say("why are you playing me jazz, play songs like Teeth of the Storm. Matter of fact play Teeth of the Storm while you look")
+    assert s.now.track.title == "Teeth of the Storm" and s.state.genre == s.now.track.played_as.genre != "jazz"
+
+
+async def test_the_rj_owns_up_when_nothing_changed(make):
+    s = await make(second_versions=False, language=Says(replies=[Line(host="Rakim", text="I'll tighten it up right away.")]))
+    reply = await s.say("go for it")
+    assert not reply["changes"] and "didn't catch" in reply["lines"][0]["text"]
+
+
+async def test_kept_songs_remember_how_they_were_made(make):
+    s = await make(second_versions=False, state=StationState(genre="trap", bpm=144, sound="cold bells", singer="woman"))
+    await until(lambda: s.queue)
+    made = s.queue[0]
+    made.arrangement = station_module.arrange(made.played_as, s.taste, s.rng)
+    s.next()
+    title = s.save(s.now.track.id)
+    again = s._as_track(next(x for x in s.library.everything if x.title == title))
+    assert again.played_as.sound == "cold bells" and again.played_as.singer == "woman" and again.arrangement == s.now.track.arrangement
+
+
+async def test_the_queue_is_the_listeners_to_arrange(make):
+    s = await make(second_versions=False)
+    await until(lambda: len(s.queue) == 2)
+    made = [t.id for t in s.queue]
+    one, two, three = [x.title for x in s.library.fallbacks if x.title != s.now.track.title][:3]
+    s.queue_up(one), s.queue_up(two), s.queue_up(three, first=True, by=("x", "Asha"))
+    assert [t.title for t in s.queue[:3]] == [three, one, two] and s.queue[0].public()["by"] == "Asha"
+    ids = [t.id for t in s.queue]
+    s.reorder([ids[2], "gone", ids[3], ids[0]])
+    assert [t.id for t in s.queue] == [ids[2], ids[3], ids[0], ids[1], ids[4]]  # those left out keep their order, at the end
+    s.queue_up(two, first=True)  # again: it moves, it isn't there twice
+    assert [t.title for t in s.queue].count(two) == 1
+    assert s.clear_queue() == 3 and [t.id for t in s.queue] == made
+    assert s.alike(one)["changes"] and s.alike("nope") is None

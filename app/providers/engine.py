@@ -21,13 +21,16 @@ from .base import NotReady, ProviderError
 
 POLL_S = 0.4
 MOST_MISSED = 5  # bad answers in a row
-# Half the careful model, half the fast one: made for few steps. Any of these can be changed in .env, as ENGINE_SYNTH_MODEL and so on
-SETTINGS = {"synth_model": "acestep-v15-sftturbo50-Q8_0.gguf", "inference_steps": 8, "guidance_scale": 1.0, "shift": 3.0}
+# The careful model, and one that is half careful and half fast, made for few steps. ENGINE_SPEED in .env picks one.
+# Otherwise it starts careful and changes to quick on a computer that can't keep up. ENGINE_INFERENCE_STEPS and so on change one setting of either
+CAREFUL = {"synth_model": "acestep-v15-sft-Q5_K_M.gguf", "inference_steps": 32, "guidance_scale": 7.0, "shift": 1.0}
+QUICK = {"synth_model": "acestep-v15-sftturbo50-Q8_0.gguf", "inference_steps": 8, "guidance_scale": 1.0, "shift": 3.0}
+TOO_SLOW, TWICE = 0.75, 2  # taking this much of a song's own length to make it, so many times in a row
 
 
 def time_limit(seconds: float) -> float:
     """Several times what a laptop needs."""
-    return 90 + 2 * seconds
+    return 120 + 3 * seconds
 
 
 class Engine:
@@ -37,6 +40,7 @@ class Engine:
         self._http = httpx.AsyncClient(base_url=url or os.getenv("ENGINE_URL", "http://127.0.0.1:8021"), timeout=60, transport=transport)
         self._words = words  # a Whisper to time the lyrics with: see ears.py
         self.took: dict[str, float] = {}  # of the last song, in seconds
+        self.speed, self._slow = os.getenv("ENGINE_SPEED", "").strip().lower() or "auto", 0
 
     async def _call(self, method: str, path: str, **kw) -> httpx.Response:
         try:
@@ -54,7 +58,7 @@ class Engine:
         sung = state.has_vocals and request.lyrics
         out = {"caption": style_prompt(state, request.arrangement), "lyrics": with_solo(request.lyrics.text, star) if sung else "[Instrumental]", "vocal_language": "en",
                "duration": request.seconds, "bpm": state.bpm, "keyscale": state.key, "timesignature": "4", "seed": request.seed, "output_format": "wav16"}
-        for name, usual in SETTINGS.items():
+        for name, usual in (QUICK if self.speed == "quick" else CAREFUL).items():
             value = os.getenv(f"ENGINE_{name.upper()}", "").strip()
             out[name] = type(usual)(value) if value else usual
         return out
@@ -96,7 +100,15 @@ class Engine:
         sound = sound_in(answer)
         lyrics = request.lyrics.text if request.state.has_vocals and request.lyrics else ""
         details = await asyncio.to_thread(self._finish, sound, path, lyrics)
+        self._keep_up(request.seconds)
         return GeneratedSong(path=path, seconds=request.seconds, provider=self.name, title=request.lyrics.title if request.lyrics else None, **details)
+
+    def _keep_up(self, seconds: float) -> None:
+        """Songs that take almost as long to make as to play would run out."""
+        self._slow = self._slow + 1 if sum(self.took.values()) > TOO_SLOW * seconds else 0
+        if self.speed == "auto" and self._slow >= TWICE:
+            self.speed = "quick"
+            print("This computer can't keep up with the careful music model, so the quick one takes over.", flush=True)
 
     def _finish(self, sound: bytes, path: Path, lyrics: str) -> dict:
         """Save the song and measure it. Runs in a thread. The measurements are extras: a song is never lost over them."""

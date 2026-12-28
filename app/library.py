@@ -50,6 +50,8 @@ class SavedTrack(BaseModel):
     moods: list[str] = []
     kept: bool = False            # saved by the listener
     lyrics: str = ""
+    station: dict = {}            # how a kept song was asked for and played, to make more like it
+    arrangement: dict = {}
 
     @property
     def path(self) -> Path:

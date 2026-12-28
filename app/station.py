@@ -54,7 +54,7 @@ from .songbook import SPARES, Songbook, plain_title
 from .stations import Stations
 from .providers.voices import plain
 from .taste import Taste, tempo
-from .titles import match_title
+from .titles import match_title, only_compared, song_to_match, song_to_play
 from .transitions import FADE_S, LONGEST_FADE_S, Transition, last_exit, plan_fade, plan_talk
 
 LEAD_S = 4.0            # players get this much notice of the next song, to load it
@@ -90,7 +90,7 @@ HOPELESS = -0.35        # a waiting song this far from the listener's taste is d
 EVERYTHING = StationState(genre=FOR_YOU, moods=(), instruments=())
 RJ_MODES = ("on", "muted", "off")  # muted answers in writing, off only does what it is told
 # Said by the backup voices when another song has to come first
-MEANWHILE = ["I'll have to dig that one out, so here's something till then.", "Give me one song to find it.", "I'm looking for it. Have this one while you wait."]
+MEANWHILE = ["It takes a minute to make, so one more song first.", "Give me one song to get it ready.", "One other song first, then it's yours."]
 
 
 class Clock:
@@ -124,6 +124,7 @@ class Track:
     other_tried: bool = False
     band: Path | None = None    # the song without its singer
     requested: bool = False     # asked for by name: corrections don't remove it
+    by: tuple[str, str] | None = None  # the guest who added it, as id and name
     kept: str | None = None     # its title in the listener's collection
     saved_as: str = ""          # its file in the library, for saved songs
     arrangement: Arrangement | None = None
@@ -148,7 +149,7 @@ class Track:
                 "seconds": a.end, "gain": a.gain, "bpm": a.bpm, "bpm_confidence": a.bpm_confidence, "key": a.key,
                 "key_confidence": a.key_confidence, "asked_bpm": self.played_as.bpm, "asked_key": self.played_as.key,
                 "vocals": a.vocals, "parts": a.parts, "instruments": sorted(names_in(self.arrangement.described()) | set(self.played_as.instruments)) if self.arrangement else list(self.played_as.instruments), "lines": [x.model_dump() for x in a.lyrics], "lyrics": self.lyrics,
-                "saved": self.kept is not None, "requested": self.requested, "liked": self.liked, "band": self.arrangement.described() if self.arrangement else "",
+                "saved": self.kept is not None, "requested": self.requested, "by": self.by[1] if self.by else "", "liked": self.liked, "band": self.arrangement.described() if self.arrangement else "",
                 "other": {"id": self.other.id, "url": f"/audio/{self.other.id}"} if self.other else None}
 
 
@@ -390,6 +391,8 @@ class Station:
             if changes and self._sound_now() != sound_of(self.state):
                 self.corrections.append(Correction(heard_at, text, sound_of(self.state), ack_s))
             self._talk.append(f"Listener: {text}")
+            if lines and not changes and not meaning.action and promised(" ".join(x.text for x in lines)):  # it said it would, and did nothing
+                lines = [Line(host=self.rjs[0].name, text="I didn't catch what to change there. Name a genre, a mood, or a song to go by.")]
             if changes:
                 arrives = self._arrival()
                 if lines and arrives["another_first"] and self.now.track is playing:
@@ -627,6 +630,7 @@ class Station:
         """Do what was asked. Returns the changes, any notes, and what the RJ must say (if not up to them)."""
         spoken, notes, changes = None, list(meaning.notes), []
         before = self.state
+        alike = self._sound_like(meaning, text, notes)
         if meaning.action:
             spoken, certain = self._do(meaning.action, meaning.target)
             if meaning.replies and certain:  # the AI already has something better to say
@@ -636,7 +640,14 @@ class Station:
             self._switch_to(new, remember=False)  # tuning in was one step already
             changes = describe(before, new)
             self._asked(text or f"the station {new.name}")
+        elif alike:
+            self._switch_to(new, remember=not self.history or self.history[-1] is not before)
+            self._hold = HOLD_AFTER_LIKE
+            changes = [f"sounds like: {alike}", *describe(before, new)]
+            self._asked(text or f"songs like {alike}")
         elif changes:
+            if spoken and meaning.action == "play":  # they don't have that song, and are making something instead
+                spoken = None if meaning.replies else "I don't have that one, so I'm making you something."
             if meaning.action != "more_like_this":
                 self._hold = 0
             leaving = self.leave_now
@@ -645,6 +656,33 @@ class Station:
                 self.leave_now = leaving
             self._asked(text or "; ".join(changes))
         return changes, notes, spoken
+
+    def _sound_like(self, meaning: Interpretation, text: str, notes: list[str]) -> str | None:
+        """Make the next songs like one the listener named. Returns its title."""
+        titles = self.song_titles()
+        wanted = meaning.like_song or (meaning.target if meaning.action == "more_like_this" else None)
+        title = song_to_match(text, titles) or wanted and match_title(wanted, titles)
+        if title is None:
+            if meaning.like_song:
+                notes.append(f"I don't know a song called {meaning.like_song[:60]} to go by.")
+            return None
+        if meaning.action is None and song_to_play(text, titles) == title:
+            meaning.action, meaning.target = "play", title
+        elif meaning.action in ("more_like_this", "keep_vibe"):  # that would be about the song that's on
+            meaning.action = None
+        elif meaning.action == "play" and only_compared(text, title):
+            meaning.action = None
+        track = next((t for t in self.tracks().values() if title in (t.title, t.kept)), None)
+        track = track or self._as_track(next(s for s in self.library.everything if s.title == title))
+        old = self.state
+        if meaning.source == "rules":  # "why are you playing me jazz, play songs like that one" isn't a wish for jazz
+            meaning.patch.genre = None
+        if meaning.source == "rules" and not re.search(r"(?i)energetic|more energy", text):  # "the same energy" isn't a wish for more of it
+            meaning.patch.add_moods = [m for m in meaning.patch.add_moods if m != "energetic"]
+        self._switch_to(track.played_as.model_copy(update={"revision": old.revision + 1, "topics": old.topics, "lyric_style": old.lyric_style, "clean_mode": old.clean_mode, "name": "",
+                                                           "exclusions": tuple(dict.fromkeys([*old.exclusions, *track.played_as.exclusions]))}))
+        self._same = (track.played_as, track.arrangement) if track.arrangement else None
+        return title
 
     def _asked(self, what: str) -> None:
         """Remember what the listener is waiting for, to say so when it comes."""
@@ -995,7 +1033,8 @@ class Station:
             p = track.played_as
             saved = self.library.keep(track.path, track.band, track.analysis, title=track.title, genre=p.genre, bpm=p.bpm, key=p.key,
                                       instruments=list(p.instruments), moods=list(p.moods), vocals=p.has_vocals, lyrics=track.lyrics,
-                                      comedy=p.station_type is StationType.unhinged, clean=not problem(track.lyrics, clean=True, lyrics=True))
+                                      comedy=p.station_type is StationType.unhinged, clean=not problem(track.lyrics, clean=True, lyrics=True),
+                                      station=p.model_dump(mode="json"), arrangement=track.arrangement.model_dump() if track.arrangement else {})
             track.kept = saved.title
             self._publish("saved", title=saved.title)
             if track.liked is None:  # nobody keeps a song they don't like
@@ -1032,18 +1071,44 @@ class Station:
         self.next()
         return f"{found}. Here it is.", True
 
-    def queue_up(self, title: str) -> str | None:
-        """Play a song after this one, behind any others lined up the same way. Returns its title."""
+    def alike(self, title: str) -> dict | None:
+        """The page's own "more like this one", for any song."""
+        if title not in self.song_titles():
+            return None
+        meaning = Interpretation(patch=StatePatch(), like_song=title, source="controls")
+        changes, notes, _ = self._act_on(meaning)
+        arrives = self._arrival()
+        self._publish("tuned", changes=changes, notes=notes, arrives=arrives)
+        return {"changes": changes, "notes": notes, "arrives": arrives}
+
+    def reorder(self, ids: list[str]) -> None:
+        """The waiting songs in the listener's own order. Any they left out, as they may have just arrived, go last."""
+        place = {id_: n for n, id_ in enumerate(ids)}
+        self.queue.sort(key=lambda t: place.get(t.id, len(place)))
+        self._publish("buffer", level=len(self.queue))
+        self._wake.set()
+
+    def clear_queue(self) -> int:
+        """Take out what people added. The station's own songs stay."""
+        added = [t for t in self.queue if t.requested]
+        self.queue = [t for t in self.queue if not t.requested]
+        self._publish("buffer", level=len(self.queue))
+        self._tidy()
+        self._wake.set()
+        return len(added)
+
+    def queue_up(self, title: str, first: bool = False, by: tuple[str, str] | None = None) -> str | None:
+        """Play a song after this one, or behind any others lined up the same way. Returns its title."""
         found = match_title(title, self.song_titles())
         if found is None or found == self.now.track.title or self.coming and self.coming["track"].title == found:
             return None
         track = next((t for t in [*self.queue, *self.shelf, *reversed(self.played)] if t.title == found and t.path.exists()), None)
         track = track or self._as_track(next(s for s in self.library.everything if s.title == found))
         for pile in (self.queue, self.shelf, self.played):
-            if track in pile:
-                pile.remove(track)
-        track.requested = True
-        at = next((i for i, t in enumerate(self.queue) if not t.requested), len(self.queue))
+            for same in [t for t in pile if t.id == track.id]:
+                pile.remove(same)
+        track.requested, track.by = True, by
+        at = 0 if first else max((i + 1 for i, t in enumerate(self.queue) if t.requested), default=0)
         self.queue.insert(at, track)
         self._publish("buffer", level=len(self.queue), lined_up=track.title)
         self._wake.set()
@@ -1598,8 +1663,14 @@ class Station:
     def _as_track(self, s: SavedTrack) -> Track:
         played_as = StationState(genre=s.genre, bpm=s.bpm, key=s.key, instruments=tuple(s.instruments), moods=tuple(s.moods),
                                  station_type=StationType.unhinged if s.comedy else StationType.vocal if s.vocals else StationType.instrumental)
+        arrangement = None
+        try:
+            played_as = StationState(**s.station) if s.station else played_as
+            arrangement = Arrangement(**s.arrangement) if s.arrangement else None
+        except ValueError:
+            pass  # saved by another version
         return Track(id=re.sub(r"\W+", "_", Path(s.file).name), title=s.title, path=s.path, analysis=self.library.analysis[s.file], state=played_as,
-                     played_as=played_as, source="saved", lyrics=s.lyrics, band=s.band, kept=s.title if s.kept else None, saved_as=s.file, liked=self.taste.said(s.file))
+                     played_as=played_as, source="saved", lyrics=s.lyrics, band=s.band, kept=s.title if s.kept else None, saved_as=s.file, liked=self.taste.said(s.file), arrangement=arrangement)
 
     # ---- files, events and numbers ----
 

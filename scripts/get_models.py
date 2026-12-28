@@ -1,4 +1,4 @@
-"""Download everything the radio needs, about 5GB. Free, and only needed once. Run it again if it was interrupted.
+"""Download everything the radio needs, about 7GB. Free, and only needed once. Run it again if it was interrupted.
 
     .venv/Scripts/python scripts/get_models.py
 
@@ -40,6 +40,7 @@ CUDA_WHEEL = "d588500dea1bbb55139862456cfb9d869c984ffd408a28f04351a47f19eec3b0"
 CUDA_FILES = ("cublas64_13.dll", "cublasLt64_13.dll")
 MUSIC = "Serveurperso/ACE-Step-1.5-GGUF"
 MUSIC_FILES = {
+    "acestep-v15-sft-Q5_K_M.gguf": "ad8fd75d58c53b3e6a6b23c2660df8f65d96603118a2a5e3c67a744c470efb82",
     "acestep-v15-sftturbo50-Q8_0.gguf": "3fab14cf0d8efa249edf49b6fd0392bac54f1a80514567a5ae4164853339ecb3",
     "Qwen3-Embedding-0.6B-Q8_0.gguf": "972f23255e46adfe744a0eb9a0039f3c63988f65753b0968d776e8b27168c321",
     "vae-BF16.gguf": "0599862ac5d15cd308e1d2e368373aea6c02e25ebd1737ad4a4562a0901b0ef8",

@@ -1,5 +1,6 @@
 import { nameOf, tint, wear } from "./colours.js";
 import * as design from "./design.js";
+import { dragging as sorting, grip, sortable } from "./drag.js";
 import * as live from "./live.js";
 import * as echo from "./echo.js";
 import { Player } from "./player.js";
@@ -81,8 +82,8 @@ function redraw(id, key, build) {
   drawn[id] = key;
   $(id).replaceChildren(...build());
 }
-const iconButton = (label, path, action) => make("button", { className: "round", title: label, onclick: action, ariaLabel: label, innerHTML: `<svg viewBox="0 0 24 24"><path d="${path}"/></svg>` });
-const CROSS = "M6.4 5 5 6.4 10.6 12 5 17.6 6.4 19 12 13.4 17.6 19 19 17.6 13.4 12 19 6.4 17.6 5 12 10.600z", PLAY = "M7 4v16l13-8z", DOTS = "M12 4a2 2 0 1 1 0 4 2 2 0 0 1 0-4zM12 10a2 2 0 1 1 0 4 2 2 0 0 1 0-4zM12 16a2 2 0 1 1 0 4 2 2 0 0 1 0-4z", PAUSE = "M6 4h4.500v16H6zM13.5 4H18v16h-4.500z";
+const iconButton = (label, path, action, also = "") => make("button", { className: `round ${also}`, title: label, onclick: action, ariaLabel: label, innerHTML: `<svg viewBox="0 0 24 24"><path d="${path}"/></svg>` });
+const CROSS = "M6.4 5 5 6.4 10.6 12 5 17.6 6.4 19 12 13.4 17.6 19 19 17.6 13.4 12 19 6.4 17.6 5 12 10.600z", PLAY = "M7 4v16l13-8z", PLUS = "M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z", DOTS = "M12 4a2 2 0 1 1 0 4 2 2 0 0 1 0-4zM12 10a2 2 0 1 1 0 4 2 2 0 0 1 0-4zM12 16a2 2 0 1 1 0 4 2 2 0 0 1 0-4z", PAUSE = "M6 4h4.500v16H6zM13.5 4H18v16h-4.500z";
 
 function show() {
   const t = snap.now.track, s = snap.state;
@@ -191,19 +192,22 @@ function sample(id) { demo.src = `/assets/voice/${id}`; demo.volume = volume(); 
 
 const known = new Set();  // songs already on the list, so only new ones slide in
 function showQueue() {
+  if (sorting()) return;  // not under their finger
   const coming = [...(snap.next ? [{ ...snap.next.track, agreed: true }] : []), ...snap.queue];
-  redraw("queue", [coming.map(q => [q.id, q.requested, q.agreed]), snap.making], () => {
-    const rows = coming.map(q => make("li", { className: known.has(q.id) ? "" : "fresh" }, tint(make("i", { className: "swatch" }), q.genre),
-      make("p", {}, q.title, make("br"), make("small", { textContent: `${clock(q.seconds)} · ${q.agreed ? "Up next" : q.requested ? "You asked for this" : q.genre}` })),
+  redraw("queue", [coming.map(q => [q.id, q.title, q.requested, q.by, q.agreed]), snap.making], () => {
+    const rows = coming.map(q => row(q, make("li", { className: known.has(q.id) ? "" : "fresh" }, ...(q.agreed ? [] : [grip(q.title)]), tint(make("i", { className: "swatch" }), q.genre),
+      make("p", {}, q.title, make("br"), make("small", { textContent: `${clock(q.seconds)} · ${q.agreed ? "Up next" : q.by ? `Added by ${q.by}` : q.requested ? "You added this" : q.genre}` })),
       ...(q.agreed ? [] : [iconButton(`Play ${q.title} now`, PLAY, () => { switchOn(); post("/api/play", { title: q.title }).catch(oops); }),
-                           iconButton(`Remove ${q.title}`, CROSS, () => post("/api/remove", { track_id: q.id }).catch(oops))])));
+                           iconButton(`Remove ${q.title}`, CROSS, () => post("/api/remove", { track_id: q.id }).catch(oops))]))));
     coming.forEach(q => known.add(q.id));
     if (snap.making) rows.push(make("li", { className: "making" }, make("i", { className: "swatch" }), make("p", {}, snap.making, make("br"), make("small", { textContent: "Being made" }))));
     return rows.length ? rows : [make("li", { className: "making dim" }, make("p", { textContent: "Writing the next one" }))];
   });
+  $("clearqueue").hidden = !snap.queue.some(q => q.requested) || document.body.classList.contains("demo");
   $("savedcount").textContent = snap.saved.length || "";
   redraw("saved", snap.saved.map(x => [x.title, x.kept]), () => snap.saved.map(x => make("li", {}, tint(make("i", { className: "swatch" }), x.genre), make("p", {}, x.title, make("br"), make("small", { textContent: x.genre })),
     iconButton(`Play ${x.title} now`, PLAY, () => { switchOn(); post("/api/play", { title: x.title }).catch(oops); }),
+    iconButton(`Add ${x.title} to the queue`, PLUS, () => add(x.title), "add-song"),
     iconButton(`More for ${x.title}`, DOTS, e => songMenu(e.currentTarget, x)))));
   const pair = snap.queue.find(q => q.other);
   redraw("versions", pair?.id ?? "", () => !pair ? [] : [make("div", {}, make("p", { textContent: `Two takes of ${pair.title}. Which should play?` }),
@@ -215,14 +219,26 @@ function showQueue() {
     }))]);
 }
 
-// Everything else that can be done with a saved song
+const row = (q, li) => { if (!q.agreed) li.dataset.id = q.id; return li; };
+const add = (title, first = false) => post("/api/queue", { title, first }).then(() => toast(first ? `${title} plays next` : `${title} is in the queue`), oops);
+sortable($("queue"), async (ids, focus) => {
+  if (ids) await post("/api/order", { ids }).catch(oops);
+  if (snap) { delete drawn.queue; showQueue(); }
+  if (focus) setTimeout(() => $("queue").querySelector(`[data-id="${CSS.escape(focus)}"] .grip`)?.focus(), 80);
+});
+$("clearqueue").onclick = () => post("/api/queue/clear").catch(oops);
+
+// Everything else that can be done with a song
 function songMenu(button, { title, kept }) {
   const menu = $("songmenu"), done = act => () => { menu.hidePopover(); act(); };
   $("menutitle").textContent = title;
-  $("menuqueue").hidden = title === snap.now.track.title;
+  $("menuqueue").hidden = $("menunext").hidden = title === snap.now.track.title;
   $("menurename").hidden = $("menudelete").hidden = !kept;
-  $("menuqueue").onclick = done(() => post("/api/queue", { title }).then(() => toast(`${title} plays after this one`), oops));
+  $("menuqueue").onclick = done(() => add(title));
+  $("menunext").onclick = done(() => add(title, true));
+  $("menualike").onclick = done(() => post("/api/alike", { title }).then(() => toast(`The next songs take after ${title}`), oops));
   $("menudownload").href = `/api/download?title=${encodeURIComponent(title)}`;
+  $("menudownload").download = `${title.replace(/[<>:"/\\|?*]/g, " ").replace(/\s+/g, " ").trim()}.mp3`;
   $("menudownload").onclick = () => { menu.hidePopover(); toast("Getting the file ready"); };
   $("menurename").onclick = done(() => { const name = prompt("A new name for this song", title)?.trim(); if (name && name !== title) post("/api/rename", { title, new: name }).catch(oops); });
   $("menudelete").onclick = done(() => confirm(`Delete ${title} from your saved songs?`) && post("/api/unsave", { title }).catch(oops));
@@ -436,6 +452,7 @@ $("save").onclick = e => {
   const t = snap.now.track;
   t.saved && !document.body.classList.contains("demo") ? songMenu(e.currentTarget, snap.saved.find(x => x.title === t.title) ?? { title: t.title, kept: true }) : post("/api/save", { track_id: t.id }).catch(oops);
 };
+$("more").onclick = e => { const t = snap.now.track; songMenu(e.currentTarget, snap.saved.find(x => x.title === t.title) ?? { title: t.title, kept: false }); };
 $("ready").onclick = e => { e.stopPropagation(); post("/api/play", { title: snap.ready.title }).catch(oops); };
 $("twotakes").onchange = e => post("/api/calibrate", { two_takes: e.target.checked }).catch(oops);
 setUpVolume(v => player.setVolume(v));
