@@ -24,7 +24,18 @@ Those line times used Demucs' singer. With this project's own, tried on one song
 
 ## Still to do
 
-1. Run the engine: memory (aim: 3GB at most), time per song, and how it sounds next to the full radio.
+1. Run the engine on the graphics card. A first run worked as far as it got, but on the processor: NVIDIA's cuBLAS 13 was missing, and `get_models.py` now fetches it. Then measure memory (aim: 3GB at most), time per song, and how it sounds next to the full radio.
 2. Choose the model and steps from that. If the model is too large, shrink it to Q5 or Q6 with `quantize.exe`.
 3. If music plus processor work takes longer than the song plays, make the next song while the last one is being measured.
 4. Try it on a real 3050 Ti laptop.
+
+## No lyrics twice
+
+The owner noticed the same lyrics in different genres. The log agreed: of 436 songs, about a third used one of the 11 stock lyrics, some 16 times. That happened whenever Gemini was overloaded, slow or offline. Gemini also repeated itself: "Floorboards" was written eight times.
+
+- `app/songbook.py` remembers every song made, across restarts, in `data/songbook.json`. A song with a title that was used, or three whole lines in common with an earlier one, is never made. Songs from before it are known by their titles, from the log.
+- Gemini is told the last 60 titles and gets a person, a thing and a turn to start from, out of 20,000 combinations instead of 20. In a test it still wrote "Clean Sheet" twice in nine songs, so the check stays. A repeat goes back once.
+- With enough songs waiting, Gemini writes up to six spare lyrics. They are sung, once each, when it is unavailable. Then come stock lyrics, once each ever. When those are gone too, saved songs play until Gemini is back; without a key, the band plays instrumentals.
+- When the main model is too slow, the second one is asked. Words also wait for the music model to load, instead of being written again every three seconds.
+- "Carry Me Over (Late Mix)" had the words of "Carry Me Over", so it no longer comes with the radio.
+- Two versions of one song in calibration still share their words, on purpose. So do copies the listener keeps.

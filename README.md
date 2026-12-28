@@ -6,18 +6,20 @@ Feedback FM for laptops: the nonstop AI radio with a host you can talk to, meant
 
 ## What you need
 
-- Windows with an NVIDIA graphics card with 4GB, and 5GB of free disk space. Without a card, `--mock` plays synthesizer music.
+- Windows with an NVIDIA graphics card with 4GB, and 6GB of free disk space. Without a card, `--mock` plays synthesizer music.
 - [uv](https://docs.astral.sh/uv/).
-- A free [Gemini key](https://aistudio.google.com/apikey), with billing left off. Without it, the RJ understands simple requests only and the lyrics come from a small stock.
+- A free [Gemini key](https://aistudio.google.com/apikey), with billing left off. Without it, the RJ understands simple requests only and there are lyrics for about 20 songs. After those, the band plays without a singer.
 
 ## Set up
 
 ```
 uv sync
-.venv\Scripts\python scripts\get_models.py    # the music engine, the music model and backup voices: about 4.5GB, once
+.venv\Scripts\python scripts\get_models.py    # the music engine, the music model and backup voices: about 5GB, once
 ```
 
 The music engine is [acestep.cpp](https://github.com/ServeurpersoCom/acestep.cpp). Its author offers the ready-made Windows version on their own site rather than on GitHub, without published fingerprints. The script only accepts the exact files this project was made with, but nobody else has vouched for them. To be independent of that site, build it from its source and put the result in `engine/`.
+
+The script also fetches NVIDIA's own maths library from the Python package index. Without it, the engine would quietly use the processor and be far too slow.
 
 Copy `.env.example` to `.env` and paste in the key.
 

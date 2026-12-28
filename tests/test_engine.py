@@ -141,3 +141,20 @@ def test_lines_that_were_missed_go_next_to_the_others():
 def test_the_model_it_asks_for_is_one_that_gets_downloaded():
     from scripts.get_models import MUSIC_FILES
     assert engine.SETTINGS["synth_model"] in MUSIC_FILES  # the engine wants the whole file name, or it refuses every song
+
+
+def test_nvidias_library_is_unpacked_next_to_the_engine(tmp_path, monkeypatch):
+    import zipfile
+
+    from scripts import get_models
+    asked = []
+
+    def fetch(url, path, expected):
+        asked.append(expected)
+        with zipfile.ZipFile(path, "w") as z:
+            for name in get_models.CUDA_FILES:
+                z.writestr(f"nvidia/cu13/bin/x86_64/{name}", name)
+    monkeypatch.setattr(get_models, "fetch", fetch)
+    get_models.fetch_cuda(tmp_path)
+    get_models.fetch_cuda(tmp_path)  # already there
+    assert asked == [get_models.CUDA_WHEEL] and {f.name: f.read_text() for f in tmp_path.iterdir()} == {n: n for n in get_models.CUDA_FILES}

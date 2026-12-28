@@ -27,6 +27,7 @@ from .mock_language import CHATS
 
 URL = "https://generativelanguage.googleapis.com/v1beta/interactions"
 REST_S = 60          # after a rate limit, use the rule parser for this long before asking again
+PATIENT_S = 20       # with at least this long to answer, there is time to ask the other model as well
 REPLY_LIMIT_S = 8.0  # nobody waits longer than this for a radio host
 BACKUP_MODEL = "gemini-3.1-flash-lite"
 MAX_CLICHES = 2
@@ -168,8 +169,12 @@ class Gemini:
             raise RateLimited("Gemini is resting after a rate limit")
         r = None
         if time.monotonic() >= self._spent_until:
-            r = await self._post(self.model, system, message, schema, max_tokens, limit_s, thinking)
-            if r.status_code == 429:
+            try:
+                r = await self._post(self.model, system, message, schema, max_tokens, limit_s, thinking)
+            except ProviderError:
+                if limit_s < PATIENT_S:
+                    raise
+            if r is not None and r.status_code == 429:
                 self._spent_until = time.monotonic() + REST_S
         if r is None or r.status_code in (429, 500, 503):  # "overloaded" happens daily on the free tier, but rarely to both models. Each has a free limit of its own
             r = await self._post(BACKUP_MODEL, system, message, schema, max_tokens, limit_s, thinking)
@@ -245,7 +250,7 @@ class Gemini:
         size = ("One verse of 4 lines and a chorus of 4, repeated. About 12 sung lines in all." if short else
                 "Verses of 8 rapped lines, choruses of 4. About 30 lines in all." if rapped else "Verses of 4 to 6 lines, choruses of 4, a bridge of 2 or 3. About 24 to 28 lines in all.")
         ask = [f"Write a {in_words(state)} song{', one style that truly mixes the two, not first one and then the other' if state.blend else ''}. Mood: {', '.join(state.moods)}. {size}",
-               f"It is about: {topic}" if topic else f"Choose your own subject. Somewhere to start, if useful: {rng.choice(STARTS)}."]
+               f"It is about: {topic}" if topic else f"Choose your own subject. To push you somewhere new: {rng.choice(PEOPLE)}, {rng.choice(STARTS)}, {rng.choice(TURNS)}. Use one, two or all of them, or what they lead you to."]
         if state.lyric_style:
             ask.append(f"The listener wants: {'; '.join(state.lyric_style)}.")
         if state.sound:
@@ -267,7 +272,7 @@ class Gemini:
         if state.clean_mode:
             ask.append("Keep it clean: no swearing, drink, drugs or sex.")
         if avoid:
-            ask.append(f"Don't reuse these titles or their ideas: {', '.join(avoid)}.")
+            ask.append(f"These songs exist already. Write one with another title, another subject, other images and other words: {', '.join(avoid)}.")
         system = SONGWRITER.format(tags=tags) + (COMEDY if comedy else "")
         why, wrong = "", []
         for _ in range(2):  # one chance to fix what's wrong
@@ -308,7 +313,16 @@ class Gemini:
 STARTS = ["a lift home in somebody else's car", "the last night in a flat", "a phone left on a train", "a wedding you were late for", "a shop that is closing down",
           "learning to swim as an adult", "a neighbour's piano", "a shift that never ends", "a dog that likes your ex better", "packing for the wrong weather",
           "a voicemail you kept", "the one good summer", "an argument about a map", "a bus route you know by heart", "a birthday with two people at it",
-          "teaching your dad to text", "a coat in a second-hand shop", "being the last one dancing", "money you owe a friend", "a door that sticks"]
+          "teaching your dad to text", "a coat in a second-hand shop", "being the last one dancing", "money you owe a friend", "a door that sticks",
+          "a tent in the garden", "a power cut", "the queue at the chemist", "a fence that needs painting", "a ferry in bad weather", "a school reunion", "a borrowed suit",
+          "a car that only starts downhill", "an empty swimming pool", "a market at closing time", "a letter for the last tenant", "a hospital car park", "a haircut gone wrong",
+          "the night bus", "a garden that got out of hand", "a job interview", "a broken lift", "a football pitch in the rain", "a recipe with one word missing", "a train that skipped the stop"]
+PEOPLE = ["two sisters", "a night nurse", "somebody who just quit", "an old couple", "a kid on the way home", "a lorry driver", "best friends who don't talk any more", "a new father", "somebody back in town",
+          "a landlady", "the best man", "a bad liar", "a waiter on the last shift", "two people who only text", "a grandmother with a plan", "somebody who never dances", "a rival", "the one who stayed",
+          "a crew on a roof", "a stranger with the same name", "neighbours through a thin wall", "somebody newly in love", "a goalkeeper", "a widower", "a band that nearly made it"]
+TURNS = ["and it turns out well", "and nobody says it out loud", "told as a boast", "told as an apology", "with one thing left unsaid until the bridge", "and the joke is on the singer", "sung to somebody who isn't there",
+         "as a set of instructions", "with a promise that gets kept", "over one single minute", "ten years later", "as a dare", "as a thank-you", "and it starts all over again", "with a small act of revenge",
+         "as an invitation", "told backwards", "and they do it anyway", "as good advice, ignored", "and it's better than the plan was"]
 
 
 REPLY = "One or two sentences, under thirty-five words in total."

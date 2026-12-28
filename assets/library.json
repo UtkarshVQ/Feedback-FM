@@ -184,24 +184,6 @@
    "lyrics": "[Intro]\n\n[Verse 1]\nStreetlights bend on the water\nRain in the morning air\nI was a stone, I was sinking\nYou were already there\n\n[Build]\nHold on, hold on\nI can feel the tide\n\n[Chorus]\nCarry me over, carry me through\nAll of the rivers are running to you\nLighter than air now, nothing to lose\nCarry me over, carry me through\n\n[Instrumental Break]\n\n[Verse 2]\nMiles of night behind us\nSky going silver and wide\nEverything heavy is falling\nOff at the turn of the tide\n\n[Build]\nHold on, hold on\nI can feel the tide\n\n[Chorus]\nCarry me over, carry me through\nAll of the rivers are running to you\nLighter than air now, nothing to lose\nCarry me over, carry me through\n\n[Outro]"
   },
   {
-   "file": "fallback/dnb_b.mp3",
-   "band_file": "fallback/dnb_b.band.ogg",
-   "title": "Carry Me Over (Late Mix)",
-   "seconds": 133.49,
-   "genre": "drum and bass",
-   "bpm": 174,
-   "key": "F minor",
-   "instruments": [
-    "synth pads",
-    "electric piano",
-    "synth bass",
-    "drums"
-   ],
-   "vocals": true,
-   "comedy": false,
-   "lyrics": "[Intro]\n\n[Verse 1]\nStreetlights bend on the water\nRain in the morning air\nI was a stone, I was sinking\nYou were already there\n\n[Build]\nHold on, hold on\nI can feel the tide\n\n[Chorus]\nCarry me over, carry me through\nAll of the rivers are running to you\nLighter than air now, nothing to lose\nCarry me over, carry me through\n\n[Instrumental Break]\n\n[Verse 2]\nMiles of night behind us\nSky going silver and wide\nEverything heavy is falling\nOff at the turn of the tide\n\n[Build]\nHold on, hold on\nI can feel the tide\n\n[Chorus]\nCarry me over, carry me through\nAll of the rivers are running to you\nLighter than air now, nothing to lose\nCarry me over, carry me through\n\n[Outro]"
-  },
-  {
    "file": "fallback/rock.mp3",
    "band_file": "fallback/rock.band.ogg",
    "title": "Last Exit Open",

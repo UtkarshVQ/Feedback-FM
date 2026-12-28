@@ -1,12 +1,14 @@
-"""Download everything the radio needs, about 4.5GB. Free, and only needed once. Run it again if it was interrupted.
+"""Download everything the radio needs, about 5GB. Free, and only needed once. Run it again if it was interrupted.
 
     .venv/Scripts/python scripts/get_models.py
 
 Every file is checked against the fingerprint of the one this project was made with. One that differs is thrown away, not run.
 """
 import hashlib
+import shutil
 import sys
 import urllib.request
+import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -32,6 +34,10 @@ ENGINE_FILES = {
     "ggml-cuda.dll": "f2a5ae8690bfca397cfe279e21cc33d89acc3f39ef704a095fd0d967db3caf7b",
     "ggml.dll": "53270835b2c3fded44a3ee468953fce77e9abcecbeacdb29b44210fafd71178c",
 }
+# NVIDIA's own maths library, from the Python package index. Without it the engine says nothing and uses the processor, which is far too slow
+CUDA = "https://files.pythonhosted.org/packages/a9/c8/1cffcc871945b15f841dc38b0667cc9c47581e355765f6a334e5718bdf5f/nvidia_cublas-13.11.0.59-py3-none-win_amd64.whl"
+CUDA_WHEEL = "d588500dea1bbb55139862456cfb9d869c984ffd408a28f04351a47f19eec3b0"
+CUDA_FILES = ("cublas64_13.dll", "cublasLt64_13.dll")
 MUSIC = "Serveurperso/ACE-Step-1.5-GGUF"
 MUSIC_FILES = {
     "acestep-v15-sftturbo50-Q8_0.gguf": "3fab14cf0d8efa249edf49b6fd0392bac54f1a80514567a5ae4164853339ecb3",
@@ -64,6 +70,20 @@ def fetch(url: str, path: Path, expected: str | None = None) -> None:
     part.replace(path)
 
 
+def fetch_cuda(folder: Path) -> None:
+    if all((folder / name).exists() for name in CUDA_FILES):
+        return
+    wheel = folder / "cublas.whl"
+    fetch(CUDA, wheel, CUDA_WHEEL)
+    with zipfile.ZipFile(wheel) as z:
+        for name in CUDA_FILES:
+            part = folder / (name + ".part")
+            with z.open(f"nvidia/cu13/bin/x86_64/{name}") as a, open(part, "wb") as b:
+                shutil.copyfileobj(a, b)
+            part.replace(folder / name)
+    wheel.unlink()
+
+
 def fetch_music(folder: Path) -> None:
     from huggingface_hub import hf_hub_download
     for name, expected in MUSIC_FILES.items():
@@ -76,6 +96,7 @@ def fetch_music(folder: Path) -> None:
 if __name__ == "__main__":
     for name, expected in ENGINE_FILES.items():
         fetch(ENGINE + name, ROOT / "engine" / name, expected)
+    fetch_cuda(ROOT / "engine")
     fetch_music(ROOT / "models" / "music")
     fetch(unmix.SOURCE, unmix.MODEL, SINGER)
     for path in FILES:
