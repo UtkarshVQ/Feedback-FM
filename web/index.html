@@ -87,8 +87,8 @@
         <button class="round thumb" data-like="yes" aria-pressed="false" aria-label="I like this" title="I like this: play more like it"><svg viewBox="0 0 24 24"><path d="M3 10.5h4V21H3zM8.5 20V10.2L12.4 3c1.5 0 2.6 1.2 2.3 2.8L14 9.5h5.2c1.3 0 2.2 1.2 1.9 2.4l-1.7 7A2.2 2.2 0 0 1 17.3 20.6H10.5z"/></svg></button>
       </div>
   <div class="levels" id="levels">
-    <label class="volume" title="Volume"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path class="line" d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/></svg>
-    <input id="volume" type="range" min="0" max="1" step="0.01" value="0.9" aria-label="Volume"></label>
+    <div class="volume"><button type="button" id="mute" aria-label="Mute" aria-pressed="false" title="Mute"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path class="line waves" d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/><path class="line cross" d="M16.5 9.5l5 5M21.5 9.5l-5 5"/></svg></button>
+    <input id="volume" type="range" min="0" max="1" step="0.01" value="0.9" aria-label="Volume"></div>
     <div class="fade"><button type="button" id="fadeon" role="switch" aria-checked="true" title="Songs run into each other">Crossfade <i></i></button><input id="crossfade" type="range" min="1" max="12" step="1" value="4" aria-label="Crossfade, seconds"><output id="fadefor">4s</output></div>
   </div>
 </section>

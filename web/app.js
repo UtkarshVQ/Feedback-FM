@@ -4,6 +4,7 @@ import * as live from "./live.js";
 import * as echo from "./echo.js";
 import { Player } from "./player.js";
 import { Talk } from "./talk.js";
+import { setUp as setUpVolume, volume } from "./volume.js";
 import { drawWave } from "./wave.js";
 import * as stations from "./stations.js";
 import * as words from "./words.js";
@@ -184,9 +185,9 @@ function showHosts() {
   }));
 }
 const demo = new Audio();
-demo.onended = demo.onpause = () => player.setVolume(+$("volume").value);
+demo.onended = demo.onpause = () => player.setVolume(volume());
 function recast(host, change, voice) { post("/api/voice", { host, ...change }).then(() => sample(voice), oops); }  // and hear them say something
-function sample(id) { demo.src = `/assets/voice/${id}`; demo.volume = +$("volume").value; player.setVolume(.08); demo.play(); }
+function sample(id) { demo.src = `/assets/voice/${id}`; demo.volume = volume(); player.setVolume(.08); demo.play(); }
 
 const known = new Set();  // songs already on the list, so only new ones slide in
 function showQueue() {
@@ -209,7 +210,7 @@ function showQueue() {
     ...[["a", pair.url], ["b", pair.other.url]].map(([choice, url]) => {
       const audio = make("audio", { controls: true, preload: "none", src: url });
       audio.onplay = () => { player.setVolume(.08); document.querySelectorAll("audio").forEach(a => a !== audio && a.pause()); };
-      audio.onpause = () => player.setVolume(+$("volume").value);
+      audio.onpause = () => player.setVolume(volume());
       return make("div", { className: "version" }, audio, make("button", { textContent: "Pick this", onclick: () => { audio.pause(); post("/api/rate", { track_id: pair.id, choice }).then(() => toast("Noted"), oops); } }));
     }))]);
 }
@@ -375,7 +376,7 @@ async function switchOn() {
   on = true;
   document.querySelector(".host").classList.remove("off");
   await player.switchOn();
-  player.setVolume(+$("volume").value);
+  player.setVolume(volume());
   if (snap) { follow(); showPlay(); }
   return true;
 }
@@ -437,8 +438,7 @@ $("save").onclick = e => {
 };
 $("ready").onclick = e => { e.stopPropagation(); post("/api/play", { title: snap.ready.title }).catch(oops); };
 $("twotakes").onchange = e => post("/api/calibrate", { two_takes: e.target.checked }).catch(oops);
-$("volume").value = localStorage.volume ?? .9;
-$("volume").oninput = e => { player.setVolume(+e.target.value); localStorage.volume = e.target.value; };
+setUpVolume(v => player.setVolume(v));
 $("say").onsubmit = e => { e.preventDefault(); const text = $("text").value.trim(); if (text) { say(text); $("text").value = ""; } };
 $("addtopic").onsubmit = e => { e.preventDefault(); const text = $("topic").value.trim(); if (text) { tune({ add_topics: [text] }); $("topic").value = ""; } };
 $("clean").onchange = e => tune({ clean_mode: e.target.checked });

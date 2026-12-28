@@ -3,6 +3,7 @@
 import { nameOf, nearest, wear } from "./colours.js";
 import * as echo from "./echo.js";
 import { Player } from "./player.js";
+import { setUp as setUpVolume, volume } from "./volume.js";
 import { drawWave } from "./wave.js";
 import * as words from "./words.js";
 
@@ -106,7 +107,7 @@ $("play").onclick = async () => {
   $("play").ariaLabel = $("play").title = on ? "Stop" : "Listen";
   if (on) {
     if (!player.ctx) await player.switchOn();
-    player.setVolume(+$("volume").value);
+    player.setVolume(volume());
     agreed = "";
     follow();
   } else { player.hush(); player.setVolume(0); player.keepOnly([]); }
@@ -114,8 +115,7 @@ $("play").onclick = async () => {
   turning = false;
 };
 $("begin").onclick = e => { e.stopPropagation(); $("play").click(); };
-$("volume").value = localStorage.volume ?? .9;
-$("volume").oninput = e => { if (on) player.setVolume(+e.target.value); localStorage.volume = e.target.value; };
+setUpVolume(v => { if (on) player.setVolume(v); });
 $("say").onsubmit = e => {
   e.preventDefault();
   const ask = $("text").value.trim();

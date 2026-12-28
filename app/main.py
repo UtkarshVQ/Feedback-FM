@@ -171,7 +171,10 @@ def create_app(station: Station | None = None, ears: Ears | None = None, tunnel:
     async def same_site_only(request: Request, call_next):
         if not from_here(request.headers.get("origin")):
             return JSONResponse({"detail": "not allowed"}, 403)
-        return await call_next(request)
+        response = await call_next(request)
+        if not request.url.path.startswith("/audio/"):
+            response.headers.setdefault("Cache-Control", "no-cache")  # or browsers go on showing the page as it was before an update
+        return response
 
     def snapshot() -> dict:
         return {**app.state.station.snapshot(), "broadcast": app.state.broadcast.public()}

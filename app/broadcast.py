@@ -24,7 +24,7 @@ from .station import Station
 from .tunnel import NoTunnel, Tunnel
 
 WEB = Path(__file__).resolve().parent.parent / "web"
-FILES = {"": "listen.html"} | {n: n for n in ("listen.js", "listen.css", "style.css", "player.js", "echo.js", "colours.js", "words.js", "wave.js", "fonts/anybody.woff2")}
+FILES = {"": "listen.html"} | {n: n for n in ("listen.js", "listen.css", "style.css", "player.js", "echo.js", "colours.js", "words.js", "wave.js", "volume.js", "fonts/anybody.woff2")}
 MOST, MOST_PER_ADDRESS = 40, 8
 ASK_EVERY_S = 20
 MESSAGES = (10, 20)       # this many seconds, this many messages: more is no person typing

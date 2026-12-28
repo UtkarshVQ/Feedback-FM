@@ -28,6 +28,7 @@ def client(tmp_path):
 
 def test_page_state_audio_and_messages(client):
     assert 'id="play"' in client.get("/").text
+    assert all(client.get(p).headers["cache-control"] == "no-cache" for p in ("/", "/app.js", "/style.css"))  # an update shows up at once
     now = client.get("/api/state").json()["now"]["track"]
     assert client.get(now["url"]).content[:3] in (b"ID3", b"\xff\xfb\x94") or client.get(now["url"]).status_code == 200
     reply = client.post("/api/say", json={"text": "switch to metal"}).json()
