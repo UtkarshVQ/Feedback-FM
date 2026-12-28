@@ -1,8 +1,10 @@
 import { nameOf, tint, wear } from "./colours.js";
 import * as design from "./design.js";
+import * as live from "./live.js";
 import * as echo from "./echo.js";
 import { Player } from "./player.js";
 import { Talk } from "./talk.js";
+import { drawWave } from "./wave.js";
 import * as stations from "./stations.js";
 import * as words from "./words.js";
 
@@ -115,6 +117,7 @@ function show() {
   showHosts();
   showQueue();
   showStation(s);
+  live.show(snap.broadcast);
   $("undo").disabled = !snap.can_undo;
   $("keep").classList.toggle("on", snap.holding);
   showStatus();
@@ -251,33 +254,16 @@ function showStation(s) {
 
 // The song as a row of bars. Quiet and even until it has loaded.
 let peaks = null;
-const canvas = $("wave"), pen = canvas.getContext("2d");
 async function drawSong() {
   const id = snap.now.track.id;
   if (on && !peaks) { const found = await player.peaks(id, 110).catch(() => null); if (snap.now.track.id === id) peaks = found; }
 }
-function drawWave(part) {
-  const w = canvas.clientWidth * devicePixelRatio, h = canvas.clientHeight * devicePixelRatio, n = 110, step = w / n, style = getComputedStyle(canvas);
-  const ahead = style.getPropertyValue("--ahead"), played = pen.createLinearGradient(0, 0, w, 0);
-  played.addColorStop(0, style.getPropertyValue("--accent"));
-  played.addColorStop(1, style.getPropertyValue("--accent2"));
-  if (canvas.width !== Math.trunc(w) || canvas.height !== Math.trunc(h)) { canvas.width = w; canvas.height = h; }
-  pen.clearRect(0, 0, w, h);
-  for (let i = 0; i < n; i++) {
-    const tall = Math.max(.06, peaks ? peaks[i] ** 1.3 : .12) * h * .94;
-    pen.fillStyle = i / n < part ? played : ahead;
-    pen.beginPath();
-    pen.roundRect(i * step + step * .2, (h - tall) / 2, step * .6, tall, step * .3);
-    pen.fill();
-  }
-}
-
 setInterval(() => {
   if (!snap) return;
   const { track, began, in_at } = snap.now, now = (snap.paused ? snap.time : Date.now() / 1000 + player.skew);
   const at = Math.min(track.seconds, in_at + Math.max(0, now - began));
   if (!dragging) { $("seek").value = at; $("at").textContent = clock(at); }
-  drawWave((dragging ? +$("seek").value : at) / track.seconds);
+  drawWave($("wave"), peaks, (dragging ? +$("seek").value : at) / track.seconds);
   words.follow(at);
   echo.follow(at);
   showStatus();
@@ -433,6 +419,7 @@ echo.start(player);
 stations.setUp({ post, tune: async change => { await switchOn(); return tune(change); }, pick: name => { switchOn(); post("/api/station", { name }).catch(oops); }, toast }).then(() => { if (snap) show(); });
 words.setUp(position => post("/api/seek", { track_id: snap.now.track.id, position }).catch(oops));
 design.setUp({ post, toast, switchOn });
+live.setUp({ post, toast });
 $("opendesign").onclick = () => design.openDesign(snap.state, snap.stations);
 $("newstation").onclick = () => design.openDesign({ ...snap.state, name: snap.state.name || snap.state.genre === "for you" ? "" : stations.title(snap.state) }, snap.stations);
 $("keepedits").onclick = () => post("/api/design", { ...snap.state, save: true }).then(() => toast(`Saved ${snap.state.name}`), oops);

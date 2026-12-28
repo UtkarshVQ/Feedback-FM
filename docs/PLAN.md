@@ -215,3 +215,19 @@ The owner preferred the look of the black disc, wanted instruments to colour the
 - **More genres** (`app/own.py`, `assets/styles.json`): ACE-Step ships 178,571 descriptions of the music it was trained on. `scripts/build_styles.py` counts the separate styles in them, keeps those in at least ten, merges spellings and leaves out words that aren't styles, such as moods and nationalities. That makes about 1,300 genres, and 32 instruments mentioned at least eight times. This shows that the model has met them, **not that it plays them well**: nobody has listened to them yet. Instruments are hardly ever named in those descriptions, so they are the weaker half.
 - **A new genre** needs a tempo, key, band, sound and voice. Gemini describes it once and `described` checks the answer. Taking one off the mixer only hides it, because old songs and stations may still need it.
 - **Crossfade** is a small switch under the volume, and its slider shows only while it is on.
+
+### Going live, with requests
+The owner wanted others to tune in and send requests, summed up by an AI, approved by hand or automatically, and safe from manipulation.
+
+- **A server of their own** (`app/broadcast.py`), on a random local port, only while live. It has the page, the sounds it has told them about, and a socket that takes one kind of message. The controls aren't blocked there, they don't exist. What listeners are told is picked field by field, so something new in the station's state isn't shared by accident.
+- **The link** is a Cloudflare quick tunnel (`app/tunnel.py`), with a fixed version of their program that is checked before use. A new link doesn't exist for its first 15 to 60 seconds, and whoever asks too early is told so for another minute, even by public name servers. So the radio asks the servers the name comes from, and shows the link once it works.
+- **Requests** (`app/callers.py`) are read one at a time by a Gemini call with no tools and no knowledge of the station, which fills in a form. Code checks the form against the lists, counts, and writes the summary. An AI summary of all requests together would let one of them speak for the rest. So the worst a clever request can do is choose a genre.
+- **The topic** is the one free field: up to seven plain words that the listener used. It goes on air automatically only if Gemini saw nothing wrong with it. When rules had to read it instead, it waits for the owner.
+- **Limits**: one vote per listener and three per address, a request every 20 seconds, 40 listeners. Gemini reads at most 6 requests a minute and 40 an hour, because the RJ and the songwriter share its free limit. Rules read the rest.
+- **Checked** over a real link: page, socket, song and request. Of 13 odd requests to the real Gemini, the six that gave orders, advertised or insulted all came back empty, as did one that named a person.
+
+### Not built: humming
+ACE-Step's cover mode keeps the melody of a recording and changes the style and the words. It is made for finished songs, and nothing found shows it working with a bare hum. It needs a listening test with real hums first.
+
+### Smaller computers
+Not tried here. ACE-Step has a setting for 4GB cards: the turbo model, no planner, INT8, moved in and out of memory, songs of up to 3 minutes. We left turbo because it needed the planner to follow the description. In a browser, others have it running with a download of about 8GB.

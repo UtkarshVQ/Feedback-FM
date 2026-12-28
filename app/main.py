@@ -1,6 +1,6 @@
 """The web server: the player page, its live updates, and what the listener sends.
 
-Only this computer can reach it. Start it with scripts/start.py.
+Only this computer can reach it. Other people, if invited, get a separate one: see broadcast.py. Start it with scripts/start.py.
 """
 
 import asyncio
@@ -18,6 +18,7 @@ from pydantic import BaseModel, Field
 from . import blind, config
 from . import hosts as cast
 from .audio import as_mp3
+from .broadcast import Broadcast
 from .ears import MAX_S, RATE, Ears, is_silent
 from .genres import ALWAYS_AROUND, FOR_YOU, GENRES, HIT_OR_MISS, INSTRUMENT_GROUPS, INSTRUMENTS, MOODS, NEAREST, PUT_AWAY
 from .models import MAX_BPM, MIN_BPM, Singer, StatePatch, StationState, StationType
@@ -25,6 +26,7 @@ from .state import MAX_INSTRUMENTS, MAX_MOODS
 from .own import INSTRUMENTS_WE_CAN_ADD, STYLES
 from .station import EVERYTHING, Station
 from .transitions import LONGEST_FADE_S
+from .tunnel import Tunnel
 
 ROOT = Path(__file__).resolve().parent.parent
 WEB, ASSETS = ROOT / "web", ROOT / "assets"
@@ -125,6 +127,15 @@ class Hosts(BaseModel):
     styles: dict[Literal["rakim", "luna"], Literal["dry", "lively"]] = {}
 
 
+class Switch(BaseModel):
+    on: bool
+
+
+class OneOrAll(BaseModel):
+    """One listener's request, or everybody's together."""
+    id: str | None = Field(None, max_length=20)
+
+
 class Rating(BaseModel):
     track_id: str
     choice: Literal["a", "b"]
@@ -135,14 +146,16 @@ def from_here(origin: str | None) -> bool:
     return origin is None or urlparse(origin).hostname in LOCAL
 
 
-def create_app(station: Station | None = None, ears: Ears | None = None) -> FastAPI:
+def create_app(station: Station | None = None, ears: Ears | None = None, tunnel: Tunnel | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         app.state.station = station or Station(config.load_providers(), state=EVERYTHING)
         app.state.ears = ears or Ears()
+        app.state.broadcast = Broadcast(app.state.station, tunnel)
         await app.state.station.start()
         get_ears_ready()
         yield
+        await app.state.broadcast.stop()
         await app.state.station.stop()
 
     def get_ears_ready():
@@ -160,9 +173,12 @@ def create_app(station: Station | None = None, ears: Ears | None = None) -> Fast
             return JSONResponse({"detail": "not allowed"}, 403)
         return await call_next(request)
 
+    def snapshot() -> dict:
+        return {**app.state.station.snapshot(), "broadcast": app.state.broadcast.public()}
+
     @app.get("/api/state")
     async def state():
-        return app.state.station.snapshot()
+        return snapshot()
 
     @app.post("/api/say")
     async def say(message: Message):
@@ -371,6 +387,32 @@ def create_app(station: Station | None = None, ears: Ears | None = None) -> Fast
         app.state.station.set_hosts(want.names, want.styles)
         return {"ok": True}
 
+    @app.post("/api/live")
+    async def go_live(want: Switch):
+        """Let others listen through a link, or stop that."""
+        await (app.state.broadcast.go_live() if want.on else app.state.broadcast.stop())
+        if want.on and app.state.broadcast.trouble:
+            raise HTTPException(503, app.state.broadcast.trouble)
+        return {"ok": True}
+
+    @app.post("/api/requests/accept")
+    async def accept(which: OneOrAll):
+        result = app.state.broadcast.accept(which.id)
+        if result is None:
+            raise HTTPException(404, "nobody is asking for that any more")
+        return result
+
+    @app.post("/api/requests/dismiss")
+    async def dismiss(which: OneOrAll):
+        if not app.state.broadcast.dismiss(which.id):
+            raise HTTPException(404, "that one is gone already")
+        return {"ok": True}
+
+    @app.post("/api/requests/auto")
+    async def auto(want: Switch):
+        app.state.broadcast.set_auto(want.on)
+        return {"ok": True}
+
     @app.get("/audio/{audio_id}")
     async def audio(audio_id: str):
         path = app.state.station.audio_file(audio_id)
@@ -395,14 +437,14 @@ def create_app(station: Station | None = None, ears: Ears | None = None) -> Fast
         events = radio.subscribe()
 
         async def send():
-            await ws.send_json(radio.snapshot())
+            await ws.send_json(snapshot())
             while True:
                 event = await events.get()
                 await ws.send_json(event)
                 if events.empty() and event["kind"] not in ("speech", "caption"):
                     if not radio.is_listening(events):
                         return  # fell too far behind: the page will reconnect
-                    await ws.send_json(radio.snapshot())  # keep the numbers on the page fresh
+                    await ws.send_json(snapshot())  # keep the numbers on the page fresh
 
         async def until_closed():
             while (await ws.receive())["type"] != "websocket.disconnect":

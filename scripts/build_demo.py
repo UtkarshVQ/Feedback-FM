@@ -37,6 +37,8 @@ def build(out: Path, recording: Path = ROOT / "demo" / "recording") -> None:
         shutil.rmtree(out)
     shutil.copytree(recording, out)
     for script in (ROOT / "web").glob("*.js"):
+        if script.name == "listen.js":  # that page needs a radio behind it
+            continue
         shutil.copy(script, out / script.name)
     shutil.copytree(ROOT / "web" / "fonts", out / "fonts")
     shutil.copy(ROOT / "demo" / "demo.js", out / "demo.js")

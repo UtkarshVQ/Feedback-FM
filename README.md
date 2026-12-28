@@ -7,6 +7,8 @@ A nonstop radio station that writes and plays its own songs, with a host you can
 - **It learns.** Use the thumbs and it leans towards what you like, without you having to describe it.
 - **A mixer instead of a list**: put any five genres or instruments together, add your own from about 1,300 more, and save the mixes you like.
 
+- **Go live**: share a link, and others listen along and send in requests.
+
 Want to hear it first? The [demo](#the-demo) is a recorded evening that runs in any browser.
 
 ## What you need
@@ -47,6 +49,15 @@ Open http://127.0.0.1:8000 and press play. Saved songs play for the first minute
 - **Settings** has a dark and a light look. **Calibration** there makes songs in two versions and asks which is better, to teach the radio your taste. It is off unless you want it.
 - **Click the RJ's name** for who is on air, their voice and accent, answers in writing only, or no RJ at all.
 
+### Go live
+
+**Go live**, at the top, gives you a link after up to a minute. Whoever has it hears the music and the RJs at the same moment as you, with the lyrics, and can send in requests. It is a free Cloudflare quick tunnel: no account, nothing to set up. The first time, it downloads Cloudflare's own program (56MB) into `models/`.
+
+- **They hear** the songs and everything the RJs say out loud, including their answers to you. **They don't get** your voice, what you type, your saved songs or any controls: their page has a small server of its own, where those don't exist.
+- **Requests** are added together, one vote each: "7 listeners. Most asked for: jazz (3), soul (2)." **Play this** puts that on air, **Not now** clears it, and **One by one** lets you choose. Or let them go on air by themselves, at most one change at a time.
+- **Nobody can talk the radio into anything else.** A request can only choose a genre, tempo, mood, instrument, kind of song and a few plain words to sing about. Anything you've ruled out stays out. Songs about people, adverts and orders are dropped. What a song is about is judged by an AI, so a rude one can slip through now and then: leave the switch for automatic requests off if that matters.
+- Your PC has to stay on, and the link is new every time. There is room for 40 listeners, each using about 0.2 Mbit/s of your upload. Cloudflare means these links for trying things out, so they come without promises.
+
 ### Instruments
 
 The music model treats instruments as suggestions, so each song is built around one of the unusual ones on your list, which opens the song and plays a solo. They take turns. The radio listens to the result, and if the instrument is missing it makes the song once more. Put one **in front** to have it in every song. Names are loose: "synth" is any kind of synth, and you can type one that isn't listed. Some rarely come through: see [the measurements](docs/PLAN.md#instruments).
@@ -55,7 +66,9 @@ The music model treats instruments as suggestions, so each song is built around 
 
 Songs, thumbs and stations stay here. Sent to Google's Gemini: what you type, **the sound of your voice while you hold the button**, the station's settings, the names of your songs, the recent conversation and the summary of what you like. On the free tier, Google may use it to improve its products. To keep your voice here, put `LIVE=off` in `.env`, or set the RJ to writing or off: speech is then turned into text on this computer.
 
-The radio only answers to this computer. Keys stay in `.env` and never reach the browser. Old songs are deleted automatically; saved ones never are.
+While you're live, listeners' requests go to Gemini too, without anything about who sent them, and Cloudflare carries the sound.
+
+Apart from the listeners' page while you're live, the radio only answers to this computer. Keys stay in `.env` and never reach the browser. Old songs are deleted automatically; saved ones never are.
 
 ## The demo
 
@@ -80,6 +93,8 @@ browser  <──>  app/main.py  ──>  app/station.py ──> Gemini: understa
 ```
 
 `station.py` keeps three songs ready and owns the clock. A request changes the station's settings, drops the songs that no longer fit and makes a new one. `arrange.py` decides how the band plays each song and `prompts.py` puts that into words for the music model. Whenever something fails, something simpler takes over: rules for Gemini, local voices for the live one, saved songs for new ones. [docs/PLAN.md](docs/PLAN.md) has every decision and why.
+
+`broadcast.py` is the listeners' own server, `callers.py` reads their requests and `tunnel.py` gets the link.
 
 ## Where things are
 

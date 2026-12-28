@@ -1,0 +1,5 @@
+/* The listeners' page: the stage and the player, on top of style.css */
+.listen.app { grid-template-rows: auto minmax(0, 1fr) auto } .listen.app > main { grid-area: 2 / 1; grid-template: minmax(0, 1fr) / minmax(0, 1fr); max-width: 1200px } .listen .host { grid-area: 1 / 1 }
+.listen .wave { cursor: default } #count { font-size: .92rem; padding: 6px 14px; background: var(--raised); border: 1px solid var(--edge) } #count.quietly { opacity: .8 }
+#answer { font-size: .92rem; min-height: 1.5em } #answer.good { color: var(--lit) }
+@media (max-width: 899px) { .listen .levels { display: none } .listen .deck { justify-content: center } .listen #sheet { padding: 0 10px } .listen .song { min-width: 0 } #answer { text-align: center; font-size: .86rem } }

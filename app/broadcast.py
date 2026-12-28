@@ -1,0 +1,338 @@
+"""Going live: other people listen along through a link, and send in requests.
+
+They get a server of their own. It has the listeners' page, the sound that is on air, and one thing they can send: a request.
+Nothing that controls the radio exists there, so there is nothing to find. What they are told is picked field by field below.
+"""
+
+import asyncio
+import json
+import time
+import uuid
+from collections import OrderedDict, deque
+from contextlib import contextmanager
+from pathlib import Path
+from urllib.parse import urlparse
+
+import uvicorn
+from fastapi import FastAPI, HTTPException, Request, Response, WebSocket, WebSocketDisconnect
+from fastapi.responses import FileResponse
+
+from .audio import as_mp3
+from .callers import LONGEST, Ask, Callers, Wish, together
+from .genres import NEAREST
+from .station import Station
+from .tunnel import NoTunnel, Tunnel
+
+WEB = Path(__file__).resolve().parent.parent / "web"
+FILES = {"": "listen.html"} | {n: n for n in ("listen.js", "listen.css", "style.css", "player.js", "echo.js", "colours.js", "words.js", "wave.js", "fonts/anybody.woff2")}
+MOST, MOST_PER_ADDRESS = 40, 8
+ASK_EVERY_S = 20
+MESSAGES = (10, 20)       # this many seconds, this many messages: more is no person typing
+COLLECT_S = 20            # the first request waits this long for others to join it
+BETWEEN_S = 90            # and requests that go on air by themselves leave each other this much room
+SMALLER = .5              # how far songs are squeezed for the trip: about 130 kbit/s
+SONG = ("id", "title", "url", "genre", "blend", "seconds", "gain", "bpm", "key", "vocals", "parts", "instruments", "lines", "lyrics")
+VOICE = ("id", "url", "seconds", "host", "text", "after", "quick")
+PASSED_ON = {"voice": VOICE, "speech": ("id", "host", "sound"), "speech_end": ("id",), "caption": ("id", "host", "text"), "hush": ()}
+WORTH_A_LOOK = {"now", "next", "buffer", "paused", "resumed", "rj", "hosts", "settings", "renamed", "broadcast", "tuned"}
+SAFE = {"Content-Security-Policy": "default-src 'self'; connect-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+        "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer", "X-Robots-Tag": "noindex"}
+
+
+def only(names: tuple[str, ...], thing: dict) -> dict:
+    return {k: thing[k] for k in names if k in thing}
+
+
+class Person:
+    def __init__(self, address: str):
+        self.id, self.address, self.asked_at, self.messages = uuid.uuid4().hex, address, float("-inf"), deque(maxlen=MESSAGES[1])
+        self.news: asyncio.Queue = asyncio.Queue(maxsize=20)  # what only they are told
+
+    def tell(self, **what) -> None:
+        if not self.news.full():
+            self.news.put_nowait({"kind": "ask", **what})
+
+
+class OwnServer(uvicorn.Server):
+    @contextmanager
+    def capture_signals(self):  # Ctrl+C is the radio's business
+        yield
+
+
+class Broadcast:
+    def __init__(self, station: Station, tunnel: Tunnel | None = None):
+        self.station, self.tunnel = station, tunnel or Tunnel()
+        self.callers = Callers(lambda: station.providers.language)
+        self.state, self.address, self.trouble = "off", "", ""  # off, starting or live
+        self.auto = bool(station._remembered().get("auto_requests", False))
+        self.people: dict[str, Person] = {}
+        self.app = self._make_app()
+        self._server: OwnServer | None = None
+        self._tasks: list[asyncio.Task] = []
+        self._given: deque[str] = deque(maxlen=80)          # the only sounds listeners can fetch
+        self._small: OrderedDict[str, asyncio.Task] = OrderedDict()  # and those, made smaller
+        self._topics: list[str] = []                        # what listeners had the songs be about
+        self._last = float("-inf")
+        self._turn = asyncio.Lock()
+
+    # ---- the owner's side ----
+
+    def public(self) -> dict:
+        asks, all_of_it = self.callers.waiting, together(self.callers.waiting)
+        return {"state": self.state, "address": self.address, "trouble": self.trouble, "auto": self.auto, "listeners": len(self.people),
+                "summary": all_of_it.summary() if all_of_it else "", "asks": [{"id": a.id, "text": a.text, "read_as": a.wish.words()} for a in asks]}
+
+    def _changed(self) -> None:
+        self.station._publish("broadcast")
+
+    async def go_live(self) -> None:
+        async with self._turn:
+            if self.state != "off":
+                return
+            self.state, self.trouble = "starting", ""
+            self._changed()
+            try:
+                port = await self._serve()
+                self.address = await self.tunnel.open(port, self._lost)
+                self.state = "live"
+                self._tasks.append(asyncio.create_task(self._accept_by_itself()))
+            except NoTunnel as e:
+                await self._close(str(e))
+            except BaseException:
+                await self._close("Going live didn't work")
+                raise
+            self._changed()
+
+    async def stop(self, why: str = "") -> None:
+        async with self._turn:
+            if self.state != "off":
+                await self._close(why)
+                self._changed()
+
+    def _lost(self) -> None:
+        if self.state == "live":
+            self._ending = asyncio.create_task(self.stop("The connection was lost. Go live again for a new link"))
+
+    async def _serve(self) -> int:
+        server = self._server = OwnServer(uvicorn.Config(self.app, host="127.0.0.1", port=0, log_level="warning", access_log=False, lifespan="off", proxy_headers=False, server_header=False,
+                                                         ws_max_size=2048, ws_max_queue=4, limit_concurrency=300, timeout_graceful_shutdown=2))
+        self._tasks.append(asyncio.create_task(server.serve()))
+        while not server.started:
+            if self._tasks[-1].done():
+                raise NoTunnel("The listeners' page couldn't start")
+            await asyncio.sleep(.02)
+        return server.servers[0].sockets[0].getsockname()[1]
+
+    async def _close(self, why: str) -> None:
+        self.state, self.address, self.trouble = "off", "", why
+        await self.tunnel.close()
+        if self._server:
+            self._server.should_exit = True
+        serving, *others = self._tasks or [None]
+        for task in others:
+            task.cancel()
+        await asyncio.gather(*(t for t in self._tasks if t), return_exceptions=True)
+        self._tasks, self._server = [], None
+        self.people.clear()
+        self.callers.clear()
+        self._small.clear()
+
+    def set_auto(self, on: bool) -> None:
+        self.auto = on
+        self.station._remember(auto_requests=on)
+        self._changed()
+
+    def accept(self, ask: str | None = None, by_itself: bool = False) -> dict | None:
+        """Put one request on air, or what everybody together asks for. None if there's nothing to accept."""
+        asks = [a for a in self.callers.waiting if ask in (None, a.id)]
+        verdict = together(asks, by_itself)
+        if not verdict:
+            return None
+        patch = verdict.patch(self.station.state, self._topics)
+        result = self.station.tune(patch)
+        if result["changes"]:
+            self.station._asked(f"listeners who sent in requests: {verdict.words(topic=False) or 'a song about something of theirs'}")
+        if verdict.wish.topic:
+            self._topics = [verdict.wish.topic]
+        served = [a for a in asks if verdict.suits(a.wish)]
+        self._answer(served, "coming" if result["changes"] else "playing")
+        self._last = time.monotonic()
+        return {"words": verdict.words(), "changes": result["changes"]}
+
+    def dismiss(self, ask: str | None = None) -> bool:
+        asks = [a for a in self.callers.waiting if ask in (None, a.id)]
+        self._answer(asks, "no")
+        return bool(asks)
+
+    def _answer(self, asks: list[Ask], state: str) -> None:
+        self.callers.drop(asks)
+        for a in asks:
+            if a.who in self.people:
+                self.people[a.who].tell(state=state, words=a.wish.words())
+        self._changed()
+
+    def _ripe(self) -> bool:
+        """Whether it's time for the requests to go on air by themselves: never while another change is still on its way."""
+        asks, now = self.callers.waiting, time.monotonic()
+        return bool(self.auto and asks and now - min(a.at for a in asks) >= COLLECT_S and now - self._last >= BETWEEN_S
+                    and self.station._awaited is None and not self.station.paused)
+
+    async def _accept_by_itself(self) -> None:
+        while True:
+            await asyncio.sleep(1)
+            if self._ripe():
+                self.accept(by_itself=True)
+
+    # ---- the listeners' side ----
+
+    def _song(self, track: dict) -> dict:
+        self._given.append(track["id"])
+        return only(SONG, track)
+
+    def _bridge(self, join: dict | None) -> dict | None:
+        if join:
+            self._given.append(join["id"])
+        return join and only(("id", "url", "seconds"), join)
+
+    def _voice(self, voice: dict) -> dict:
+        self._given.append(voice["id"])
+        return only(VOICE, voice)
+
+    def snapshot(self) -> dict:
+        """All that listeners are told about the radio."""
+        s, soon = self.station.snapshot(), self.station.queue[0] if self.station.queue else None
+        now, after = s["now"], s["next"]
+        genres = {g for t in (now["track"], after and after["track"]) if t for g in (t["genre"], *t["blend"])}
+        if soon:
+            self._given.append(soon.id)
+        return {"kind": "snapshot", "time": s["time"], "paused": s["paused"], "rj": s["rj"], "hosts": [h["name"] for h in s["hosts"]], "listeners": len(self.people),
+                "now": {**only(("began", "in_at", "cue", "fade_s"), now), "track": self._song(now["track"]), "join": self._bridge(now["join"])},
+                "next": after and {**only(("change", "at"), after), "track": self._song(after["track"]), "join": self._bridge(after["join"]), "voices": [self._voice(v) for v in after["voices"]]},
+                "soon": soon and {"id": soon.id, "url": f"/audio/{soon.id}"}, "nearest": {g: NEAREST[g] for g in genres if g in NEAREST}}
+
+    def _event(self, event: dict) -> dict | None:
+        names = PASSED_ON.get(event["kind"])
+        if names is None:
+            return None
+        if event["kind"] == "voice":
+            self._given.append(event["id"])
+        return {**only(("kind", "time"), event), **only(names, event)}
+
+    async def _sound(self, id_: str) -> bytes | None:
+        """A song or a line as a small MP3, made once for everybody."""
+        path = self.station.audio_file(id_) if id_ in self._given else None
+        if path is None or not path.exists():
+            return None
+        if id_ not in self._small:
+            self._small[id_] = asyncio.create_task(asyncio.to_thread(as_mp3, path, SMALLER))
+            while len(self._small) > 12:
+                self._small.popitem(last=False)
+        try:
+            return await asyncio.shield(self._small[id_])
+        except (OSError, RuntimeError):
+            self._small.pop(id_, None)
+            return None
+
+    async def _asked(self, person: Person, said: object) -> None:
+        now = time.monotonic()
+        if not isinstance(said, str) or not said.strip() or len(said) > LONGEST:
+            return
+        if (wait := ASK_EVERY_S - (now - person.asked_at)) > 0:
+            person.tell(state="wait", seconds=round(wait) or 1)
+            return
+        person.asked_at = now
+        wish: Wish = await self.callers.read(said)
+        if person.id not in self.people:
+            return
+        if not wish:
+            person.asked_at = min(now, now - ASK_EVERY_S + 5)  # let them try again soon
+            person.tell(state="unclear")
+        elif not self.callers.add(person.id, person.address, said, wish):
+            person.tell(state="full")
+        else:
+            person.tell(state="waiting", words=wish.words())
+            self._changed()
+
+    async def _hear(self, person: Person, ws: WebSocket) -> None:
+        while True:
+            message = await ws.receive_text()
+            now = time.monotonic()
+            if len(person.messages) == MESSAGES[1] and now - person.messages[0] < MESSAGES[0]:
+                return
+            person.messages.append(now)
+            try:
+                said = json.loads(message)
+            except (ValueError, RecursionError):
+                return
+            await self._asked(person, said.get("ask") if isinstance(said, dict) else None)
+
+    async def _inform(self, person: Person, ws: WebSocket, events: asyncio.Queue) -> None:
+        await ws.send_json(self.snapshot())
+        while True:
+            event = await events.get()
+            if passed := self._event(event):
+                await ws.send_json(passed)
+            elif event["kind"] in WORTH_A_LOOK and not any(e["kind"] in WORTH_A_LOOK for e in list(events._queue)):
+                await ws.send_json(self.snapshot())
+            if not self.station.is_listening(events):
+                return  # fell too far behind: the page will reconnect
+
+    async def _reply(self, person: Person, ws: WebSocket) -> None:
+        while True:
+            await ws.send_json(await person.news.get())
+
+    def _make_app(self) -> FastAPI:
+        app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+
+        @app.middleware("http")
+        async def careful(request: Request, call_next):
+            response = await call_next(request)
+            response.headers.update(SAFE)
+            return response
+
+        @app.get("/audio/{audio_id}")
+        async def audio(audio_id: str):
+            sound = await self._sound(audio_id)
+            if sound is None:
+                raise HTTPException(404)
+            return Response(sound, media_type="audio/mpeg", headers={"Cache-Control": "private, max-age=600"})
+
+        @app.websocket("/ws")
+        async def ws(ws: WebSocket):
+            origin, address = ws.headers.get("origin"), ws.headers.get("cf-connecting-ip") or (ws.client.host if ws.client else "")
+            if origin is None or urlparse(origin).netloc != ws.headers.get("host"):
+                await ws.close(1008)
+                return
+            await ws.accept()
+            if len(self.people) >= MOST or sum(p.address == address for p in self.people.values()) >= MOST_PER_ADDRESS:
+                await ws.send_json({"kind": "full"})
+                await ws.close(1013)
+                return
+            person = Person(address)
+            self.people[person.id] = person
+            events = self.station.subscribe()
+            self._changed()
+            tasks = [asyncio.create_task(t) for t in (self._inform(person, ws, events), self._reply(person, ws), self._hear(person, ws))]
+            try:
+                await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+            finally:
+                for task in tasks:
+                    task.cancel()
+                self.station.unsubscribe(events)
+                if self.people.pop(person.id, None):
+                    self._changed()
+                for result in await asyncio.gather(*tasks, return_exceptions=True):
+                    if isinstance(result, Exception) and not isinstance(result, (WebSocketDisconnect, RuntimeError)):
+                        raise result
+                try:
+                    await ws.close(1000)
+                except (RuntimeError, WebSocketDisconnect):
+                    pass  # they left first
+
+        @app.get("/{name:path}")
+        async def page(name: str):
+            if name not in FILES:
+                raise HTTPException(404)
+            return FileResponse(WEB / FILES[name], headers={"Cache-Control": "no-cache"})
+
+        return app

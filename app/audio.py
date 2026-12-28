@@ -65,11 +65,11 @@ def soften(audio: np.ndarray, strength: float = 0.3) -> np.ndarray:
     return istft(z, RATE, nperseg=1024)[1].T[: len(audio)]
 
 
-def as_mp3(path: Path) -> bytes:
-    """The song as an MP3 of high quality. One that already is goes out as it is."""
+def as_mp3(path: Path, squeeze: float = 0.1) -> bytes:
+    """The song as an MP3, of high quality unless squeezed (up to 1). One that already is an MP3 goes out as it is."""
     if path.suffix == ".mp3":
         return path.read_bytes()
     audio, rate = sf.read(path, always_2d=True, dtype="float32")
     out = io.BytesIO()
-    sf.write(out, audio, rate, format="MP3", subtype="MPEG_LAYER_III", compression_level=0.1)
+    sf.write(out, audio, rate, format="MP3", subtype="MPEG_LAYER_III", compression_level=squeeze)
     return out.getvalue()
