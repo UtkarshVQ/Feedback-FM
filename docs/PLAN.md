@@ -231,3 +231,14 @@ ACE-Step's cover mode keeps the melody of a recording and changes the style and 
 
 ### Smaller computers
 Not tried here. ACE-Step has a setting for 4GB cards: the turbo model, no planner, INT8, moved in and out of memory, songs of up to 3 minutes. We left turbo because it needed the planner to follow the description. In a browser, others have it running with a download of about 8GB.
+
+## No lyrics twice
+
+The owner noticed the same lyrics in different genres. The log agreed: of 436 songs, about a third used one of the 11 stock lyrics, some 16 times. That happened whenever Gemini was overloaded, slow or offline. Gemini also repeated itself: "Floorboards" was written eight times.
+
+- `app/songbook.py` remembers every song made, across restarts, in `data/songbook.json`. A song with a title that was used, or three whole lines in common with an earlier one, is never made. Songs from before it are known by their titles, from the log.
+- Gemini is told the last 60 titles and gets a person, a thing and a turn to start from, out of 20,000 combinations instead of 20. In a test it still wrote "Clean Sheet" twice in nine songs, so the check stays. A repeat goes back once.
+- With enough songs waiting, Gemini writes up to six spare lyrics. They are sung, once each, when it is unavailable. Then come stock lyrics, once each ever. When those are gone too, saved songs play until Gemini is back; without a key, the band plays instrumentals.
+- When the main model is too slow, the second one is asked. Words also wait for the music model to load, instead of being written again every three seconds.
+- "Carry Me Over (Late Mix)" had the words of "Carry Me Over", so it no longer comes with the radio.
+- Two versions of one song in calibration still share their words, on purpose. So do copies the listener keeps.

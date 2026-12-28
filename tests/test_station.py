@@ -13,12 +13,12 @@ from app.analysis import SongAnalysis
 from app.audio import RATE
 from app import config
 from app.config import Providers
-from app.models import GeneratedSong, Interpretation, Line, Speech, StatePatch, StationState, StationType
+from app.models import GeneratedSong, Interpretation, Line, Lyrics, Speech, StatePatch, StationState, StationType
 from app.providers.base import NotReady, ProviderError, RateLimited
 from app.providers.mock_language import MockLanguage
 from app.providers.mock_speech import MockSpeech
 from app.taste import Taste
-from app.station import Clock, Station, sound_of, vary
+from app.station import EVERYTHING, Clock, Station, sound_of, vary
 
 SPEED = 20
 
@@ -206,13 +206,14 @@ async def test_songs_can_be_lined_up_in_order(make):
     s = await make(second_versions=False)
     await until(lambda: len(s.queue) == 2)
     made = list(s.queue)
-    assert s.queue_up("Last Exit Open") and s.queue_up("Turn It Up for Me")
-    assert [t.title for t in s.queue[:2]] == ["Last Exit Open", "Turn It Up for Me"] and s.queue[2:] == made
+    one, two = [x.title for x in s.library.fallbacks if x.vocals and x.title != s.now.track.title][:2]
+    assert s.queue_up(one) and s.queue_up(two)
+    assert [t.title for t in s.queue[:2]] == [one, two] and s.queue[2:] == made
     assert s.queue_up(s.now.track.title) is None
     await s.say("switch to metal")  # new songs change, the ones they picked stay
-    assert [t.title for t in s.queue] == ["Last Exit Open", "Turn It Up for Me"]
+    assert [t.title for t in s.queue] == [one, two]
     s.next()
-    assert s.now.track.title == "Last Exit Open"
+    assert s.now.track.title == one
 
 
 async def test_a_song_whose_singer_ran_out_of_words_is_made_again(make, monkeypatch):
@@ -863,3 +864,62 @@ async def test_an_even_mix_takes_turns(make):
     await until(lambda: s.metrics.songs_made >= 2, 1500)
     assert {r.state.genre for r in s.providers.music.requests[:2]} == {"metal", "disco"}
     assert s.state.genre == "metal" and dict(s.state.blend) == even
+
+
+def sung_by(s):
+    return [r.lyrics.text for r in s.providers.music.requests if r.lyrics]
+
+
+async def test_no_two_songs_share_their_words(make, tmp_path):
+    s = await make(FakeMusic(1), second_versions=False, state=EVERYTHING)
+    for genre in ("funk", "metal", "jazz", "techno", "country", "soul", "trap", "disco"):
+        n = len(s.providers.music.requests)
+        await s.say(f"switch to {genre}")
+        await until(lambda: len(s.providers.music.requests) >= n + 2)
+    words = sung_by(s)
+    assert 8 <= len(set(words)) == len(words)
+    assert any(not r.lyrics and not r.state.has_vocals for r in s.providers.music.requests)  # with no Gemini and no words left, the band plays alone
+
+
+async def test_a_repeating_songwriter_is_sent_back_and_then_replaced(make):
+    class Stuck(MockLanguage):
+        name = "gemini"
+
+        async def write_lyrics(self, state, seconds, seed, avoid=(), **kw):
+            return await MockLanguage.write_lyrics(self, state, seconds, 1)  # the same song every time
+
+    s = await make(FakeMusic(1), Stuck(), second_versions=False)
+    await until(lambda: len(s.providers.music.requests) >= 2)
+    words = sung_by(s)
+    assert len(set(words)) == len(words) and any("again" in e["text"] for e in events(s, "problem"))
+
+
+async def test_spare_words_are_written_ahead_and_used_when_the_songwriter_is_out(make):
+    class Sometimes(MockLanguage):
+        name, out, n = "gemini", False, 0
+
+        async def write_lyrics(self, *a, **kw):
+            if self.out:
+                raise RateLimited("quota")
+            self.n += 1
+            return Lyrics(title=f"Song {self.n}", text="[Verse 1]\n" + "\n".join(f"line {i} of song number {self.n}" for i in range(8)) + "\n\n[Chorus]\nla")
+
+    writer = Sometimes()
+    s = await make(FakeMusic(1), writer, second_versions=False)
+    await until(lambda: s.book.spares)
+    writer.out, spare = True, s.book.spares[0]["text"]
+    await s.say("switch to funk")
+    await until(lambda: any(r.lyrics and r.lyrics.text == spare for r in s.providers.music.requests))
+
+
+async def test_words_wait_for_the_music_model(make):
+    asked = []
+
+    class Counting(MockLanguage):
+        async def write_lyrics(self, *a, **kw):
+            asked.append(1)
+            return await MockLanguage.write_lyrics(self, *a, **kw)
+
+    s = await make(FakeMusic(1, lambda n: NotReady("loading") if n < 4 else None), Counting(), second_versions=False)
+    await until(lambda: s.metrics.songs_made >= 1)
+    assert len(asked) <= 2

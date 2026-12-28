@@ -50,6 +50,7 @@ from .providers.mock_language import MockLanguage
 from .promises import promised
 from .safety import problem
 from .state import MAX_INSTRUMENTS, MAX_LYRIC_STYLE, MAX_MOODS, MAX_TOPICS, apply_patch, describe
+from .songbook import SPARES, Songbook, plain_title
 from .stations import Stations
 from .providers.voices import plain
 from .taste import Taste, tempo
@@ -236,6 +237,11 @@ def sound_of(state: StationState) -> tuple:
     return (state.genre, state.bpm, state.key, state.moods, state.instruments, state.exclusions, state.station_type, state.clean_mode, state.sound, state.lead, state.singer, state.blend, state.balance)
 
 
+def _manner(state: StationState) -> tuple[bool, bool]:
+    """Funny or not, rapped or sung: what lyrics have to fit, apart from what they are about."""
+    return state.station_type is StationType.unhinged, state.singer == "rap" or state.singer == "any" and "rap" in state.genre
+
+
 def content_of(state: StationState) -> tuple:
     return (*sound_of(state), state.topics, state.lyric_style)
 
@@ -269,7 +275,7 @@ class Station:
         self.rjs = rjs or [hosts.with_voice(h, **settings.get("voice_choice", {}).get(h.name.lower(), {})) for h in hosts.chosen_hosts()]
         self.rj = settings.get("rj") if settings.get("rj") in RJ_MODES else "on"
         self.stations, self.taste = Stations(folder / "stations.json"), Taste(folder / "taste.json")
-        self.own = Own(folder / "own.json")
+        self.own, self.book = Own(folder / "own.json"), Songbook(folder / "songbook.json")
         self.rng = random.Random(seed)
         self.second_versions = bool(settings.get("two_takes", False)) if second_versions is None else second_versions  # for calibration: make songs twice and ask which is better
         self.now: Playing | None = None
@@ -287,7 +293,8 @@ class Station:
         self._same: tuple[StationState, Arrangement] | None = None  # what those songs stay close to
         self._recent_genres: deque[str] = deque(maxlen=10)
         self._changed_at = -math.inf
-        self._recent_titles: deque[str] = deque(maxlen=8)
+        self._unused: tuple | None = None    # words for a song that couldn't be made, as the music model wasn't there yet
+        self._writing: asyncio.Task | None = None  # spare lyrics
         self._recent_saved: deque[str] = deque(maxlen=8)
         self._wake = asyncio.Event()
         self._talking = asyncio.Lock()
@@ -318,6 +325,8 @@ class Station:
         self.songs_folder.mkdir(parents=True, exist_ok=True)
         for old in [*self.songs_folder.glob("*.flac"), *self.speech_folder.glob("*.wav")]:  # left from the last run, nothing points to them any more
             old.unlink(missing_ok=True)
+        if self.book.new:
+            self.book.add(*self._before_the_songbook())
         t = self.air()
         first = self._opening()
         self._recent_saved.append(first.saved_as)
@@ -326,7 +335,7 @@ class Station:
         self._tasks = [asyncio.create_task(self._say_hello()), asyncio.create_task(self._forever(self._play)), asyncio.create_task(self._forever(self._produce))]
 
     async def stop(self) -> None:
-        tasks = [*self._tasks, self._speaking, self._intro, *self._warm.values(), *([self._prepared.task] if self._prepared else [])]
+        tasks = [*self._tasks, self._speaking, self._intro, self._writing, *self._warm.values(), *([self._prepared.task] if self._prepared else [])]
         tasks = [t for t in tasks if t]
         for task in tasks:
             task.cancel()
@@ -1265,6 +1274,7 @@ class Station:
                 # One pair to compare at a time: a busy GPU makes the next correction wait
                 second = next((t for t in self.queue if not t.other_tried and t.source == "new" and not t.requested), None) if self.second_versions and not self._away and not any(t.other for t in self.queue) else None
                 if second is None:
+                    self._write_spares()
                     await self._wake.wait()
                     continue
             try:
@@ -1299,7 +1309,14 @@ class Station:
                 band = self._same[1]
             elif not self._hold and not urgent:
                 asked = vary(asked, self.rng)
-            words, seconds = await self._words(asked, seed, config.FIRST_SONG_S if urgent else config.SONG_S[1], band)
+            limit = config.FIRST_SONG_S if urgent else config.SONG_S[1]
+            waiting, self._unused = self._unused, None
+            if waiting and waiting[0] == (content_of(state), limit):
+                _, asked, band, words, seconds = waiting
+            else:
+                words, seconds = await self._words(asked, seed, limit, band)
+            if not words.text and asked.has_vocals:
+                asked = asked.model_copy(update={"station_type": StationType.instrumental})
             if not self._hold and allowed(words.band, asked, band.star):
                 band = band.model_copy(update={"words": words.band})
             if asked.genre != state.genre or state.blend:
@@ -1314,6 +1331,10 @@ class Station:
             request = SongRequest(state=asked, seconds=seconds, seed=seed + 7919 * retake, lyrics=words if words.text else None, arrangement=band)
             try:
                 song = await self.providers.music.generate(request, self.songs_folder)
+            except NotReady:
+                if words.text and not second_of:
+                    self._unused = ((content_of(state), limit), asked, band, words, seconds)
+                raise
             except ProviderError:
                 raise
             except Exception as e:  # a bug there is still just a failed song, with the same growing pauses
@@ -1339,6 +1360,8 @@ class Station:
                 raise ProviderError(f"rejected {track.title}: {reason}")
             if reason == OUT_OF_WORDS:  # the same words again, with less music to fill
                 seconds = max(config.SONG_S[0], seconds * 0.8)
+        if words.text and not second_of:
+            self.book.add((words.title, words.text))
         self._accept(track, second_of)
 
     def _accept(self, track: Track, second_of: Track | None) -> None:
@@ -1348,7 +1371,6 @@ class Station:
             self._publish("buffer", level=len(self.queue))
         elif content_of(track.state) == content_of(self.state):
             self.queue.append(track)
-            self._recent_titles.append(track.title)
             if self._hold:
                 self._hold -= 1
             self._publish("buffer", level=len(self.queue), title=track.title, made_in_s=round(track.made_in_s, 1))
@@ -1362,17 +1384,70 @@ class Station:
         self._tidy()
 
     async def _words(self, state: StationState, seed: int, seconds: float, band: Arrangement | None = None) -> tuple[Lyrics, float]:
+        """Words no song has had before. When there are none to be had, a station without Gemini goes on without a singer."""
+        plain = Lyrics(title=f"{state.genre.capitalize()} no. {self.metrics.songs_made + 1}", text=""), min(seconds, 120)
         if not state.has_vocals:
-            return Lyrics(title=f"{state.genre.capitalize()} no. {self.metrics.songs_made + 1}", text=""), min(seconds, 120)
-        ask = (state, seconds, seed, tuple(self._recent_titles))
-        try:
-            words = await self.providers.language.write_lyrics(*ask, band=band.described() if band else "", star=band.star if band else "", taste=self.taste.learnt())
-        except ProviderError as e:
-            self._failed("language", e)
-            words = await self.backup_language.write_lyrics(*ask)
+            return plain
+        words = await self._new_words(state, seed, seconds, band)
+        if words is None:
+            if self.providers.language.name != "rules":
+                raise ProviderError("no new lyrics to be had right now")  # a saved song plays, and then we ask again
+            return plain
         words = words.model_copy(update={"text": fit(words.text, seconds)})
         solo = config.SOLO_S if state.lead or band and band.star else 0
         return words, min(config.SONG_S[1], min(seconds, natural_length(words.text)) + solo)
+
+    async def _new_words(self, state: StationState, seed: int, seconds: float, band: Arrangement | None) -> Lyrics | None:
+        avoid = self.book.titles()
+        try:
+            for again in range(2):
+                words = await self.providers.language.write_lyrics(state, seconds, seed + again, tuple(avoid), band=band.described() if band else "", star=band.star if band else "", taste=self.taste.learnt())
+                if not self.book.heard(words):
+                    return words
+                avoid.append(words.title)
+            problem = ProviderError(f"wrote {words.title} again")
+        except ProviderError as e:
+            problem = e
+        if self.providers.language.name != "rules":
+            self._failed("language", problem)
+        spare = None if state.topics else self.book.spare(*_manner(state))
+        try:
+            while not spare:
+                words = await self.backup_language.write_lyrics(state, seconds, seed, tuple(avoid))
+                if not self.book.heard(words):
+                    return words
+                avoid.append(words.title)
+        except ProviderError:  # all of the stock has been used
+            return spare or self.book.spare(*_manner(state))
+        return spare
+
+    def _write_spares(self) -> None:
+        """With enough songs ready, have some lyrics written for when Gemini is unavailable."""
+        if self.providers.language.name == "rules" or not self.state.has_vocals or self._writing and not self._writing.done():
+            return
+        if sum(s.get("comedy") == _manner(self.state)[0] for s in self.book.spares) < SPARES:
+            self._writing = asyncio.create_task(self._write_spare())
+
+    async def _write_spare(self) -> None:
+        """One each time, so that the songs themselves always come first."""
+        state = settle_genre(self.state, self.taste, self.rng, self._recent_genres).model_copy(update={"topics": (), "lyric_style": (), "clean_mode": True})
+        try:
+            words = await self.providers.language.write_lyrics(state, config.SONG_S[1], self.rng.randrange(2**31), tuple(self.book.titles()))
+            self.book.put_by(words, *_manner(state))
+        except ProviderError:
+            pass  # it wasn't urgent
+
+    def _before_the_songbook(self) -> list[tuple[str, str]]:
+        """What this radio made before it kept a songbook: only the titles are known. And the words of every saved song."""
+        songs = {}
+        try:
+            for line in (self.folder / "log.jsonl").read_text(encoding="utf-8").splitlines():
+                event = json.loads(line)
+                if event.get("kind") == "buffer" and event.get("title"):
+                    songs[event["title"]] = ""
+        except (OSError, ValueError, AttributeError):
+            pass
+        return [*songs.items(), *((s.title, s.lyrics) for s in self.library.everything if s.lyrics)]
 
     # ---- playing ----
 
@@ -1504,7 +1579,9 @@ class Station:
     def _saved_track(self) -> Track:
         """The closest saved song, for when nothing new is ready. Never the one that's already on."""
         on_now = [self.now.track.saved_as] if self.now else []
-        return self._as_track(self.library.pick_fallback(self.state, [*self._recent_saved, *on_now], self.rng, self._fondness))
+        lately = {plain_title(t.title) for t in [*self.played, *([self.now.track] if self.now else [])]} | {plain_title(s.title) for s in self.library.everything if s.file in self._recent_saved}
+        copies = [s.file for s in self.library.everything if plain_title(s.title) in lately]  # a kept copy of a song is the same song
+        return self._as_track(self.library.pick_fallback(self.state, [*self._recent_saved, *on_now, *copies], self.rng, self._fondness))
 
     def _fondness(self, s: SavedTrack) -> float:
         """-1 to 1. A thumbs down on this very song settles it."""

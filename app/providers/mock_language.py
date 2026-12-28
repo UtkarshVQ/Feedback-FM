@@ -10,6 +10,7 @@ from .. import lyrics
 from ..genres import FOR_YOU
 from ..models import Context, DjEvent, Interpretation, Line, Lyrics, StationState, StationType
 from ..rules_parser import parse
+from .base import ProviderError
 
 # {genre} the station, {changes} what was asked for
 DJ_LINES = {
@@ -76,18 +77,21 @@ class MockLanguage:
         return parse(text, state, context)
 
     async def write_lyrics(self, state: StationState, seconds: float, seed: int, avoid=(), band: str = "", star: str = "", taste=None) -> Lyrics:
-        """A saved song, or for a listener's topic, a template built around it."""
+        """A saved song, or for a listener's topic, a template built around it. Never one of `avoid`: when all have been used, there are no words."""
         rng = random.Random(seed)
         topic = rng.choice(state.topics) if state.topics else None
-        kind = "topic" if topic else "comedy" if state.station_type is StationType.unhinged else "radio"
-        pool = self._saved[kind]
-        # A fitting song not heard lately, then any song not heard lately, then a repeat
-        fresh = [s for s in pool if s.title not in avoid]
-        song = rng.choice([s for s in fresh if state.genre in s.genres] or fresh or pool)
 
         def fill(text):
             text = text.replace("{topic}", topic or "")
             return re.sub(r"(?m)^[a-z]", lambda m: m[0].upper(), text)
+
+        for kind in (["topic"] if topic else []) + ["comedy" if state.station_type is StationType.unhinged else "radio"]:
+            if fresh := [s for s in self._saved[kind] if fill(s.title) not in avoid]:
+                break
+            topic = None
+        else:
+            raise ProviderError("all the stock lyrics have been used")
+        song = rng.choice([s for s in fresh if state.genre in s.genres] or fresh)
 
         return Lyrics(title=fill(song.title), text=fill(lyrics.fit(song.text, seconds)), topic=topic)
 
