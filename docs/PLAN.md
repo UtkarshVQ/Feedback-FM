@@ -224,7 +224,7 @@ The owner wanted others to tune in and send requests, summed up by an AI, approv
 - **Requests** (`app/callers.py`) are read one at a time by a Gemini call with no tools and no knowledge of the station, which fills in a form. Code checks the form against the lists, counts, and writes the summary. An AI summary of all requests together would let one of them speak for the rest. So the worst a clever request can do is choose a genre.
 - **The topic** is the one free field: up to seven plain words that the listener used. It goes on air automatically only if Gemini saw nothing wrong with it. When rules had to read it instead, it waits for the owner.
 - **Limits**: one vote per listener and three per address, a request every 20 seconds, 40 listeners. Gemini reads at most 6 requests a minute and 40 an hour, because the RJ and the songwriter share its free limit. Rules read the rest.
-- **Checked** over a real link: page, socket, song and request. Of 13 odd requests to the real Gemini, the six that gave orders, advertised or insulted all came back empty, as did one that named a person.
+- **Checked** over a real link: page, socket, song and request. Of 13 odd requests to the real Gemini, the five that gave orders, advertised or insulted came back empty, as did the one that named a person. Two got no answer from Gemini, which is when the rules take over.
 
 ### Not built: humming
 ACE-Step's cover mode keeps the melody of a recording and changes the style and the words. It is made for finished songs, and nothing found shows it working with a bare hum. It needs a listening test with real hums first.
