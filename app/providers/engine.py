@@ -22,7 +22,7 @@ from .base import NotReady, ProviderError
 POLL_S = 0.4
 MOST_MISSED = 5  # bad answers in a row
 # Half the careful model, half the fast one: made for few steps. Any of these can be changed in .env, as ENGINE_SYNTH_MODEL and so on
-SETTINGS = {"synth_model": "acestep-v15-sftturbo50-Q8_0", "inference_steps": 8, "guidance_scale": 1.0, "shift": 3.0}
+SETTINGS = {"synth_model": "acestep-v15-sftturbo50-Q8_0.gguf", "inference_steps": 8, "guidance_scale": 1.0, "shift": 3.0}
 
 
 def time_limit(seconds: float) -> float:

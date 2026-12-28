@@ -136,3 +136,8 @@ def test_lines_that_were_missed_go_next_to_the_others():
     assert late[0]["start"] == pytest.approx(10.1)
     assert timing.match(lines, said("something else entirely", 5)) == []
     assert timing.sung("[verse]\nhi\n\n(oh)") == ["hi", "(oh)"]
+
+
+def test_the_model_it_asks_for_is_one_that_gets_downloaded():
+    from scripts.get_models import MUSIC_FILES
+    assert engine.SETTINGS["synth_model"] in MUSIC_FILES  # the engine wants the whole file name, or it refuses every song
