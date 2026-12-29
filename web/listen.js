@@ -2,6 +2,7 @@
 
 import { nameOf, nearest, tint, wear } from "./colours.js";
 import * as echo from "./echo.js";
+import * as media from "./media.js";
 import { Player } from "./player.js";
 import { setUp as setUpVolume, volume } from "./volume.js";
 import { drawWave } from "./wave.js";
@@ -64,6 +65,7 @@ function show() {
     shown = t.id;
     $("title").textContent = $("covertitle").textContent = t.title;
     document.title = `${t.title} · Feedback FM`;
+    media.song(t, nameOf(t.genre));
     $("length").textContent = clock(t.seconds);
     $("about").textContent = `${t.blend.length ? t.blend.map(nameOf).join(" + ") : nameOf(t.genre)} · ${Math.round(t.bpm)} BPM · ${t.key}`;
     document.querySelector(".host").classList.toggle("wordless", !t.lines.length && !t.lyrics);
@@ -146,6 +148,7 @@ setInterval(() => {
   const { track, began, in_at } = snap.now, now = snap.paused ? snap.time : Date.now() / 1000 + player.skew, at = Math.min(track.seconds, in_at + Math.max(0, now - began));
   $("at").textContent = clock(at);
   drawWave($("wave"), peaks, at / track.seconds);
+  media.at(at, track.seconds);
   words.follow(at);
   echo.follow(at);
 }, 200);
@@ -158,6 +161,7 @@ $("play").onclick = async () => {
   document.querySelector(".host").classList.remove("off");
   $("playicon").setAttribute("d", on ? STOP : PLAY);
   $("play").ariaLabel = $("play").title = on ? "Stop" : "Listen";
+  media.playing(on);
   if (on) {
     if (!player.ctx) await player.switchOn();
     player.setVolume(volume());
@@ -168,6 +172,7 @@ $("play").onclick = async () => {
   turning = false;
 };
 $("begin").onclick = e => { e.stopPropagation(); $("play").click(); };
+media.setUp({ play: () => on || $("play").click(), pause: () => on && $("play").click(), stop: () => on && $("play").click() });
 setUpVolume(v => { if (on) player.setVolume(v); });
 $("say").onsubmit = e => {
   e.preventDefault();

@@ -14,7 +14,11 @@ On an RTX 3060 Ti it uses about 2GB of graphics memory and makes a two-minute so
 
 ## Set up
 
-Download or clone this project, and run these in its folder:
+Download or clone this project, and double-click `start.bat` in its folder. The first time, it installs what it needs, asks for your Gemini key, and downloads the music engine, the music model and the backup voices (about 7GB). Then it opens the radio in your browser. After that, the same double-click just starts it.
+
+To hear it without a graphics card, run `start.bat --mock` in a terminal in that folder: synthesizer songs, and no big downloads first.
+
+Or do it by hand:
 
 ```
 uv sync
@@ -34,7 +38,7 @@ Copy `.env.example` to `.env` and paste in the key.
 .venv\Scripts\python scripts\start.py --mock   # synthesizer songs, no graphics card
 ```
 
-Open http://127.0.0.1:8020 and press play. Saved songs play until the first new one is ready. Stop it with Ctrl+C. If there is no new music, look in `data/engine.log`. Keep a laptop plugged in: on battery the graphics card runs much slower.
+Double-click `start.bat`, or start it in a terminal as above and open http://127.0.0.1:8020. Press play. Saved songs play until the first new one is ready. Stop it with Ctrl+C. If there is no new music, look in `data/engine.log`. Keep a laptop plugged in: on battery the graphics card runs much slower.
 
 It starts with the careful music model. If two songs in a row take almost as long to make as to play, it changes to a quick one until you restart it: more than twice as fast, but the words are harder to make out. `ENGINE_SPEED=quick` or `careful` in `.env` settles it yourself.
 
@@ -65,6 +69,7 @@ If it runs out of graphics memory, close other programs that use the card, or pu
 - **Click the lyrics** to see all of them. Click a line to go there, or anywhere else to close them. The page takes its colours and its moving background from the genre that's playing, and every instrument and voice bleeds in from the edge in its own colour while it plays. In the middle they make one colour.
 - **Settings** has a dark and a light look. **Calibration** there makes songs in two versions and asks which is better, to teach the radio your taste. It is off unless you want it.
 - **Click the RJ's name** for who is on air, their voice and accent, answers in writing only, or no RJ at all.
+- **Keys**: hold space to talk, `/` to type, K to play or pause, N and P for the next and previous song, the arrows to jump 10 seconds, L to like, S to save, M to mute, and `?` for the list. The keyboard's media keys and a headset's buttons work too, also while you're in another window.
 
 ### Go live
 
@@ -103,6 +108,8 @@ browser  <──>  app/main.py  ──>  app/station.py ──> Gemini: understa
 .venv\Scripts\python -m pytest -n 6
 ```
 
-## Licences
+## Licence
 
-ACE-Step 1.5 and acestep.cpp are MIT. The singer finder is a free model from Ultimate Vocal Remover. The backup voice is Kokoro (Apache 2.0); the typeface is Anybody (OFL, in `web/fonts`). The voices are polished with Spotify's pedalboard, which is GPLv3: fine for running this yourself, but if you distribute the app, the GPL applies to it.
+[MIT](LICENSE): use it, change it and share it, also commercially, as long as the copyright notice with the author's name stays in every copy. If you build something with it, a visible mention with a link here is appreciated.
+
+What it is built on: ACE-Step 1.5 and acestep.cpp are MIT. The singer finder is a free model from Ultimate Vocal Remover. The backup voice is Kokoro (Apache 2.0); the typeface is Anybody (OFL, in `web/fonts`). The voices are polished with Spotify's pedalboard, which is GPLv3: fine for running this yourself, but if you distribute the app, the GPL applies to it.

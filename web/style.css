@@ -160,6 +160,8 @@ details { margin-top: 14px; border-top: 1px solid var(--edge); padding-top: 12px
 #hosts.duo { width: min(720px, 94vw) } #casting { display: grid; gap: 14px; margin-top: 18px } #casting:empty { display: none } .duo #casting { grid-template-columns: 1fr 1fr }
 .rj { background: var(--raised); border: 1px solid var(--edge); border-radius: 14px; padding: 16px; min-width: 0 } .rj h3 { font: 800 1.5rem/1 var(--display); margin: 0; padding-bottom: 12px; border-bottom: 1px solid var(--edge) } .rj .chips button { background: var(--hollow) } .rj .chips [aria-pressed=true] { background: var(--lamp) }
 #forget { margin-top: 10px } #levelslot .levels { justify-items: stretch; margin-top: 18px; font-size: 1rem; color: inherit } #levelslot input { flex: 1; width: auto } #levelslot :is(.volume, .fade) { min-height: 40px } #levelslot .volume input { max-width: none } #levelslot .fade { font-size: 1rem } #levelslot #fadeon { padding-left: 0 }
+#keys dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 20px } #keys dt { font-weight: 650 } #keys dd { color: var(--dim) }
+@media (hover: none) { #keys { display: none } }
 #numbers { display: grid; grid-template-columns: 1fr auto; gap: 6px 16px; margin-top: 12px; font-variant-numeric: tabular-nums } #numbers dt { color: var(--dim) } #numbers dd { text-align: right }
 #toast { position: fixed; inset: auto 0 128px; z-index: 9; margin: auto; width: fit-content; max-width: 90vw; background: var(--paper); color: var(--night); border-radius: 10px; padding: 9px 16px; opacity: 0; pointer-events: none; transition: opacity .2s } #toast.up { opacity: 1 }
 dialog { color: inherit; border: 0; padding: 0; max-width: none; max-height: none } dialog::backdrop { background: #0008 }

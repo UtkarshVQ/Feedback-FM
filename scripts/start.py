@@ -2,6 +2,7 @@
 
     .venv/Scripts/python scripts/start.py          # real songs (needs the GPU)
     .venv/Scripts/python scripts/start.py --mock   # synthesizer songs, no GPU
+    .venv/Scripts/python scripts/start.py --open   # and open the page in the browser: what start.bat does
 """
 
 import argparse
@@ -9,6 +10,10 @@ import os
 import socket
 import subprocess
 import sys
+import threading
+import time
+import urllib.request
+import webbrowser
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -19,6 +24,22 @@ ENGINE, MUSIC = ROOT / "engine" / "ace-server.exe", ROOT / "models" / "music"
 def in_use(port: int) -> bool:
     with socket.socket() as s:
         return s.connect_ex(("127.0.0.1", port)) == 0
+
+
+def is_radio(address: str) -> bool:
+    try:
+        with urllib.request.urlopen(address, timeout=3) as page:
+            return b"<title>Feedback FM" in page.read(4000)
+    except OSError:
+        return False
+
+
+def _open_when_ready(address: str) -> None:
+    for _ in range(240):
+        if is_radio(address):
+            webbrowser.open(address)
+            return
+        time.sleep(.5)
 
 
 def _warm_up(thing) -> None:
@@ -33,11 +54,17 @@ if __name__ == "__main__":
     ap.add_argument("--mock", action="store_true", help="synthesizer songs, no GPU")
     ap.add_argument("--port", type=int, default=8020)
     ap.add_argument("--music-port", type=int, default=8021)
+    ap.add_argument("--open", action="store_true", help="open the page in the browser")
     args = ap.parse_args()
+    address = f"http://127.0.0.1:{args.port}"
     from app.config import best_available, load_env
     load_env()
     best_available()
     if in_use(args.port):
+        if args.open and is_radio(address):
+            print("The radio is already running. Opening its page.")
+            webbrowser.open(address)
+            sys.exit()
         sys.exit(f"Port {args.port} is already in use. Is the radio already running?")
 
     music = log = None
@@ -57,8 +84,6 @@ if __name__ == "__main__":
                                   *os.environ.get("ENGINE_OPTIONS", "").split()], stdout=log, stderr=subprocess.STDOUT)
         print("Saved songs play until the first new one is ready.")
     try:
-        import threading
-
         import uvicorn
 
         from app import config
@@ -76,7 +101,9 @@ if __name__ == "__main__":
         for thing in () if providers.live else (providers.speech, ears):
             if hasattr(thing, "load"):
                 threading.Thread(target=_warm_up, args=(thing,), daemon=True).start()
-        print(f"Open http://127.0.0.1:{args.port}   (Ctrl+C to stop)")
+        print(f"Open {address}   (Ctrl+C to stop)")
+        if args.open:
+            threading.Thread(target=_open_when_ready, args=(address,), daemon=True).start()
         uvicorn.run(create_app(Station(providers, state=EVERYTHING), ears), host="127.0.0.1", port=args.port, log_level="warning", timeout_graceful_shutdown=3)
     finally:
         if music:

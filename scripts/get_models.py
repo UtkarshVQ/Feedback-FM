@@ -15,9 +15,10 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from app import unmix  # noqa: E402
-from app.ears import Ears  # noqa: E402
+from app.ears import MODELS, Ears  # noqa: E402
 from app.providers.kokoro import FILES  # noqa: E402
 
+SIZE = "the music engine, the music model and backup voices, about 7GB (the README says where they come from)"
 KOKORO = "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/"
 # acestep.cpp has no releases on GitHub. This is its author's own ready-made Windows version, linked from its README
 ENGINE = "https://www.serveurperso.com/temp/acestep.cpp-win64/build/Release/"
@@ -94,7 +95,12 @@ def fetch_music(folder: Path) -> None:
             check(folder / name, expected)
 
 
-if __name__ == "__main__":
+def missing() -> bool:
+    files = [ROOT / "engine" / name for name in (*ENGINE_FILES, *CUDA_FILES)] + [ROOT / "models" / "music" / name for name in MUSIC_FILES] + [unmix.MODEL, *FILES]
+    return not all(f.exists() for f in files) or not any(MODELS.glob("models--*whisper*/snapshots/*/model.bin"))
+
+
+def get() -> None:
     for name, expected in ENGINE_FILES.items():
         fetch(ENGINE + name, ROOT / "engine" / name, expected)
     fetch_cuda(ROOT / "engine")
@@ -105,3 +111,7 @@ if __name__ == "__main__":
     print("Downloading the listening model if it isn't here yet")
     Ears().load()
     print("Ready")
+
+
+if __name__ == "__main__":
+    get()
