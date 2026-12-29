@@ -2,22 +2,27 @@
 
 A nonstop radio station that writes and plays its own songs, with a host you can talk to. Say "slower, and more sax" and the RJ answers out loud, then plays something new that fits. It runs on your own PC, and every service it uses is free.
 
+![The radio in a browser: lyrics on a stage that takes its colours from the music, the RJ, the genre mixer and the queue](docs/screenshot.png)
+
 - **Endless original songs**, sung, with lyrics that follow along. Every song is arranged differently, and no two share their lyrics.
 - **Two RJs**, Rakim and Luna, who talk, listen, can be interrupted, and can be switched off.
 - **It learns.** Use the thumbs and it leans towards what you like, without you having to describe it.
 - **A mixer instead of a list**: put any five genres or instruments together, add your own from about 1,300 more, and save the mixes you like.
+- **Go live**: share a link, and others listen along and send in requests, or queue songs together with you.
 
-- **Go live**: share a link, and others listen along and send in requests.
+Only 4GB of graphics memory? Feedback FM Lite is a separate project with the same radio, made for that.
 
 Want to hear it first? The [demo](#the-demo) is a recorded evening that runs in any browser.
 
 ## What you need
 
 - Windows with an NVIDIA graphics card with 8GB of memory (tested on an RTX 3060 Ti). Without one, `--mock` plays synthesizer music.
-- [uv](https://docs.astral.sh/uv/), and [ACE-Step 1.5](https://github.com/ace-step/ACE-Step-1.5) in a folder called `ACE-Step-1.5` next to this one, set up as its own README says. Or set `ACESTEP_HOME` to where it is.
+- [uv](https://docs.astral.sh/uv/), and [ACE-Step 1.5](https://github.com/ace-step/ACE-Step-1.5) in a folder called `ACE-Step-1.5` next to this one, set up as its own README says (tested with its commit `2e59c9d`). Or set `ACESTEP_HOME` to where it is.
 - A free [Gemini key](https://aistudio.google.com/apikey), with billing left off. Without it, the RJ understands simple requests only and there are lyrics for about 20 songs. After those, the band plays without a singer.
 
 ## Set up
+
+Download or clone this project, and run these in its folder:
 
 ```
 uv sync

@@ -2,7 +2,7 @@ import pytest
 
 from app import lyrics
 from app.models import Lyrics, StationState
-from app.providers.base import NotReady, ProviderError
+from app.providers.base import ProviderError
 from app.providers.mock_language import MockLanguage
 from app.songbook import Songbook
 

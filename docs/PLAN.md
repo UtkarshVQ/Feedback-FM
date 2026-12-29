@@ -1,6 +1,6 @@
 # Build plan
 
-Stop after every step: explain the key decisions, say how to test it, commit.
+How the radio was built, step by step, with every decision, measurement and dead end. Later parts overrule earlier ones. "The owner" is the person it was built for, who listened and judged.
 
 ## Rules that apply throughout
 - Free services only: ACE-Step 1.5 (local), Gemini free tier, Chatterbox and Kokoro on CPU. Mocks and the rule-based parser always work without keys or a GPU.

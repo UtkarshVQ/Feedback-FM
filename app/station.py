@@ -37,7 +37,7 @@ from .arrange import allowed, arrange, names_in, settle_genre, vary
 from .artists import without_artists
 from .audio import RATE, soften
 from .bed import bed
-from .genres import ALWAYS_AROUND, FOR_YOU, GENRES
+from .genres import ALWAYS_AROUND, FOR_YOU
 from .library import Library, SavedTrack
 from .lyrics import fit, natural_length
 from .models import Arrangement, Context, DjEvent, GeneratedSong, Interpretation, Line, Lyrics, SongRequest, StatePatch, StationState, StationType
