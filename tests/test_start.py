@@ -10,6 +10,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import get_ready  # noqa: E402
 import start  # noqa: E402
 
+from app import product  # noqa: E402
 from app.config import load_env  # noqa: E402
 
 EXAMPLE = ROOT / ".env.example"
@@ -51,5 +52,5 @@ def test_nothing_there_is_not_the_radio():
 
 def test_missing_music_says_what_to_do(tmp_path, monkeypatch):
     monkeypatch.setenv("ACESTEP_HOME", str(tmp_path))
-    with pytest.raises(SystemExit, match="--mock"):
-        start.find_music()
+    with pytest.raises(product.NoMusic, match="--mock"):
+        product.start_music(1)

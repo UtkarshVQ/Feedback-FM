@@ -35,8 +35,12 @@ if __name__ == "__main__":
     make_env(ROOT / ".env", ROOT / ".env.example")
     if "--mock" not in sys.argv:
         import get_models
-        import start
-        start.find_music()  # stops here, and says why, if songs can't be made
-        if get_models.missing():
-            ask(f"Still to download, once: {get_models.SIZE}. Press Enter to begin. If it is interrupted, start again and it goes on with the next file. ")
+
+        from app import product
+        from app.config import load_env
+        load_env()
+        if not product.music_python().exists():
+            sys.exit(f"The music model isn't set up: there is no {product.music_python()}. See the README, or try the radio without it: start.bat --mock")
+        if left := get_models.wanted().missing():
+            ask(f"Still to download, once: {sum(f['size'] for f in left) / 1e9:.1f}GB of voices and models. Press Enter to begin. If it is interrupted, start again and it goes on where it stopped. ")
             get_models.get()

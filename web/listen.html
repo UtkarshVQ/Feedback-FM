@@ -4,6 +4,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex">
 <title>Feedback FM, live</title>
+<meta property="og:title" content="Listen along on Feedback FM">
+<meta property="og:description" content="A live station that writes its own songs. Hear it at the same moment as everyone else, and ask for what comes next.">
+<meta property="og:type" content="website">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><defs><linearGradient id='g'><stop stop-color='%23a24bff'/><stop offset='1' stop-color='%23ff4f8b'/></linearGradient></defs><rect width='32' height='32' rx='8' fill='%23090614'/><path d='M6 14.5v3M11 10v12M16 5.5v21M21 10v12M26 14.5v3' fill='none' stroke='url(%23g)' stroke-width='3' stroke-linecap='round'/></svg>">
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="listen.css">
@@ -11,9 +14,12 @@
 <body class="app listen" data-tab="air">
 <header>
   <h1 aria-label="Feedback FM"><svg viewBox="55 0 2052 226" aria-hidden="true"><defs><linearGradient id="neon" gradientUnits="userSpaceOnUse" x1="60" y1="0" x2="2100" y2="0"><stop/><stop offset="1"/></linearGradient></defs><path class="tail" d="M70 112v0M100 110v5M129 104v17M172 90v45M196 92v40M220 78v67M240 64v95M261 51v122M286 34v156M316 70v84M340 90v45M356 81v62M380 70v83M1466 105v14M1490 96v33M1520 80v63M1544 72v81M1902 48v129M1926 63v98M1960 92v39M1986 85v54M2006 98v29M2029 102v21M2048 110v4M2070 112v0M2093 113v0"/><path d="M409 42v162M428 29v176M448 21v25M448 99v22M466 13v33M466 99v22M486 13v33M485 99v22M531 29v164M550 28v180M568 20v26M568 98v20M568 174v30M586 23v22M586 98v20M588 174v27M604 28v16M602 99v18M605 173v23M646 28v169M664 26v179M684 18v28M684 98v21M684 174v30M704 19v27M703 99v19M704 174v31M720 99v18M722 27v19M722 174v23M763 20v182M785 12v200M805 16v32M805 173v37M826 29v35M826 155v39M847 41v140M868 66v89M910 21v181M929 13v199M947 22v24M947 98v20M946 174v32M966 29v23M965 95v25M966 170v29M982 39v152M999 52v40M1001 123v57M1036 66v129M1056 41v160M1071 27v33M1076 114v21M1086 12v34M1096 113v22M1102 27v32M1116 41v162M1138 67v130M1175 51v121M1197 26v175M1218 16v34M1218 174v35M1239 20v31M1239 175v28M1260 29v39M1260 158v37M1297 20v181M1317 29v176M1336 71v75M1357 50v46M1357 120v48M1376 23v52M1376 137v60M1398 18v33M1398 162v37M1587 29v172M1610 16v195M1630 15v30M1630 98v23M1650 98v23M1650 27v18M1669 28v16M1670 98v22M1722 30v173M1742 16v193M1766 42v81M1786 71v65M1807 44v64M1831 15v196M1854 32v167"/></svg></h1>
+  <button id="leave" class="pill" hidden>Leave</button>
+  <button id="openapp" class="pill" hidden title="If you have Feedback FM on this computer">Open in the app</button>
   <button id="me" class="pill" hidden title="Change your name"><span></span></button>
   <span class="pill" id="count"><i class="dot"></i><span>Connecting</span></span>
 </header>
+<script src="entrance.js"></script>
 
 <main>
 <section class="host off">

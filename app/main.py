@@ -4,8 +4,8 @@ Only this computer can reach it. Other people, if invited, get a separate one: s
 """
 
 import asyncio
+import os
 from contextlib import asynccontextmanager
-from pathlib import Path
 from typing import Annotated, Literal
 from urllib.parse import quote, urlparse
 
@@ -24,12 +24,11 @@ from .genres import ALWAYS_AROUND, FOR_YOU, GENRES, HIT_OR_MISS, INSTRUMENT_GROU
 from .models import MAX_BPM, MIN_BPM, Singer, StatePatch, StationState, StationType
 from .state import MAX_INSTRUMENTS, MAX_MOODS
 from .own import INSTRUMENTS_WE_CAN_ADD, STYLES
+from .places import ASSETS, WEB
 from .station import EVERYTHING, Station
 from .transitions import LONGEST_FADE_S
 from .tunnel import Tunnel
 
-ROOT = Path(__file__).resolve().parent.parent
-WEB, ASSETS = ROOT / "web", ROOT / "assets"
 LOCAL = {"127.0.0.1", "localhost"}
 
 
@@ -231,6 +230,11 @@ def create_app(station: Station | None = None, ears: Ears | None = None, tunnel:
         if not text:
             raise HTTPException(422, "I didn't catch that")
         return await app.state.station.say(text[:500])
+
+    @app.get("/api/app")
+    async def in_the_app():
+        """Where the app's own first page is, if this is running inside the app."""
+        return {"home": os.getenv("FEEDBACK_DESK", "")}
 
     @app.post("/api/hush")
     async def hush():

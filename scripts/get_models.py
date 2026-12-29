@@ -1,42 +1,41 @@
-"""Download the RJ's voice and hearing into models/ (about 1.4GB in all). Free, and only needed once.
+"""Download the models into this folder. Free, and only needed once. Run it again if it was interrupted: it goes on where it stopped.
 
     .venv/Scripts/python scripts/get_models.py
+
+Every file is checked against the fingerprint of the one this project was made with.
 """
 import sys
-import urllib.request
+import threading
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from app.ears import MODELS, Ears  # noqa: E402
-from app.providers import chatterbox  # noqa: E402
-from app.providers.kokoro import FILES  # noqa: E402
+from app.downloads import Downloads, Trouble, pinned  # noqa: E402
+from app.places import MODELS  # noqa: E402
 
-SIZE = "backup voices and hearing, about 1.4GB"
-SOURCE = "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/"
+ELSEWHERE = ("ACE-Step", "models/torch", "models/listener")  # ACE-Step's side fetches these itself
 
 
-def missing() -> bool:
-    return not all(f.exists() for f in (*chatterbox.FILES, *FILES)) or not any(MODELS.glob("models--*whisper*/snapshots/*/model.bin"))
+def wanted() -> Downloads:
+    skip = (*ELSEWHERE, *(["models/whisper"] if any(MODELS.glob("models--*whisper*/snapshots/*/model.bin")) else []))  # from before it had a folder of its own
+    return Downloads([f for f in pinned() if not f["path"].startswith(skip)])
 
 
 def get() -> None:
-    print("Downloading the RJs' voices if they aren't here yet")
-    from huggingface_hub import hf_hub_download
-    for path in chatterbox.FILES:
-        if not path.exists():
-            hf_hub_download("ResembleAI/chatterbox-turbo-ONNX", path.relative_to(chatterbox.MODELS).as_posix(), local_dir=chatterbox.MODELS)
-    for path in FILES:
-        if not path.exists():
-            print("Downloading the backup voice:", path.name)
-            path.parent.mkdir(exist_ok=True)
-            part = path.with_suffix(".part")
-            urllib.request.urlretrieve(SOURCE + path.name, part)
-            part.replace(path)
-    print("Downloading the listening model if it isn't here yet")
-    Ears().load()
-    print("Ready")
+    files, over = wanted(), threading.Event()
+
+    def tell():
+        while not over.wait(1):
+            p = files.progress()
+            print(f"\r{p['done'] / p['total']:5.0%} of {p['total'] / 1e9:.1f}GB  {p['now'][:40]:40}", end="", flush=True)
+    threading.Thread(target=tell, daemon=True).start()
+    try:
+        files.run()
+    except Trouble as e:
+        sys.exit(f"\n{e}.")
+    finally:
+        over.set()
+    print("\nReady")
 
 
 if __name__ == "__main__":

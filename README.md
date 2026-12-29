@@ -1,6 +1,6 @@
 # Feedback FM
 
-A nonstop radio station that writes and plays its own songs, with a host you can talk to. Say "slower, and more sax" and the RJ answers out loud, then plays something new that fits. It runs on your own PC, and every service it uses is free.
+A nonstop radio station that writes and plays its own songs, with a host you can talk to. Say "slower, and more sax" and the RJ answers out loud, then plays something new that fits. It's a Windows app that makes the music on your own PC, and every service it uses is free.
 
 ![The radio in a browser: lyrics on a stage that takes its colours from the music, the RJ, the genre mixer and the queue](docs/screenshot.png)
 
@@ -8,41 +8,29 @@ A nonstop radio station that writes and plays its own songs, with a host you can
 - **Two RJs**, Rakim and Luna, who talk, listen, can be interrupted, and can be switched off.
 - **It learns.** Use the thumbs and it leans towards what you like, without you having to describe it.
 - **A mixer instead of a list**: put any five genres or instruments together, add your own from about 1,300 more, and save the mixes you like.
-- **Go live**: share a link, and others listen along and send in requests, or queue songs together with you.
+- **Go live**: share a link, and others listen along in the app or a browser, send in requests, or queue songs together with you.
 
 Only 4GB of graphics memory? Feedback FM Lite is a separate project with the same radio, made for that.
 
 Want to hear it first? The [demo](#the-demo) is a recorded evening that runs in any browser.
 
-## What you need
+## Get it
 
-- Windows with an NVIDIA graphics card with 8GB of memory (tested on an RTX 3060 Ti). Without one, `--mock` plays synthesizer music.
-- [uv](https://docs.astral.sh/uv/), and [ACE-Step 1.5](https://github.com/ace-step/ACE-Step-1.5) in a folder called `ACE-Step-1.5` next to this one, set up as its own README says (tested with its commit `2e59c9d`). Or set `ACESTEP_HOME` to where it is.
+1. Download `Feedback-FM-Setup-1.0.0.exe` from this project's Releases, and open it. It installs for you alone and never asks for an administrator.
+2. Choose **Set up**. The app looks at your graphics card, asks for the key, and downloads the music model: about 12GB, once. You can pause it, or close the app, and it goes on where it stopped.
+3. **Start.** Saved songs play until the first new one is ready, for a minute or two.
+
+Just want to listen to somebody else's station? Install it, skip the setup, and paste their link under **Join a friend**. Or open the link in any browser, without installing anything.
+
+Windows may say it doesn't know the app, because it isn't signed: a certificate for that costs money. **More info**, then **Run anyway**.
+
+### What you need
+
+- Windows 10 or 11, 64-bit.
+- To run a station: an NVIDIA graphics card with 8GB of memory (tested on an RTX 3060 Ti), and 22GB of free disk space. To join a friend's, nothing else.
 - A free [Gemini key](https://aistudio.google.com/apikey), with billing left off. Without it, the RJ understands simple requests only and there are lyrics for about 20 songs. After those, the band plays without a singer.
 
-## Set up
-
-Download or clone this project, and double-click `start.bat` in its folder. The first time, it installs what it needs, asks for your Gemini key, and downloads the backup voices and hearing (about 1.4GB). Then it opens the radio in your browser. After that, the same double-click just starts it.
-
-To hear it without a graphics card, run `start.bat --mock` in a terminal in that folder: synthesizer songs, and no big downloads first.
-
-Or do it by hand:
-
-```
-uv sync
-.venv\Scripts\python scripts\get_models.py    # backup voices and hearing, about 1.4GB, once
-```
-
-Copy `.env.example` to `.env` and paste in the key.
-
-## Run it
-
-```
-.venv\Scripts\python scripts\start.py          # real songs
-.venv\Scripts\python scripts\start.py --mock   # synthesizer songs, no graphics card
-```
-
-Double-click `start.bat`, or start it in a terminal as above and open http://127.0.0.1:8000. Press play. Saved songs play for the first minute or two while the music model loads. The first time, that takes longer: it downloads the music model (4.8GB), and two small ones that separate the singing and listen for instruments (about 700MB). Stop it with Ctrl+C. If there is no new music, look in `data/music_server.log`.
+Your songs, settings and downloads are in `%LOCALAPPDATA%\FeedbackFM`. Uninstalling asks before it touches them. If there is no new music, look in `data\music_server.log` there.
 
 ## Using it
 
@@ -67,6 +55,8 @@ Double-click `start.bat`, or start it in a terminal as above and open http://127
 
 - **Station**: people listen and send in requests, and you decide.
 - **Listen together**: for friends. They also see what's coming up, add your saved songs to the queue under their own name, take their own out again, and vote to skip, which takes more than half of them. Their requests go on air without asking you, unless you switch that off. They can't pause, reorder or remove anything of yours.
+
+**The link opens in a browser, or in the app.** On Windows the page offers to open the app, if they have it, and nothing happens if they don't. They can also paste it under **Join a friend**.
 
 Whoever has the link hears the music and the RJs at the same moment as you, with the lyrics, and can send in requests. It is a free Cloudflare quick tunnel: no account, nothing to set up. The first time, it downloads Cloudflare's own program (56MB) into `models/`.
 
@@ -102,6 +92,28 @@ To put it online for free, upload the `dist` folder:
 
 To record a new evening, delete `demo/recording`, start the music server (it starts with the radio) and run `scripts\record_demo.py`. It takes about twenty minutes. The requests are at the top of that file.
 
+## From the code
+
+You need [uv](https://docs.astral.sh/uv/). Double-click `start.bat`: the first time, it installs what it needs, asks for the key and downloads the models. Then it opens the radio in your browser. `start.bat --mock` plays synthesizer songs, without a graphics card or big downloads.
+
+Or by hand, with the key in a copy of `.env.example` called `.env`:
+
+```
+uv sync
+.venv\Scripts\python scripts\get_models.py       # once
+.venv\Scripts\python scripts\start.py            # then open http://127.0.0.1:8000
+```
+
+The songs are made by [ACE-Step 1.5](https://github.com/ace-step/ACE-Step-1.5), which runs in its own process with its own Python. The app installs that by itself. From the code, put it in a folder called `ACE-Step-1.5` next to this one, set up as its own README says (tested with its commit `2e59c9d`), or set `ACESTEP_HOME` to where it is.
+
+To make the app and its installer, in `build/`:
+
+```
+uv sync --group app
+.venv\Scripts\python desktop\build.py
+.venv\Scripts\python -m desktop                  # or only open the app's window, from the code
+```
+
 ## How it works
 
 ```
@@ -113,6 +125,8 @@ browser  <──>  app/main.py  ──>  app/station.py ──> Gemini: understa
 
 `broadcast.py` is the listeners' own server, `callers.py` reads their requests and `tunnel.py` gets the link.
 
+`desktop/` is the app around it: `app.py` opens the window and starts the radio as a program of its own, `desk.py` is the first page's little server, `setup.py` does the downloads (pinned in `assets/downloads.json`), and `links.py` decides which links may open.
+
 ## Where things are
 
 | Folder | What's in it |
@@ -120,6 +134,7 @@ browser  <──>  app/main.py  ──>  app/station.py ──> Gemini: understa
 | `app/` | the station: engine, RJs, genres, song writing, and a provider for each service |
 | `music_server/` | runs ACE-Step in its own process, and listens to what it made |
 | `web/` | the page |
+| `desktop/` | the app: its window, first page and installer |
 | `assets/` | songs and voices that come with the radio |
 | `demo/`, `dist/` | the recorded evening, and the finished folder to upload |
 | `scripts/`, `evaluation/`, `tests/` | tools, measurements, tests |
@@ -143,4 +158,6 @@ Results: [40 messages](evaluation/CORRECTIONS.md), [the blind test](evaluation/B
 
 [MIT](LICENSE): use it, change it and share it, also commercially, as long as the copyright notice with the author's name stays in every copy. If you build something with it, a visible mention with a link here is appreciated.
 
-What it is built on: ACE-Step 1.5 is MIT. The instrument listener is MIT's Audio Spectrogram Transformer (BSD). The backup voices are Chatterbox Turbo (MIT) and Kokoro (Apache 2.0); where their voices come from is in [assets/voices/README.md](assets/voices/README.md). The typeface is Anybody (OFL, in `web/fonts`). Their sound is polished with Spotify's pedalboard, which is GPLv3: fine for running this yourself, but if you distribute the app, the GPL applies to it. The demo doesn't include any of that code.
+What it is built on: ACE-Step 1.5 is MIT. The instrument listener is MIT's Audio Spectrogram Transformer (BSD). The backup voices are Chatterbox Turbo (MIT) and Kokoro (Apache 2.0); where their voices come from is in [assets/voices/README.md](assets/voices/README.md). The typeface is Anybody (OFL, in `web/fonts`). The backup voice learns how words sound from Misaki's dictionaries (Apache 2.0).
+
+Nothing in the app is GPL. The licences of everything inside it are in its settings, under **Licences**.

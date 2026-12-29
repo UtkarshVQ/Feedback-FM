@@ -15,6 +15,7 @@ from pydantic import BaseModel
 from .analysis import SongAnalysis
 from .genres import FOR_YOU, NEAREST
 from .models import StationState, StationType
+from .places import ASSETS
 
 # Genres that can stand in for each other while something new is being made
 KIN = [{"chill rap", "trap", "lo-fi hip hop", "r&b"}, {"metal", "rock", "pop punk", "indie rock"}, {"edm", "techno", "deep house", "french house", "uk garage", "synthwave", "drum and bass", "heavy drum and bass"},
@@ -32,7 +33,6 @@ def far(genre: str, wanted: dict[str, float]) -> float:
     return 0.9 if any(genre in k and k & wanted.keys() for k in KIN) else 2.0
 
 
-ASSETS = Path(__file__).resolve().parent.parent / "assets"
 
 
 class SavedTrack(BaseModel):

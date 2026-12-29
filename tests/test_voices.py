@@ -28,6 +28,7 @@ def test_every_voice_leaves_the_desk_equally_loud():
 def test_a_rushed_reading_is_slowed_down_mostly_in_the_pauses():
     rate = 24000
     talk, pause = np.sin(np.arange(2 * rate) * 0.05) * 0.3, np.zeros(rate // 4)
+    talk[-240:] *= np.linspace(1, 0, 240)  # so any click is ours
     x = np.concatenate([talk, pause, talk, pause, talk]).astype(np.float32)
     slow = paced(x, rate, 9.0)
     assert 7.7 < len(slow) / rate < 8.6 and np.abs(np.diff(slow)).max() < 0.05  # and no clicks
@@ -92,3 +93,19 @@ def test_a_reply_overtakes_a_talk_segment_being_prepared(monkeypatch):
     assert turns[0] == turns[-1] == "later"
     first = turns.index("now")
     assert turns[first:].index("later") >= turns.count("now") - 1
+
+
+def test_words_become_sounds():
+    from app.providers.pronounce import sounds
+    assert sounds("the old song") == "ði ˈOld sˈɔŋ" and sounds("a song").startswith("ɐ ")
+    assert sounds("128") == sounds("one hundred and twenty-eight") and sounds("1994") == sounds("nineteen ninety four") and sounds("3rd") == sounds("third") and sounds("80s") == sounds("eighties") and sounds("$5") == sounds("five dollars")
+    assert sounds("DJ") != sounds("dj's") and sounds("lo-fi") == sounds("lofi")
+    assert all(sounds(x) for x in ("Zylo Kravenski", "Blorptastic", "x", "O'Shaughnessy's", "1,234,567", "0.5%"))
+    assert sounds("no, wait... what?!").count(",") == 1 and sounds("🎵") == ""
+
+
+def test_long_texts_are_cut_where_the_voice_can_breathe():
+    from app.providers.kokoro import LONGEST, in_goes
+    text = "ˌOnli ə tˈɛst. " * 90 + "ə" * 1200
+    goes = in_goes(text)
+    assert all(0 < len(g) <= LONGEST for g in goes) and "".join(goes).replace(" ", "") == text.replace(" ", "")

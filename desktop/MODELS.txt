@@ -1,0 +1,20 @@
+What the app downloads when it is set up
+
+These aren't inside the app. It fetches them from their makers, and checks that each one is exactly the file it was made with.
+
+ACE-Step 1.5, the music model and its software: MIT. https://github.com/ace-step/ACE-Step-1.5
+PyTorch and the other libraries ACE-Step uses, each under its own licence, from pytorch.org and pypi.org
+Hybrid Demucs, which finds the singer: MIT. https://github.com/facebookresearch/demucs
+Audio Spectrogram Transformer, which listens for instruments: BSD 3-Clause. https://github.com/YuanGongND/ast
+Chatterbox Turbo, the backup voices: MIT. https://github.com/resemble-ai/chatterbox
+Kokoro, the simpler backup voices: Apache 2.0. https://huggingface.co/hexgrad/Kokoro-82M
+Whisper small.en, which hears you when Gemini doesn't: MIT. https://github.com/openai/whisper
+uv, which installs ACE-Step: MIT or Apache 2.0. https://github.com/astral-sh/uv
+cloudflared, which makes the link when you go live: Apache 2.0. https://github.com/cloudflare/cloudflared
+
+What is inside besides the libraries below
+
+Misaki's pronunciation dictionaries, changed: Apache 2.0. https://github.com/hexgrad/misaki
+The typeface Anybody: SIL Open Font License 1.1. https://github.com/Etcetera-Type-Co/Anybody
+
+The RJs speak and write through Google's Gemini, with your own key and under Google's terms: https://ai.google.dev/gemini-api/terms

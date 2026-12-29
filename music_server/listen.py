@@ -4,6 +4,7 @@ Uses MIT's Audio Spectrogram Transformer (free, BSD licence, about 350MB, downlo
 It knows AudioSet's 527 everyday sounds. Needs PyTorch, so it runs with ACE-Step's Python.
 """
 
+import os
 from pathlib import Path
 
 import soundfile as sf
@@ -11,7 +12,7 @@ import torch
 import torchaudio
 
 MODEL = "MIT/ast-finetuned-audioset-10-10-0.4593"
-HOME = Path(__file__).resolve().parent.parent / "models" / "listener"
+HOME = Path(os.environ.get("LISTENER_HOME") or Path(__file__).resolve().parent.parent / "models" / "listener")
 RATE, WINDOW_S, PART_S = 16000, 10, 5
 
 # Our word for it: AudioSet's words. Instruments it can't tell apart from others are left out, and never checked

@@ -4,6 +4,8 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
+from .places import DATA as DATA
+from .places import SETTINGS
 from .providers.acestep import AceStep
 from .providers.base import LanguageProvider, MusicProvider, SpeechProvider
 from .providers.faulty import Faulty
@@ -19,7 +21,6 @@ SOLO_S = 12           # extra room for the instrument a song is built around
 BUFFER = 3            # songs kept ready, so there is something to choose from
 PAUSED_BUFFER = 5     # get further ahead while paused
 COMBINE_S = 1.5       # corrections closer together than this make one new song, not several
-DATA = Path(__file__).resolve().parent.parent / "data"
 SONG_S = (60, 150)  # later songs are as long as their lyrics need: see lyrics.natural_length
 
 MUSIC = {"mock": MockMusic, "acestep": AceStep}
@@ -27,7 +28,7 @@ LANGUAGE = {"rules": MockLanguage, "gemini": Gemini}
 SPEECH = {"mock": MockSpeech, "voices": Voices}
 
 
-def load_env(path: Path = DATA.parent / ".env") -> None:
+def load_env(path: Path = SETTINGS) -> None:
     """Read NAME=value lines. Anything already set in the terminal wins."""
     if not path.exists():
         return
