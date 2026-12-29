@@ -1753,7 +1753,7 @@ class Station:
         return {"kind": "snapshot", "time": self.clock.wall(self.clock.now()), "state": self.state.model_dump(mode="json"),
                 "now": {"track": self.now.track.public(), "began": self._wall(self.now.began), "in_at": self.now.in_at, "cue": self.now.cue, "fade_s": self.now.fade_s,
                         "join": self.now.join.public() if self.now.join else None},
-                "crossfade_s": self.crossfade_s, "live": bool(self.providers.live and self.providers.live.ready), "awaited": self._awaited, "ready": self._ready_now(), "two_takes": self.second_versions, "holding": self._hold > 0,
+                "crossfade_s": self.crossfade_s, "live": bool(self.providers.live and self.providers.live.ready), "gemini": self.providers.language.name != "rules", "awaited": self._awaited, "ready": self._ready_now(), "two_takes": self.second_versions, "holding": self._hold > 0,
                 "taste": {**self.taste.learnt(), "ratings": len(self.taste.ratings)}, "voices": {n: [{"id": i, "about": t.about, "samples": t.voices} for i, t in tones.items()] for n, tones in hosts.TONES.items()}, "accents": hosts.ACCENTS, "rj": self.rj,
                 "stations": [s.model_dump(mode="json", exclude={"revision"}) for s in self.stations.all], "paused": self.paused, "hello": self.hello, "hosts": [{"name": h.name, "style": h.style, "tone": h.tone, "accent": h.accent} for h in self.rjs],
                 "saved": [{"title": x.title, "genre": x.genre, "kept": x.kept} for x in self.library.everything],

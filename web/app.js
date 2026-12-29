@@ -3,6 +3,7 @@ import * as design from "./design.js";
 import { dragging as sorting, grip, sortable } from "./drag.js";
 import * as live from "./live.js";
 import * as echo from "./echo.js";
+import * as media from "./media.js";
 import { Player } from "./player.js";
 import { Talk } from "./talk.js";
 import { setUp as setUpVolume, volume } from "./volume.js";
@@ -91,6 +92,7 @@ function show() {
     drawn.title = t.id;
     $("title").textContent = t.title;
     document.title = `${t.title} · Feedback FM`;
+    media.song(t, nameOf(t.genre));
     $("seek").max = t.seconds;
     $("length").textContent = clock(t.seconds);
     document.querySelector(".host").classList.toggle("wordless", !t.lines.length && !t.lyrics);
@@ -124,7 +126,7 @@ function show() {
   $("keep").classList.toggle("on", snap.holding);
   showStatus();
   const m = snap.metrics;
-  $("livenote").textContent = snap.live ? "The RJs are speaking live." : "The live voice isn't available right now, so the RJs are using the voices on this computer.";
+  $("livenote").textContent = snap.live ? "The RJs are speaking live." : snap.gemini === false ? NO_KEY : "The live voice isn't available right now, so the RJs are using the voices on this computer.";
   redraw("numbers", m, () => Object.entries({
     "RJ starts to answer after": secs(m.rj_voice_s), "Changes are heard after": secs(m.change_audible_s), "Making a song takes": secs(m.making_s), "Songs played": m.songs_played,
     "From the shelf": m.saved_played, "Silence so far": secs(m.dead_air_s), "Things that went wrong": m.failures, "Songs rejected": m.rejected,
@@ -134,6 +136,7 @@ function show() {
     [likes.length && `Likes ${likes.join(", ")}.`, dislikes.length && `Doesn't like ${dislikes.join(", ")}.`].filter(Boolean).join(" ") || `${ratings} ${ratings === 1 ? "thumb" : "thumbs"} so far, and no clear pattern yet.`;
   $("forget").hidden = !ratings;
 }
+const NO_KEY = "There is no Gemini key, so the RJ understands simple requests only and there are few lyrics. Add a free one to the .env file, and start the radio again.";
 const secs = v => v == null ? "not known yet" : `${v}s`;
 
 function showPlay() {
@@ -141,6 +144,7 @@ function showPlay() {
   $("playicon").setAttribute("d", going ? PAUSE : PLAY);
   document.body.classList.toggle("playing", going);
   $("play").ariaLabel = $("play").title = going ? "Pause" : "Play";
+  media.playing(going);
 }
 
 function showStatus() {
@@ -166,7 +170,7 @@ function showHosts() {
   document.querySelectorAll("[data-rj]").forEach(b => { b.ariaChecked = b.dataset.rj === snap.rj; });
   if (!holding) $("text").placeholder = HINT();
   $("cast").classList.toggle("quietly", snap.rj !== "on");
-  $("rjnote").textContent = { on: "Talks between songs and answers out loud.", muted: "Answers in writing. Nobody talks over the music.", off: "Nobody answers. Ask for something and the station just changes." }[snap.rj];
+  $("rjnote").textContent = { on: "Talks between songs and answers out loud.", muted: "Answers in writing. Nobody talks over the music.", off: "Nobody answers. Ask for something and the station just changes." }[snap.rj] + (snap.gemini === false ? ` ${NO_KEY}` : "");
   redraw("faces", names, () => names.map(n => make("span", { className: `face ${n.toLowerCase()}`, textContent: n[0] })));
   if (!player.speaking) $("who").textContent = names.join(" and ");
   const chosen = names.length > 1 ? "both" : names[0].toLowerCase();
@@ -281,6 +285,7 @@ setInterval(() => {
   const at = Math.min(track.seconds, in_at + Math.max(0, now - began));
   if (!dragging) { $("seek").value = at; $("at").textContent = clock(at); }
   drawWave($("wave"), peaks, (dragging ? +$("seek").value : at) / track.seconds);
+  media.at(at, track.seconds);
   words.follow(at);
   echo.follow(at);
   showStatus();
@@ -440,6 +445,7 @@ live.setUp({ post, toast });
 $("opendesign").onclick = () => design.openDesign(snap.state, snap.stations);
 $("newstation").onclick = () => design.openDesign({ ...snap.state, name: snap.state.name || snap.state.genre === "for you" ? "" : stations.title(snap.state) }, snap.stations);
 $("keepedits").onclick = () => post("/api/design", { ...snap.state, save: true }).then(() => toast(`Saved ${snap.state.name}`), oops);
+const seekTo = position => post("/api/seek", { track_id: snap.now.track.id, position: Math.max(0, Math.min(snap.now.track.seconds - 1, position)) }).catch(oops);
 $("skip").onclick = async () => { await switchOn(); post("/api/next").catch(oops); };
 $("previous").onclick = async () => { await switchOn(); post("/api/previous").catch(oops); };
 $("seek").oninput = e => { dragging = true; $("at").textContent = clock(+e.target.value); };
@@ -455,6 +461,22 @@ $("save").onclick = e => {
 $("more").onclick = e => { const t = snap.now.track; songMenu(e.currentTarget, snap.saved.find(x => x.title === t.title) ?? { title: t.title, kept: false }); };
 $("ready").onclick = e => { e.stopPropagation(); post("/api/play", { title: snap.ready.title }).catch(oops); };
 $("twotakes").onchange = e => post("/api/calibrate", { two_takes: e.target.checked }).catch(oops);
+const playing = () => on && !snap?.paused;
+media.setUp({ play: () => playing() || $("play").click(), pause: () => playing() && $("play").click(), nexttrack: () => $("skip").click(), previoustrack: () => $("previous").click(), seekto: e => seekTo(e.seekTime) });
+
+// Single keys, for when nothing is being typed or chosen
+const KEYS = {
+  k: () => $("play").click(), n: () => $("skip").click(), p: () => $("previous").click(), m: () => $("mute").click(),
+  l: () => document.querySelector("[data-like=yes]").click(), s: () => snap.now.track.saved || $("save").click(),
+  arrowleft: () => on && seekTo(+$("seek").value - 10), arrowright: () => on && seekTo(+$("seek").value + 10),
+  "/": () => { if (small.matches) openTab("air"); $("text").focus(); }, "?": () => { $("keys").open = true; $("settings").showPopover(); },
+};
+addEventListener("keydown", e => {
+  const act = KEYS[e.key.toLowerCase()];
+  if (!act || !snap || e.repeat || e.ctrlKey || e.altKey || e.metaKey || e.target.closest?.("input, textarea, select, audio, [popover], dialog") || document.querySelector("dialog[open]")) return;
+  e.preventDefault();
+  act();
+});
 setUpVolume(v => player.setVolume(v));
 $("say").onsubmit = e => { e.preventDefault(); const text = $("text").value.trim(); if (text) { say(text); $("text").value = ""; } };
 $("addtopic").onsubmit = e => { e.preventDefault(); const text = $("topic").value.trim(); if (text) { tune({ add_topics: [text] }); $("topic").value = ""; } };

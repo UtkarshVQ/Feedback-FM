@@ -22,7 +22,11 @@ Want to hear it first? The [demo](#the-demo) is a recorded evening that runs in 
 
 ## Set up
 
-Download or clone this project, and run these in its folder:
+Download or clone this project, and double-click `start.bat` in its folder. The first time, it installs what it needs, asks for your Gemini key, and downloads the backup voices and hearing (about 1.4GB). Then it opens the radio in your browser. After that, the same double-click just starts it.
+
+To hear it without a graphics card, run `start.bat --mock` in a terminal in that folder: synthesizer songs, and no big downloads first.
+
+Or do it by hand:
 
 ```
 uv sync
@@ -38,7 +42,7 @@ Copy `.env.example` to `.env` and paste in the key.
 .venv\Scripts\python scripts\start.py --mock   # synthesizer songs, no graphics card
 ```
 
-Open http://127.0.0.1:8000 and press play. Saved songs play for the first minute or two while the music model loads. The first time, that takes longer: it downloads the music model (4.8GB), and two small ones that separate the singing and listen for instruments (about 700MB). Stop it with Ctrl+C. If there is no new music, look in `data/music_server.log`.
+Double-click `start.bat`, or start it in a terminal as above and open http://127.0.0.1:8000. Press play. Saved songs play for the first minute or two while the music model loads. The first time, that takes longer: it downloads the music model (4.8GB), and two small ones that separate the singing and listen for instruments (about 700MB). Stop it with Ctrl+C. If there is no new music, look in `data/music_server.log`.
 
 ## Using it
 
@@ -55,6 +59,7 @@ Open http://127.0.0.1:8000 and press play. Saved songs play for the first minute
 - **Click the lyrics** to see all of them. Click a line to go there, or anywhere else to close them. The page takes its colours and its moving background from the genre that's playing, and every instrument and voice bleeds in from the edge in its own colour while it plays. In the middle they make one colour.
 - **Settings** has a dark and a light look. **Calibration** there makes songs in two versions and asks which is better, to teach the radio your taste. It is off unless you want it.
 - **Click the RJ's name** for who is on air, their voice and accent, answers in writing only, or no RJ at all.
+- **Keys**: hold space to talk, `/` to type, K to play or pause, N and P for the next and previous song, the arrows to jump 10 seconds, L to like, S to save, M to mute, and `?` for the list. The keyboard's media keys and a headset's buttons work too, also while you're in another window.
 
 ### Go live
 
@@ -134,6 +139,8 @@ browser  <──>  app/main.py  ──>  app/station.py ──> Gemini: understa
 
 Results: [40 messages](evaluation/CORRECTIONS.md), [the blind test](evaluation/BLIND_TEST.md) and [the long run](evaluation/LONG_RUN.md).
 
-## Licences
+## Licence
 
-ACE-Step 1.5 is MIT. The instrument listener is MIT's Audio Spectrogram Transformer (BSD). The backup voices are Chatterbox Turbo (MIT) and Kokoro (Apache 2.0); where their voices come from is in [assets/voices/README.md](assets/voices/README.md). The typeface is Anybody (OFL, in `web/fonts`). Their sound is polished with Spotify's pedalboard, which is GPLv3: fine for running this yourself, but if you distribute the app, the GPL applies to it. The demo doesn't include any of that code.
+[MIT](LICENSE): use it, change it and share it, also commercially, as long as the copyright notice with the author's name stays in every copy. If you build something with it, a visible mention with a link here is appreciated.
+
+What it is built on: ACE-Step 1.5 is MIT. The instrument listener is MIT's Audio Spectrogram Transformer (BSD). The backup voices are Chatterbox Turbo (MIT) and Kokoro (Apache 2.0); where their voices come from is in [assets/voices/README.md](assets/voices/README.md). The typeface is Anybody (OFL, in `web/fonts`). Their sound is polished with Spotify's pedalboard, which is GPLv3: fine for running this yourself, but if you distribute the app, the GPL applies to it. The demo doesn't include any of that code.

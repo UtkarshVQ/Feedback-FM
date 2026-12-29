@@ -30,7 +30,7 @@ from .station import Station
 from .tunnel import NoTunnel, Tunnel
 
 WEB = Path(__file__).resolve().parent.parent / "web"
-FILES = {"": "listen.html"} | {n: n for n in ("listen.js", "listen.css", "style.css", "player.js", "echo.js", "colours.js", "words.js", "wave.js", "volume.js", "fonts/anybody.woff2")}
+FILES = {"": "listen.html"} | {n: n for n in ("listen.js", "listen.css", "style.css", "player.js", "echo.js", "colours.js", "words.js", "wave.js", "volume.js", "media.js", "fonts/anybody.woff2")}
 MOST, MOST_PER_ADDRESS = 40, 8
 ASK_EVERY_S = 20
 MESSAGES = (10, 20)       # this many seconds, this many messages: more is no person typing
@@ -44,7 +44,7 @@ SONG = ("id", "title", "url", "genre", "blend", "seconds", "gain", "bpm", "key",
 VOICE = ("id", "url", "seconds", "host", "text", "after", "quick")
 PASSED_ON = {"voice": VOICE, "speech": ("id", "host", "sound"), "speech_end": ("id",), "caption": ("id", "host", "text"), "hush": ()}
 WORTH_A_LOOK = {"now", "next", "buffer", "paused", "resumed", "rj", "hosts", "settings", "renamed", "broadcast", "tuned"}
-SAFE = {"Content-Security-Policy": "default-src 'self'; connect-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+SAFE = {"Content-Security-Policy": "default-src 'self'; connect-src 'self'; img-src 'self' data:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
         "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer", "X-Robots-Tag": "noindex"}
 
 

@@ -9,13 +9,19 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from app.ears import Ears  # noqa: E402
+from app.ears import MODELS, Ears  # noqa: E402
 from app.providers import chatterbox  # noqa: E402
 from app.providers.kokoro import FILES  # noqa: E402
 
+SIZE = "backup voices and hearing, about 1.4GB"
 SOURCE = "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/"
 
-if __name__ == "__main__":
+
+def missing() -> bool:
+    return not all(f.exists() for f in (*chatterbox.FILES, *FILES)) or not any(MODELS.glob("models--*whisper*/snapshots/*/model.bin"))
+
+
+def get() -> None:
     print("Downloading the RJs' voices if they aren't here yet")
     from huggingface_hub import hf_hub_download
     for path in chatterbox.FILES:
@@ -31,3 +37,7 @@ if __name__ == "__main__":
     print("Downloading the listening model if it isn't here yet")
     Ears().load()
     print("Ready")
+
+
+if __name__ == "__main__":
+    get()

@@ -5,3 +5,4 @@
 *.npz binary
 *.png binary
 *.woff2 binary
+*.bat text eol=crlf
