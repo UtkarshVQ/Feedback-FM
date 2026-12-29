@@ -2,6 +2,8 @@
 
 Feedback FM for laptops: the nonstop AI radio with a host you can talk to, meant for graphics cards with 4GB of memory, such as the laptop RTX 3050 Ti. It is a project of its own. Nothing here reads or changes the full radio, and both can be installed on one PC.
 
+![The radio in a browser: lyrics on a stage that takes its colours from the music, the RJ, the genre mixer and the queue](docs/screenshot.png)
+
 On an RTX 3060 Ti it uses about 2GB of graphics memory and makes a two-minute song in about 20 seconds, plus about 40 on the processor to find the singer and time the lyrics. **It has never run on a 3050 Ti**, which is slower, so expect longer there. The singing is nearly as clear as the full radio's: 89% of the words could be recognised, against 93%. See [the measurements](docs/PLAN.md#next-to-the-full-radio).
 
 ## What you need
@@ -11,6 +13,8 @@ On an RTX 3060 Ti it uses about 2GB of graphics memory and makes a two-minute so
 - A free [Gemini key](https://aistudio.google.com/apikey), with billing left off. Without it, the RJ understands simple requests only and there are lyrics for about 20 songs. After those, the band plays without a singer.
 
 ## Set up
+
+Download or clone this project, and run these in its folder:
 
 ```
 uv sync

@@ -1,13 +1,9 @@
-import json
 
-import httpx
 import pytest
 from fastapi.testclient import TestClient
 
 from app.config import Providers
 from app.main import create_app, file_name
-from app.models import Lyrics, SongRequest, StationState
-from app.providers.base import NotReady, ProviderError
 from app.providers.faulty import Faulty
 from app.providers.mock_language import MockLanguage
 from app.providers.mock_music import MockMusic

@@ -6,3 +6,6 @@ data/
 models/
 engine/
 dist/
+.pytest_cache/
+.vscode/
+.idea/

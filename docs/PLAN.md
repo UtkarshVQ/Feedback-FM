@@ -1,5 +1,7 @@
 # Plan: Feedback FM Lite
 
+How it was built and why. "The owner" is the person it was built for, who listened and judged.
+
 Goal: the same radio on a laptop RTX 3050 Ti (4GB), making songs faster than they play.
 
 ## Decisions
