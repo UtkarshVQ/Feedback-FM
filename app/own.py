@@ -15,9 +15,10 @@ from .artists import without_artists
 from .genres import ADDED, GENRES, INSTRUMENT_GROUPS, INSTRUMENTS, MOODS, NEAREST, PUT_AWAY, Genre
 from .models import MAX_BPM, MIN_BPM, normalise_key
 from .providers.base import ProviderError
+from .places import ASSETS
 from .safety import problem
 
-_KNOWN = json.loads((Path(__file__).resolve().parent.parent / "assets" / "styles.json").read_text(encoding="utf-8"))
+_KNOWN = json.loads((ASSETS / "styles.json").read_text(encoding="utf-8"))
 STYLES: dict[str, str] = _KNOWN["genres"]  # best known first, each with the nearest of ours
 INSTRUMENTS_WE_CAN_ADD: list[str] = _KNOWN["instruments"]
 log = logging.getLogger(__name__)

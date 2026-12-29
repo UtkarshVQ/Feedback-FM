@@ -35,6 +35,6 @@ if __name__ == "__main__":
     make_env(ROOT / ".env", ROOT / ".env.example")
     if "--mock" not in sys.argv:
         import get_models
-        if get_models.missing():
-            ask(f"Still to download, once: {get_models.SIZE}. Press Enter to begin. If it is interrupted, start again and it goes on with the next file. ")
+        if left := get_models.wanted().missing():
+            ask(f"Still to download, once: {sum(f['size'] for f in left) / 1e9:.1f}GB of voices and models. Press Enter to begin. If it is interrupted, start again and it goes on where it stopped. ")
             get_models.get()

@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en" data-look="dark">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Feedback FM</title>
+<!--icon-->
+<link rel="stylesheet" href="/shared/style.css">
+<link rel="stylesheet" href="home.css">
+
+<body data-view="wait">
+<header><!--logo--><button id="back" class="pill" hidden>Back</button><button id="gear" class="round" aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24"><path class="line" d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle class="line" cx="15" cy="7" r="2"/><circle class="line" cx="9" cy="17" r="2"/></svg></button></header>
+<script src="/shared/entrance.js"></script>
+
+<main>
+<section data-for="home" class="welcome">
+  <h2 id="hello">Radio that writes its own songs</h2>
+  <p class="dim" id="tagline">Every song is made on this computer, for you, with a host you can talk to.</p>
+  <div class="doors">
+    <article class="card">
+      <svg class="art" viewBox="0 0 120 60" aria-hidden="true"><path d="M8 27v6M20 20v20M32 10v40M44 23v14M56 5v50M68 16v28M80 24v12M92 12v36M104 22v16M114 28v4"/></svg>
+      <h3>Your station</h3>
+      <p id="mine" class="dim"></p>
+      <p id="trouble" class="bad" role="alert" hidden></p>
+      <footer><button id="go" class="primary big"></button><button id="stop" hidden>Switch it off</button></footer>
+    </article>
+    <form class="card" id="join">
+      <svg class="art" viewBox="0 0 120 60" aria-hidden="true"><circle cx="60" cy="30" r="5"/><path d="M47 43a18 18 0 0 1 0-26M73 17a18 18 0 0 1 0 26M35 53a34 34 0 0 1 0-46M85 7a34 34 0 0 1 0 46"/></svg>
+      <h3>Join a friend</h3>
+      <p class="dim">Paste the link they sent you. You hear what they hear, at the same moment.</p>
+      <p id="joinno" class="bad" role="alert" hidden></p>
+      <footer><input id="link" placeholder="https://their-station.trycloudflare.com" aria-label="Link to a station" autocomplete="off" spellcheck="false" maxlength="300"><button class="big">Join</button></footer>
+    </form>
+  </div>
+</section>
+
+<section data-for="setup" class="narrow">
+  <h2>Set up your station</h2>
+  <ol class="steps">
+    <li class="card" id="stepcard"><i></i><div><h3>This computer</h3><p id="cardwords"></p></div></li>
+    <li class="card" id="stepkey"><i></i><div><h3>A Gemini key</h3>
+      <p id="keywords" class="dim">Google's Gemini is the voice and the pen: it talks as the RJ and writes the lyrics. A key is free and takes a minute. Leave billing off.</p>
+      <div id="keyform"><p><button id="getkey" type="button">Get a key from Google</button></p>
+        <form class="row"><input id="key" type="password" placeholder="Paste it here" aria-label="Gemini key" autocomplete="off" spellcheck="false" maxlength="200"><button class="primary">Save</button></form>
+        <p id="keyno" class="bad" role="alert" hidden></p>
+        <p class="dim small">It stays on this computer. What you type and say to the RJ goes to Google, who may use it to improve their products on the free plan. <button class="link" id="terms" type="button">Google's terms</button></p>
+        <button class="link" id="nokey" type="button">Go on without a key: fewer lyrics, and simpler conversation</button></div></div></li>
+    <li class="card" id="stepfiles"><i></i><div><h3>The music model</h3>
+      <p id="filewords" class="dim"></p>
+      <div id="bar" role="progressbar" aria-label="Download" aria-valuemin="0" aria-valuemax="100" hidden><b></b></div>
+      <p id="fileno" class="bad" role="alert" hidden></p>
+      <footer><button id="fetch" class="primary">Download</button><button id="bring" class="link" type="button">I have a copy of the project already</button></footer></div></li>
+  </ol>
+  <footer class="last"><button id="startit" class="primary big" disabled>Start my station</button><button id="mock" class="link" type="button">Just look around first, with synthesizer sounds</button></footer>
+</section>
+
+<section data-for="starting" class="middle" role="status"><div class="pulse" aria-hidden="true"><b></b><b></b><b></b><b></b><b></b></div><h2 id="startwords">Warming up the studio</h2><p class="dim" id="startnote"></p></section>
+<section data-for="joining" class="middle" role="status"><div class="pulse" aria-hidden="true"><b></b><b></b><b></b><b></b><b></b></div><h2>Finding the station</h2></section>
+<section data-for="wait" class="middle"></section>
+
+<section data-for="settings" class="narrow">
+  <h2>Settings</h2>
+  <div class="card set"><div><h3>Gemini key</h3><p class="dim" id="setkeywords"></p></div><button id="changekey">Change</button></div>
+  <div class="card set"><div><h3>The RJs speak through Gemini</h3><p class="dim">The most human voices, and they hear you directly. Off keeps the sound of your voice on this computer, with plainer voices.</p></div><input type="checkbox" id="livevoice" role="switch" aria-label="The RJs speak through Gemini"></div>
+  <div class="card set" id="speeds"><div><h3>Song quality</h3><p class="dim">Automatic starts careful, and changes to quick if this computer can't keep up.</p></div><select id="speed" aria-label="Song quality"><option value="">Automatic</option><option value="careful">Careful</option><option value="quick">Quick</option></select></div>
+  <div class="card set"><div><h3>Bring things over</h3><p class="dim">Saved songs, stations, your Gemini key and the models, from a copy of the project on this computer. Nothing is overwritten, and that copy stays as it is.</p><p id="broughtwords" role="status"></p></div><button id="bring2">Choose the folder</button></div>
+  <div class="card set"><div><h3>Your files</h3><p class="dim">Saved songs, and everything the app has downloaded.</p></div><span class="row"><button id="opensaved">Saved songs</button><button id="openfolder">All files</button></span></div>
+  <p class="dim small about"><span id="version"></span> <button class="link" id="licences">Licences</button></p>
+</section>
+</main>
+<div id="toast" role="status"></div>
+<script type="module" src="home.js"></script>
+</body>
+</html>

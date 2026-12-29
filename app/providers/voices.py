@@ -3,14 +3,13 @@
 import asyncio
 import random
 import re
-import threading
 import uuid
 from pathlib import Path
 
 import numpy as np
-import pedalboard as pb
 import soundfile as sf
 
+from ..desk import compress, equalise, slowed
 from ..hosts import HOSTS, Host
 from ..models import Speech
 from .base import ProviderError
@@ -109,7 +108,7 @@ def paced(x: np.ndarray, rate: int, seconds: float) -> np.ndarray:
     slower = min(MOST_STRETCH, seconds / (len(x) / rate))
     if slower < 1.03:
         return x
-    x = pb.time_stretch(x.astype(np.float32), rate, stretch_factor=1 / slower)[0]
+    x = slowed(x, rate, slower)
     step = rate // 100
     level = np.sqrt((x[: len(x) // step * step].reshape(-1, step) ** 2).mean(axis=1))
     edges = np.flatnonzero(np.diff(np.concatenate([[False], level < 0.04 * level.max(), [False]]).astype(int)))
@@ -135,15 +134,9 @@ def _trim(x: np.ndarray) -> np.ndarray:
     return x[max(0, loud[0] - 480): loud[-1] + 2400] if len(loud) else x
 
 
-_desk = threading.local()
-
-
 def on_air(audio: np.ndarray, rate: int) -> np.ndarray:
     """What a radio microphone and desk do to a voice: less rumble, more body and presence, even loudness."""
-    if not hasattr(_desk, "board"):
-        _desk.board = pb.Pedalboard([pb.HighpassFilter(75), pb.LowShelfFilter(180, 2), pb.PeakFilter(3200, 2, 0.8),
-                                     pb.Compressor(threshold_db=-24, ratio=3, attack_ms=4, release_ms=120)])
     x = audio / (np.sqrt((audio**2).mean()) + 1e-9) * 0.1
-    x = _desk.board(np.pad(x, (0, rate // 20)).astype(np.float32), rate, reset=True)
+    x = compress(equalise(np.pad(x, (0, rate // 20)), rate), rate).astype(np.float32)
     loud = np.sqrt((x**2).mean()) + 1e-9
     return np.clip(np.tanh(x * LEVEL / loud), -0.95, 0.95)

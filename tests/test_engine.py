@@ -1,5 +1,6 @@
 import io
 import json
+from pathlib import Path
 
 import httpx
 import numpy as np
@@ -156,22 +157,23 @@ def test_lines_that_were_missed_go_next_to_the_others():
 
 
 def test_the_model_it_asks_for_is_one_that_gets_downloaded():
-    from scripts.get_models import MUSIC_FILES
-    assert {engine.CAREFUL["synth_model"], engine.QUICK["synth_model"]} <= set(MUSIC_FILES)  # the engine wants the whole file name, or it refuses every song
+    from app.downloads import pinned
+    got = {Path(f["path"]).name for f in pinned() if f["path"].startswith("models/music/")}
+    assert {engine.CAREFUL["synth_model"], engine.QUICK["synth_model"]} <= got  # the engine wants the whole file name, or it refuses every song
 
 
 def test_nvidias_library_is_unpacked_next_to_the_engine(tmp_path, monkeypatch):
     import zipfile
 
-    from scripts import get_models
+    from app.downloads import Downloads, fingerprint, pinned
+    file = next(f for f in pinned() if "cublas" in f["path"])
+    made = tmp_path / "made.zip"
+    with zipfile.ZipFile(made, "w") as z:
+        for name in file["unpack"]:
+            z.writestr(name, name)
     asked = []
-
-    def fetch(url, path, expected):
-        asked.append(expected)
-        with zipfile.ZipFile(path, "w") as z:
-            for name in get_models.CUDA_FILES:
-                z.writestr(f"nvidia/cu13/bin/x86_64/{name}", name)
-    monkeypatch.setattr(get_models, "fetch", fetch)
-    get_models.fetch_cuda(tmp_path)
-    get_models.fetch_cuda(tmp_path)  # already there
-    assert asked == [get_models.CUDA_WHEEL] and {f.name: f.read_text() for f in tmp_path.iterdir()} == {n: n for n in get_models.CUDA_FILES}
+    monkeypatch.setattr(Downloads, "_stream", lambda self, f, part: (asked.append(f["url"]), part.write_bytes(made.read_bytes())))
+    file = {**file, "size": made.stat().st_size, "sha256": fingerprint(made)}
+    Downloads([file], tmp_path).run()
+    Downloads([file], tmp_path).run()  # already there
+    assert asked == [file["url"]] and {f.name: f.read_text() for f in (tmp_path / "engine").iterdir()} == {Path(n).name: n for n in file["unpack"]}

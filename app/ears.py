@@ -8,14 +8,16 @@ the resulting text goes any further.
 
 import asyncio
 import os
+import sys
 import threading
-from pathlib import Path
+import types
 
 import numpy as np
 
+from .places import MODELS
+
 RATE = 16_000
 MAX_S = 30
-MODELS = Path(__file__).resolve().parent.parent / "models"
 HINT = "Talking to a radio host, Rakim or Luna, about music: play, pause, skip, slower, faster, BPM, drum and bass, lo-fi, vocoder, chill rap."
 
 
@@ -25,6 +27,16 @@ def is_silent(sound: bytes) -> bool:
     return len(audio) < 0.3 * RATE or np.abs(audio.astype(np.int32)).max() < 330
 
 
+def _whisper():
+    """Whisper, without the video library it uses to open files (PyAV: large, and partly GPL). It only ever gets plain sound from us."""
+    try:
+        import av  # noqa: F401
+    except ImportError:
+        sys.modules["av"] = types.ModuleType("av")
+    from faster_whisper import WhisperModel
+    return WhisperModel
+
+
 class Ears:
     def __init__(self, size: str | None = None):
         self._size, self._model, self._lock = size or os.getenv("WHISPER_MODEL", "small.en"), None, threading.Lock()
@@ -32,8 +44,10 @@ class Ears:
     def load(self):
         with self._lock:
             if self._model is None:
-                from faster_whisper import WhisperModel
-                self._model = WhisperModel(self._size, device="cpu", compute_type="int8", cpu_threads=min(6, max(2, (os.cpu_count() or 4) // 2)),
+                WhisperModel, ours = _whisper(), MODELS / f"whisper-{self._size}"
+                if os.getenv("FEEDBACK_DESK") and not (ours / "model.bin").exists():
+                    raise FileNotFoundError("not downloaded yet")  # the app fetches it itself, where you can see it
+                self._model = WhisperModel(str(ours) if (ours / "model.bin").exists() else self._size, device="cpu", compute_type="int8", cpu_threads=min(6, max(2, (os.cpu_count() or 4) // 2)),
                                            download_root=str(MODELS))
             return self._model
 

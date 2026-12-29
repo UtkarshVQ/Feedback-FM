@@ -8,14 +8,13 @@ assets/voices/ were designed from a description: they aren't copies of anybody.
 import re
 import threading
 import time
-from pathlib import Path
 
 import numpy as np
 
+from .. import places
 from .base import ProviderError
 
-ROOT = Path(__file__).resolve().parent.parent.parent
-MODELS, VOICES = ROOT / "models" / "chatterbox", ROOT / "assets" / "voices"
+MODELS, VOICES = places.MODELS / "chatterbox", places.ASSETS / "voices"
 PARTS = {"embed": "embed_tokens_fp16", "think": "language_model_q4", "sound": "conditional_decoder_q4"}
 FILES = [MODELS / "tokenizer.json", *(MODELS / "onnx" / f"{p}{x}" for p in PARTS.values() for x in (".onnx", ".onnx_data"))]
 RATE = 24000
@@ -49,7 +48,7 @@ class Chatterbox:
     def _load(self) -> dict:
         if self._parts is None:
             if not self.available():
-                raise ProviderError("the voice files are missing: run scripts/get_models.py")
+                raise ProviderError("the voice files are missing")
             from tokenizers import Tokenizer
             self._tokens = Tokenizer.from_file(str(FILES[0]))
             self._parts = {"embed": session(PARTS["embed"], 1), "think": session(PARTS["think"], 6, spin=True), "sound": session(PARTS["sound"], 8, spin=True)}

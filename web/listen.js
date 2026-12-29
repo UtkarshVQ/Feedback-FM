@@ -21,7 +21,7 @@ function connect() {
 }
 
 const events = {
-  snapshot: e => { snap = e; Object.assign(nearest, e.nearest); follow(); show(); },
+  snapshot: e => { snap = e; Object.assign(nearest, e.nearest); follow(); show(); entrance.arrive(); },
   voice: e => { if (on) player.say(e); else speaking(e.host, e.text); },
   speech: e => { if (on) player.speech(e); },
   speech_end: e => player.speechEnd(e.id),
@@ -185,3 +185,15 @@ $("say").onsubmit = e => {
 echo.start(player);
 words.setUp(() => {});
 connect();
+
+// The same link opens in the app. There, the address ends in #app and there's a way out; here, Windows is asked for the app once,
+// and nothing happens if it isn't installed. (Firefox and other systems would complain, so they only get the button, or nothing.)
+const inApp = location.hash === "#app", name = location.hostname.match(/^([a-z0-9-]+)\.trycloudflare\.com$/)?.[1];
+$("leave").hidden = !inApp;
+$("leave").onclick = () => history.back();
+if (!inApp && name && /Windows/.test(navigator.userAgent)) {
+  const openApp = () => { location.href = `feedbackfm://join/${name}`; };
+  $("openapp").hidden = false;
+  $("openapp").onclick = () => { if (on) $("play").click(); openApp(); };
+  if (!/Firefox/.test(navigator.userAgent) && !sessionStorage.offered) { sessionStorage.offered = "yes"; setTimeout(openApp, 600); }
+}

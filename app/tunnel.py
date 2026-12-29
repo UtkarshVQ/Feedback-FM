@@ -16,11 +16,12 @@ import threading
 import time
 import urllib.request
 from collections.abc import Callable
-from pathlib import Path
+
+from .places import MODELS
 
 VERSION, SHA256 = "2026.12.2", "6957105acaf646bd45a85f651057bde93738a7124dc41d6324f8abfe530a7264"
 SOURCE = f"https://github.com/cloudflare/cloudflared/releases/download/{VERSION}/cloudflared-windows-amd64.exe"
-PROGRAM = Path(__file__).resolve().parent.parent / "models" / f"cloudflared-{VERSION}.exe"
+PROGRAM = MODELS / f"cloudflared-{VERSION}.exe"
 ADDRESS = re.compile(r"https://(?!api\.)[a-z0-9-]+\.trycloudflare\.com")
 PATIENCE_S, NAMED_S = 45, 90  # for a connection, and for its name to be known everywhere
 NAME_SERVERS = ("kevin.ns.cloudflare.com", "marjory.ns.cloudflare.com")
@@ -36,7 +37,7 @@ def _program() -> str:
             return found
         raise NoTunnel("Install cloudflared first: it's free, from Cloudflare")
     if not PROGRAM.exists():
-        PROGRAM.parent.mkdir(exist_ok=True)
+        PROGRAM.parent.mkdir(parents=True, exist_ok=True)
         part = PROGRAM.with_suffix(".part")
         try:
             urllib.request.urlretrieve(SOURCE, part)
@@ -74,11 +75,11 @@ class Tunnel:
         """The address others can use. `lost` is called if it stops working later on."""
         program, loop, ready = await asyncio.to_thread(_program), asyncio.get_running_loop(), asyncio.Event()
         no_settings = PROGRAM.parent / "cloudflared.yml"  # its own settings file, if there is one, would get in the way
-        no_settings.parent.mkdir(exist_ok=True)
+        no_settings.parent.mkdir(parents=True, exist_ok=True)
         no_settings.touch()
         env = {k: v for k, v in os.environ.items() if not re.search(r"(?i)key|token|secret|^TUNNEL", k)}  # none of its business
         process = self._process = subprocess.Popen([program, "tunnel", "--no-autoupdate", "--config", str(no_settings), "--url", f"http://127.0.0.1:{port}"],
-                                                   stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, stdin=subprocess.DEVNULL, env=env, text=True, encoding="utf-8", errors="replace")
+                                                   stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, stdin=subprocess.DEVNULL, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0), env=env, text=True, encoding="utf-8", errors="replace")
         found: dict[str, str] = {}
 
         def tell(what: Callable[[], None]) -> None:

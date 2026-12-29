@@ -6,14 +6,14 @@ Uses UVR's MDX-Net voice model (free, 30MB) through onnxruntime. No PyTorch.
 
 import os
 import threading
-from pathlib import Path
 
 import librosa
 import numpy as np
 from scipy.signal import istft, stft
 
-MODEL = Path(__file__).resolve().parent.parent / "models" / "singer.onnx"
-SOURCE = "https://github.com/TRvlvr/model_repo/releases/download/all_public_uvr_models/UVR_MDXNET_9482.onnx"
+from .places import MODELS
+
+MODEL = MODELS / "singer.onnx"
 RATE, FFT, HOP, HIGHEST, FRAMES = 44_100, 6144, 1024, 2048, 256  # what the model was made with
 LOUDER = 1.035                                                   # it hears voices a little too quiet
 EDGE = 24                                                        # frames at either end of a stretch that it can't judge well

@@ -1,3 +1,4 @@
+import * as ask from "./ask.js";
 import { nameOf, tint, wear } from "./colours.js";
 import * as design from "./design.js";
 import { dragging as sorting, grip, sortable } from "./drag.js";
@@ -26,7 +27,7 @@ function connect() {
 }
 
 const events = {
-  snapshot: e => { snap = e; follow(); show(); },
+  snapshot: e => { snap = e; follow(); show(); inApp.finally(entrance.arrive); },
   voice: e => { if (!e.quick) answered(); player.say(e); },
   speech: e => { answered(); player.speech(e); },
   speech_end: e => player.speechEnd(e.id),
@@ -244,8 +245,8 @@ function songMenu(button, { title, kept }) {
   $("menudownload").href = `/api/download?title=${encodeURIComponent(title)}`;
   $("menudownload").download = `${title.replace(/[<>:"/\\|?*]/g, " ").replace(/\s+/g, " ").trim()}.mp3`;
   $("menudownload").onclick = () => { menu.hidePopover(); toast("Getting the file ready"); };
-  $("menurename").onclick = done(() => { const name = prompt("A new name for this song", title)?.trim(); if (name && name !== title) post("/api/rename", { title, new: name }).catch(oops); });
-  $("menudelete").onclick = done(() => confirm(`Delete ${title} from your saved songs?`) && post("/api/unsave", { title }).catch(oops));
+  $("menurename").onclick = done(async () => { const name = await ask.name("A new name for this song", title, "Rename"); if (name && name !== title) post("/api/rename", { title, new: name }).catch(oops); });
+  $("menudelete").onclick = done(async () => await ask.sure(`Delete ${title} from your saved songs?`, "Delete") && post("/api/unsave", { title }).catch(oops));
   menu.showPopover();
   const b = button.getBoundingClientRect(), m = menu.getBoundingClientRect();
   menu.style.left = `${Math.max(8, Math.min(innerWidth - m.width - 8, b.right - m.width))}px`;
@@ -410,7 +411,7 @@ document.querySelectorAll("[data-like]").forEach(b => { b.onclick = () => {
   const yes = b.dataset.like === "yes", { id, liked } = snap.now.track;
   post("/api/like", { track_id: id, liked: liked === yes ? null : yes }).catch(oops);
 }; });
-$("forget").onclick = () => confirm("Forget everything the thumbs have taught it?") && post("/api/taste/forget").catch(oops);
+$("forget").onclick = async () => await ask.sure("Forget everything the thumbs have taught it?", "Forget it") && post("/api/taste/forget").catch(oops);
 
 // ---- the shape of the page ----
 
@@ -485,5 +486,12 @@ document.querySelectorAll("[data-say]").forEach(b => { b.onclick = () => say(b.d
 document.querySelectorAll("[data-kind]").forEach(b => { b.onclick = () => tune({ station_type: b.dataset.kind }); });
 document.querySelectorAll("[data-rj]").forEach(b => { b.onclick = () => post("/api/rj", { mode: b.dataset.rj }).catch(oops); });
 document.querySelectorAll("button[data-host]").forEach(b => { b.onclick = () => post("/api/hosts", { names: b.dataset.host === "both" ? ["rakim", "luna"] : [b.dataset.host] }).catch(oops); });
+
+// In the app there is a way back to its first page. The station waits, unless people are listening along
+const inApp = fetch("/api/app").then(r => r.ok ? r.json() : {}).then(({ home }) => {
+  if (!home) return;
+  $("home").hidden = false;
+  $("home").onclick = async () => { if (snap && !snap.paused && !snap.broadcast?.listeners) await post("/api/pause").catch(() => {}); location.href = home; };
+}, () => {});
 
 connect();

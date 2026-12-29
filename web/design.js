@@ -1,5 +1,6 @@
 // The dialog for putting a station together from its parts.
 
+import * as ask from "./ask.js";
 import { nameOf } from "./colours.js";
 
 const $ = id => document.getElementById(id);
@@ -23,7 +24,7 @@ export function setUp(tools) {
   $("dplay").onclick = () => send(false);
   $("dsave").onclick = () => send(true);
   $("ddelete").onclick = async () => {
-    if (!confirm(`Delete the station ${own}?`)) return;
+    if (!await ask.sure(`Delete the station ${own}?`, "Delete")) return;
     try { await page.post("/api/station/delete", { name: own }); page.toast(`Deleted ${own}`); $("design").close(); } catch (e) { page.toast(e.message); }
   };
 }
@@ -118,7 +119,7 @@ function draw() {
 async function send(save) {
   read();
   if (save && !d.name) { $("dname").focus(); return page.toast("Give it a name first"); }
-  if (save && d.name !== own && stations.some(s => s.name.toLowerCase() === d.name.toLowerCase()) && !confirm(`Replace your station ${d.name}?`)) return;
+  if (save && d.name !== own && stations.some(s => s.name.toLowerCase() === d.name.toLowerCase()) && !await ask.sure(`Replace your station ${d.name}?`, "Replace")) return;
   try {
     await page.switchOn();
     const { notes, changes } = await page.post("/api/design", { ...d, name: save || d.name === own ? d.name : "", save });

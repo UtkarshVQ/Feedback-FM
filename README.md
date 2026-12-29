@@ -1,44 +1,28 @@
 # Feedback FM Lite
 
-Feedback FM for laptops: the nonstop AI radio with a host you can talk to, meant for graphics cards with 4GB of memory, such as the laptop RTX 3050 Ti. It is a project of its own. Nothing here reads or changes the full radio, and both can be installed on one PC.
+Feedback FM for laptops: a Windows app with the nonstop AI radio with a host you can talk to, meant for graphics cards with 4GB of memory, such as the laptop RTX 3050 Ti. It is a project of its own. Nothing here reads or changes the full radio, and both can be installed on one PC.
 
 ![The radio in a browser: lyrics on a stage that takes its colours from the music, the RJ, the genre mixer and the queue](docs/screenshot.png)
 
 On an RTX 3060 Ti it uses about 2GB of graphics memory and makes a two-minute song in about 20 seconds, plus about 40 on the processor to find the singer and time the lyrics. **It has never run on a 3050 Ti**, which is slower, so expect longer there. The singing is nearly as clear as the full radio's: 89% of the words could be recognised, against 93%. See [the measurements](docs/PLAN.md#next-to-the-full-radio).
 
-## What you need
+## Get it
 
-- Windows with an NVIDIA graphics card with 4GB, and 8GB of free disk space. Without a card, `--mock` plays synthesizer music.
-- [uv](https://docs.astral.sh/uv/).
+1. Download `Feedback-FM-Lite-Setup-1.0.0.exe` from this project's Releases, and open it. It installs for you alone and never asks for an administrator.
+2. Choose **Set up**. The app looks at your graphics card, asks for the key, and downloads the music model: about 7GB, once. You can pause it, or close the app, and it goes on where it stopped.
+3. **Start.** Saved songs play until the first new one is ready.
+
+Just want to listen to somebody else's station? Install it, skip the setup, and paste their link under **Join a friend**. Or open the link in any browser, without installing anything.
+
+Windows may say it doesn't know the app, because it isn't signed: a certificate for that costs money. **More info**, then **Run anyway**.
+
+### What you need
+
+- Windows 10 or 11, 64-bit.
+- To run a station: an NVIDIA graphics card with 4GB of memory, and 10GB of free disk space. To join a friend's, nothing else.
 - A free [Gemini key](https://aistudio.google.com/apikey), with billing left off. Without it, the RJ understands simple requests only and there are lyrics for about 20 songs. After those, the band plays without a singer.
 
-## Set up
-
-Download or clone this project, and double-click `start.bat` in its folder. The first time, it installs what it needs, asks for your Gemini key, and downloads the music engine, the music model and the backup voices (about 7GB). Then it opens the radio in your browser. After that, the same double-click just starts it.
-
-To hear it without a graphics card, run `start.bat --mock` in a terminal in that folder: synthesizer songs, and no big downloads first.
-
-Or do it by hand:
-
-```
-uv sync
-.venv\Scripts\python scripts\get_models.py    # the music engine, the music model and backup voices: about 7GB, once
-```
-
-The music engine is [acestep.cpp](https://github.com/ServeurpersoCom/acestep.cpp). Its author offers the ready-made Windows version on their own site rather than on GitHub, without published fingerprints. The script only accepts the exact files this project was made with, but nobody else has vouched for them. To be independent of that site, build it from its source and put the result in `engine/`.
-
-The script also fetches NVIDIA's own maths library from the Python package index. Without it, the engine would quietly use the processor and be far too slow.
-
-Copy `.env.example` to `.env` and paste in the key.
-
-## Run it
-
-```
-.venv\Scripts\python scripts\start.py          # real songs
-.venv\Scripts\python scripts\start.py --mock   # synthesizer songs, no graphics card
-```
-
-Double-click `start.bat`, or start it in a terminal as above and open http://127.0.0.1:8020. Press play. Saved songs play until the first new one is ready. Stop it with Ctrl+C. If there is no new music, look in `data/engine.log`. Keep a laptop plugged in: on battery the graphics card runs much slower.
+Your songs, settings and downloads are in `%LOCALAPPDATA%\FeedbackFMLite`. Uninstalling asks before it touches them. If there is no new music, look in `data\engine.log` there.
 
 It starts with the careful music model. If two songs in a row take almost as long to make as to play, it changes to a quick one until you restart it: more than twice as fast, but the words are harder to make out. `ENGINE_SPEED=quick` or `careful` in `.env` settles it yourself.
 
@@ -78,6 +62,8 @@ If it runs out of graphics memory, close other programs that use the card, or pu
 - **Station**: people listen and send in requests, and you decide.
 - **Listen together**: for friends. They also see what's coming up, add your saved songs to the queue under their own name, take their own out again, and vote to skip, which takes more than half of them. Their requests go on air without asking you, unless you switch that off. They can't pause, reorder or remove anything of yours.
 
+**The link opens in a browser, or in the app.** On Windows the page offers to open the app, if they have it, and nothing happens if they don't. They can also paste it under **Join a friend**.
+
 Whoever has the link hears the music and the RJs at the same moment as you, with the lyrics, and can send in requests. It is a free Cloudflare quick tunnel: no account, nothing to set up. The first time, it downloads Cloudflare's own program (56MB) into `models/`.
 
 - **They hear** the songs and everything the RJs say out loud, including their answers to you. **They don't get** your voice, what you type or any controls, and on a station they can't see your saved songs: their page has a small server of its own, where those don't exist.
@@ -93,6 +79,30 @@ While you're live, listeners' requests go to Gemini too, without anything about 
 
 Apart from the listeners' page while you're live, the radio only answers to this computer. Keys stay in `.env` and never reach the browser. Old songs are deleted automatically; saved ones never are.
 
+## From the code
+
+You need [uv](https://docs.astral.sh/uv/). Double-click `start.bat`: the first time, it installs what it needs, asks for the key and downloads the models. Then it opens the radio in your browser. `start.bat --mock` plays synthesizer songs, without a graphics card or big downloads.
+
+Or by hand, with the key in a copy of `.env.example` called `.env`:
+
+```
+uv sync
+.venv\Scripts\python scripts\get_models.py       # once
+.venv\Scripts\python scripts\start.py            # then open http://127.0.0.1:8020
+```
+
+The music engine is [acestep.cpp](https://github.com/ServeurpersoCom/acestep.cpp). Its author offers the ready-made Windows version on their own site rather than on GitHub, without published fingerprints. The script only accepts the exact files this project was made with, but nobody else has vouched for them. To be independent of that site, build it from its source and put the result in `engine/`.
+
+The script also fetches NVIDIA's own maths library from the Python package index. Without it, the engine would quietly use the processor and be far too slow.
+
+To make the app and its installer, in `build/`:
+
+```
+uv sync --group app
+.venv\Scripts\python desktop\build.py
+.venv\Scripts\python -m desktop                  # or only open the app's window, from the code
+```
+
 ## How it works
 
 ```
@@ -101,6 +111,8 @@ browser  <──>  app/main.py  ──>  app/station.py ──> Gemini: understa
 ```
 
 `providers/engine.py` orders a song and collects it. `unmix.py` finds the singer in it, `timing.py` works out when each line is sung. The rest is the full radio's.
+
+`desktop/` is the app around it: `app.py` opens the window and starts the radio as a program of its own, `desk.py` is the first page's little server, `setup.py` does the downloads (pinned in `assets/downloads.json`), and `links.py` decides which links may open.
 
 ## Tests
 
@@ -112,4 +124,6 @@ browser  <──>  app/main.py  ──>  app/station.py ──> Gemini: understa
 
 [MIT](LICENSE): use it, change it and share it, also commercially, as long as the copyright notice with the author's name stays in every copy. If you build something with it, a visible mention with a link here is appreciated.
 
-What it is built on: ACE-Step 1.5 and acestep.cpp are MIT. The singer finder is a free model from Ultimate Vocal Remover. The backup voice is Kokoro (Apache 2.0); the typeface is Anybody (OFL, in `web/fonts`). The voices are polished with Spotify's pedalboard, which is GPLv3: fine for running this yourself, but if you distribute the app, the GPL applies to it.
+What it is built on: ACE-Step 1.5 and acestep.cpp are MIT. The singer finder is a free model from Ultimate Vocal Remover. The backup voice is Kokoro (Apache 2.0); the typeface is Anybody (OFL, in `web/fonts`). It learns how words sound from Misaki's dictionaries (Apache 2.0).
+
+Nothing in the app is GPL. The licences of everything inside it are in its settings, under **Licences**.

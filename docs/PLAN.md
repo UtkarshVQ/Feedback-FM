@@ -69,3 +69,16 @@ The owner asked for songs like "Dead Battery" (trap, 144 BPM), and got lo-fi. Th
 - **Checked** with seven messages, three of them the owner's own: the real Gemini got all seven right. Without Gemini, "don't play anything like X" isn't understood, and the RJ says so.
 - **Listen together** is the same small server as the station's, with four more messages: a name, add, take out one's own, and vote to skip. Each names a song by a code, never a file. A guest can have 5 songs waiting, all guests 30. On a station those messages do nothing.
 - **Dragging** (`web/drag.js`) works with a mouse, a finger and the arrow keys. A song that arrives while you drag goes to the end.
+
+## The app
+
+The owner wanted something people install and open, instead of folders and commands, with links that work in a browser or in the app.
+
+- **The window** is Microsoft's WebView2 (through pywebview), which Windows already has. The radio is still the same page and server, started as a program of its own, so a crash there never takes the window along. Closing the window ends everything it started, and asks first if people are listening along.
+- **Two folders.** The program goes in `%LOCALAPPDATA%\Programs`, songs and models in a folder of their own, so a new version never touches them. The installer is for one person and needs no administrator. From the code, everything stays in the project's folder.
+- **Setting up** happens in the window. Every download is pinned to one version and checked against its fingerprint, and goes on where it stopped. The music engine comes with the app; NVIDIA's library is downloaded from NVIDIA's own package.
+- **Links** stay ordinary web addresses, so they work for everybody. On Windows the page also offers them to the app as `feedbackfm://join/<name>`. The app only accepts a name, and only opens it under trycloudflare.com. Any page can hand it a link, so a station that is shown in the window gets no microphone and none of the app's own controls.
+- **Licences.** pedalboard, phonemizer and eSpeak are GPL, which would have bound the whole app. The sound of the voices is now made in `app/desk.py`, and pronunciation comes from Misaki's dictionaries. Of 214 words, 12 were misheard instead of 9, mostly "lo-fi", which has been fixed since.
+- **The logo** waits in the middle while something loads, then glides to its place (`web/entrance.js`).
+- **More Gemini keys** to get past the free limits: not done. Google counts per project and its terms forbid working around that. Everybody uses a key of their own, and the radio switches between two models that each have a limit.
+- **Not there yet**: a signed installer (a certificate costs money, so Windows warns), updates by itself, and anything but Windows.
