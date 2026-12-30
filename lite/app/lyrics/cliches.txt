@@ -1,0 +1,52 @@
+# Words and phrases that make lyrics sound machine-written. One per line, * matches any ending.
+neon
+echo*
+whisper*
+shadow*
+ember*
+ignite*
+shimmer*
+tapestry
+kaleidoscope
+symphony
+serenade*
+starlight
+stardust
+moonlight
+midnight
+streetlight*
+city lights
+electric
+euphori*
+eternal*
+infinite
+destiny
+horizon*
+abyss
+unbroken
+unspoken
+fading
+chasing dreams
+chasing the*
+rise above
+we rise
+i will rise
+into the night
+through the night
+heart on fire
+hearts on fire
+hearts collide
+souls collide
+break these chains
+lost in the*
+find my way
+feel alive
+tonight we*
+the tide
+the storm
+like a flame
+burning bright
+shining bright
+set me free
+in the silence
+dancing in the*

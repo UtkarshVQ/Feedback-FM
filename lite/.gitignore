@@ -1,0 +1,12 @@
+__pycache__/
+.venv/
+.env
+*.log
+data/
+models/
+engine/
+dist/
+.pytest_cache/
+.vscode/
+.idea/
+build/

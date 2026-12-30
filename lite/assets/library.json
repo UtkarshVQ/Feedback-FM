@@ -1,0 +1,239 @@
+{
+ "fallbacks": [
+  {
+   "file": "fallback/lofi.mp3",
+   "band_file": "fallback/lofi.band.ogg",
+   "title": "Dust on the Needle",
+   "seconds": 36.53,
+   "genre": "lo-fi hip hop",
+   "bpm": 78,
+   "key": "F major",
+   "instruments": [
+    "electric piano",
+    "drums",
+    "upright bass"
+   ],
+   "vocals": false,
+   "comedy": false
+  },
+  {
+   "file": "fallback/funk.mp3",
+   "band_file": "fallback/funk.band.ogg",
+   "title": "Loose Change",
+   "seconds": 84.65,
+   "genre": "funk",
+   "bpm": 108,
+   "key": "E minor",
+   "instruments": [
+    "bass",
+    "electric guitar",
+    "drums",
+    "horns",
+    "clavinet"
+   ],
+   "vocals": false,
+   "comedy": false
+  },
+  {
+   "file": "fallback/house.mp3",
+   "band_file": "fallback/house.band.ogg",
+   "title": "Basement Weather",
+   "seconds": 84.65,
+   "genre": "deep house",
+   "bpm": 124,
+   "key": "A minor",
+   "instruments": [
+    "drums",
+    "synth bass",
+    "organ"
+   ],
+   "vocals": false,
+   "comedy": false
+  },
+  {
+   "file": "fallback/jazz_trio.mp3",
+   "band_file": "fallback/jazz_trio.band.ogg",
+   "title": "Third Table From the Back",
+   "seconds": 116.85,
+   "genre": "jazz",
+   "bpm": 132,
+   "key": "Bb major",
+   "instruments": [
+    "piano",
+    "upright bass",
+    "drums"
+   ],
+   "vocals": false,
+   "comedy": false
+  },
+  {
+   "file": "fallback/synthwave.mp3",
+   "band_file": "fallback/synthwave.band.ogg",
+   "title": "Chrome Sunset",
+   "seconds": 40.44,
+   "genre": "synthwave",
+   "bpm": 100,
+   "key": "C minor",
+   "instruments": [
+    "synth",
+    "synth bass",
+    "drums"
+   ],
+   "vocals": false,
+   "comedy": false
+  },
+  {
+   "file": "fallback/rock_instrumental.mp3",
+   "band_file": "fallback/rock_instrumental.band.ogg",
+   "title": "Salt and Reverb",
+   "seconds": 114.13,
+   "genre": "rock",
+   "bpm": 140,
+   "key": "E major",
+   "instruments": [
+    "electric guitar",
+    "bass",
+    "drums"
+   ],
+   "vocals": false,
+   "comedy": false
+  },
+  {
+   "file": "fallback/cinematic.mp3",
+   "band_file": "fallback/cinematic.band.ogg",
+   "title": "The Long Hallway",
+   "seconds": 78.13,
+   "genre": "cinematic orchestral",
+   "bpm": 72,
+   "key": "C minor",
+   "instruments": [
+    "strings",
+    "brass",
+    "timpani"
+   ],
+   "vocals": false,
+   "comedy": false
+  },
+  {
+   "file": "fallback/leftovers.mp3",
+   "band_file": "fallback/leftovers.band.ogg",
+   "title": "Who Ate My Leftovers",
+   "seconds": 41.09,
+   "genre": "r&b",
+   "bpm": 84,
+   "key": "D minor",
+   "instruments": [
+    "electric piano",
+    "bass",
+    "percussion"
+   ],
+   "vocals": true,
+   "comedy": true,
+   "lyrics": "[Verse]\nMidnight kitchen, cold blue light\nSomeone took my rice last night\nI wrote my name in marker pen\nNow it's gone again\n\n[Chorus]\nWho ate my leftovers, baby\nDon't say maybe\nThere's sauce on your sleeve\nAnd I live alone\n\n[Outro]"
+  },
+  {
+   "file": "fallback/pop_short.mp3",
+   "band_file": "fallback/pop_short.band.ogg",
+   "title": "Turn It Up for Me",
+   "seconds": 71.81,
+   "genre": "pop",
+   "bpm": 116,
+   "key": "C major",
+   "instruments": [
+    "synth",
+    "bass",
+    "drums"
+   ],
+   "vocals": true,
+   "comedy": false,
+   "lyrics": "[Intro]\n\n[Verse 1]\nFriday came in through the kitchen door\nShoes in my hand on a checkered floor\nYou had that look like you knew the song\nI had the feeling the whole day long\n\n[Pre-Chorus]\nOne more minute, one more light\nDon't you let it go tonight\n\n[Chorus]\nTurn it up, turn it up for me\nEvery little heartbeat on repeat\nIf the whole world stops, we'll keep the beat\nTurn it up, turn it up for me\n\n[Chorus]\nTurn it up, turn it up for me\nEvery little heartbeat on repeat\nIf the whole world stops, we'll keep the beat\nTurn it up, turn it up for me\n\n[Outro]"
+  },
+  {
+   "file": "fallback/chill_rap.mp3",
+   "band_file": "fallback/chill_rap.band.ogg",
+   "title": "Slow Elevator",
+   "seconds": 135.0,
+   "genre": "chill rap",
+   "bpm": 86,
+   "key": "D minor",
+   "instruments": [
+    "electric piano",
+    "bass",
+    "drums"
+   ],
+   "vocals": true,
+   "comedy": false,
+   "lyrics": "[Intro]\n\n[Verse 1 - rap]\nWindow seat, city going by in gold\nCoffee in my left hand, half of it cold\nPhone on silent, let the morning unfold\nUsed to run for every train, now I do what I'm told\nBy the weather, by the feeling, by the lean of the light\nHad a hundred plans, kept one, and I'm keeping it tight\nMama said slow down, you'll arrive just right\nSo I'm taking the stairs in my head tonight\n\n[Chorus]\nSlow elevator, take me up easy\nNo rush, no rush, let the evening keep me\nSlow elevator, floor by floor\nI'm not chasing it anymore\n\n[Verse 2 - rap]\nSame old corner, new paint on the door\nGuy who sells oranges knows what I came for\nTwo for a dollar and he throws in one more\nSays you look a little lighter than you looked before\nMaybe I am, maybe I put something down\nCarried it for years all over this town\nTurns out the sky doesn't fall, turns out the ground\nHolds you up fine when you're not running round\n\n[Chorus]\nSlow elevator, take me up easy\nNo rush, no rush, let the evening keep me\nSlow elevator, floor by floor\nI'm not chasing it anymore\n\n[Outro]"
+  },
+  {
+   "file": "fallback/dnb_a.mp3",
+   "band_file": "fallback/dnb_a.band.ogg",
+   "title": "Carry Me Over",
+   "seconds": 134.81,
+   "genre": "drum and bass",
+   "bpm": 174,
+   "key": "F minor",
+   "instruments": [
+    "synth pads",
+    "piano",
+    "synth bass",
+    "drums"
+   ],
+   "vocals": true,
+   "comedy": false,
+   "lyrics": "[Intro]\n\n[Verse 1]\nStreetlights bend on the water\nRain in the morning air\nI was a stone, I was sinking\nYou were already there\n\n[Build]\nHold on, hold on\nI can feel the tide\n\n[Chorus]\nCarry me over, carry me through\nAll of the rivers are running to you\nLighter than air now, nothing to lose\nCarry me over, carry me through\n\n[Instrumental Break]\n\n[Verse 2]\nMiles of night behind us\nSky going silver and wide\nEverything heavy is falling\nOff at the turn of the tide\n\n[Build]\nHold on, hold on\nI can feel the tide\n\n[Chorus]\nCarry me over, carry me through\nAll of the rivers are running to you\nLighter than air now, nothing to lose\nCarry me over, carry me through\n\n[Outro]"
+  },
+  {
+   "file": "fallback/rock.mp3",
+   "band_file": "fallback/rock.band.ogg",
+   "title": "Last Exit Open",
+   "seconds": 146.29,
+   "genre": "rock",
+   "bpm": 128,
+   "key": "E major",
+   "instruments": [
+    "electric guitar",
+    "bass",
+    "drums"
+   ],
+   "vocals": true,
+   "comedy": false,
+   "lyrics": "[Intro]\n\n[Verse 1]\nHeadlights on the county line\nYour old jacket next to mine\nWe said a year, we stayed for ten\nI can't hear that clock again\n\n[Pre-Chorus]\nAnd the radio's breaking up\nBut I know every word\n\n[Chorus]\nTake the last exit open\nLeave the porch light on\nWe were never broken\nWe were only gone too long\nTake the last exit open\nDrive until it's dawn\n\n[Verse 2]\nDust and diesel, summer rain\nEvery town has got your name\nI had a map, I let it fly\nOut the window, into the sky\n\n[Pre-Chorus]\nAnd the radio's breaking up\nBut I know every word\n\n[Chorus]\nTake the last exit open\nLeave the porch light on\nWe were never broken\nWe were only gone too long\nTake the last exit open\nDrive until it's dawn\n\n[Guitar Solo]\n\n[Chorus]\nTake the last exit open\nLeave the porch light on\nWe were never broken\nDrive until it's dawn\n\n[Outro]"
+  },
+  {
+   "file": "fallback/metal.mp3",
+   "band_file": "fallback/metal.band.ogg",
+   "title": "Teeth of the Storm",
+   "seconds": 146.21,
+   "genre": "metal",
+   "bpm": 138,
+   "key": "D minor",
+   "instruments": [
+    "electric guitar",
+    "bass",
+    "drums"
+   ],
+   "vocals": true,
+   "comedy": false,
+   "lyrics": "[Intro - heavy riff]\n\n[Verse 1]\nBlack clouds over the harbour wall\nThey told me kneel, they told me crawl\nI kept the fire they tried to drown\nI'm still the last one standing now\n\n[Pre-Chorus]\nHear it coming, hear it climb\n\n[Chorus - anthemic]\nInto the teeth of the storm\nI was born where the lightning is born\nBreak every bone, I will rise, I will rise\nInto the teeth of the storm\n\n[Verse 2]\nIron and ashes, salt and rust\nEvery crown will turn to dust\nYou built a cage, I bent the bars\nI learned to navigate by scars\n\n[Pre-Chorus]\nHear it coming, hear it climb\n\n[Chorus - anthemic]\nInto the teeth of the storm\nI was born where the lightning is born\nBreak every bone, I will rise, I will rise\nInto the teeth of the storm\n\n[Breakdown]\nRISE\nRISE\n\n[Chorus - anthemic]\nInto the teeth of the storm\nI was born where the lightning is born\nBreak every bone, I will rise, I will rise\nInto the teeth of the storm\n\n[Outro]"
+  },
+  {
+   "file": "fallback/afrobeats.mp3",
+   "band_file": "fallback/afrobeats.band.ogg",
+   "title": "Sun on My Side",
+   "seconds": 134.81,
+   "genre": "afrobeats",
+   "bpm": 104,
+   "key": "F# minor",
+   "instruments": [
+    "percussion",
+    "synth bass",
+    "electric guitar",
+    "drums"
+   ],
+   "vocals": true,
+   "comedy": false,
+   "lyrics": "[Intro]\n\n[Verse 1]\nMorning come easy, open the blind\nYou dey my window, you dey my mind\nMarket is singing, street full of gold\nDance like the summer never get old\n\n[Chorus]\nI got the sun on my side (sun on my side)\nYou and the ocean, wide open sky\nNobody hurry, nobody cry\nI got the sun on my side (sun on my side)\n\n[Verse 2]\nMove to the left now, move to the right\nSweet like a mango, warm like the night\nCall up your sister, call up your friend\nPlay it again when we get to the end\n\n[Chorus]\nI got the sun on my side (sun on my side)\nYou and the ocean, wide open sky\nNobody hurry, nobody cry\nI got the sun on my side (sun on my side)\n\n[Bridge]\nOh, let it carry you\nOh, let it carry you home\n\n[Chorus]\nI got the sun on my side (sun on my side)\nYou and the ocean, wide open sky\nNobody hurry, nobody cry\nI got the sun on my side (sun on my side)\n\n[Outro]"
+  }
+ ]
+}
