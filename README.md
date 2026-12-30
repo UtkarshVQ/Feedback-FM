@@ -1,6 +1,6 @@
 # Feedback FM Lite
 
-Feedback FM for laptops: a Windows app with the nonstop AI radio with a host you can talk to, meant for graphics cards with 4GB of memory, such as the laptop RTX 3050 Ti. It is a project of its own. Nothing here reads or changes the full radio, and both can be installed on one PC.
+Feedback FM for laptops: a Windows app with the nonstop AI radio with a host you can talk to, meant for graphics cards with 4GB of memory, such as the laptop RTX 3050 Ti. It is complete in itself. Nothing here reads or changes [the full radio](..), and both can be installed on one PC.
 
 ![The radio in a browser: lyrics on a stage that takes its colours from the music, the RJ, the genre mixer and the queue](docs/screenshot.png)
 
@@ -8,7 +8,7 @@ On an RTX 3060 Ti it uses about 2GB of graphics memory and makes a two-minute so
 
 ## Get it
 
-1. Download `Feedback-FM-Lite-Setup-1.0.0.exe` from this project's Releases, and open it. It installs for you alone and never asks for an administrator.
+1. Download `Feedback-FM-Lite-Setup-1.0.0.exe` from [Releases](../../../releases), and open it. It installs for you alone and never asks for an administrator.
 2. Choose **Set up**. The app looks at your graphics card, asks for the key, and downloads the music model: about 7GB, once. You can pause it, or close the app, and it goes on where it stopped.
 3. **Start.** Saved songs play until the first new one is ready.
 
