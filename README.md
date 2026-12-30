@@ -10,13 +10,23 @@ A nonstop radio station that writes and plays its own songs, with a host you can
 - **A mixer instead of a list**: put any five genres or instruments together, add your own from about 1,300 more, and save the mixes you like.
 - **Go live**: share a link, and others listen along in the app or a browser, send in requests, or queue songs together with you.
 
-Only 4GB of graphics memory? Feedback FM Lite is a separate project with the same radio, made for that.
+## Which one?
+
+| | Feedback FM | [Feedback FM Lite](lite/) |
+|---|---|---|
+| For | an NVIDIA card with 8GB of memory or more | one with 4GB, such as a laptop's |
+| Installer | `Feedback-FM-Setup` | `Feedback-FM-Lite-Setup` |
+| Download during setup | about 12GB | about 7GB |
+| Sound | the best it can do | nearly as clear: [how they compare](lite/docs/PLAN.md#next-to-the-full-radio) |
+| Code | this folder | [`lite/`](lite/) |
+
+Both installers are under [Releases](../../releases). To only listen along with a friend, either will do, and so will a browser.
 
 Want to hear it first? The [demo](#the-demo) is a recorded evening that runs in any browser.
 
 ## Get it
 
-1. Download `Feedback-FM-Setup-1.0.0.exe` from this project's Releases, and open it. It installs for you alone and never asks for an administrator.
+1. Download `Feedback-FM-Setup-1.0.0.exe` from [Releases](../../releases), and open it. It installs for you alone and never asks for an administrator.
 2. Choose **Set up**. The app looks at your graphics card, asks for the key, and downloads the music model: about 12GB, once. You can pause it, or close the app, and it goes on where it stopped.
 3. **Start.** Saved songs play until the first new one is ready, for a minute or two.
 
@@ -135,6 +145,7 @@ browser  <──>  app/main.py  ──>  app/station.py ──> Gemini: understa
 | `music_server/` | runs ACE-Step in its own process, and listens to what it made |
 | `web/` | the page |
 | `desktop/` | the app: its window, first page and installer |
+| `lite/` | Feedback FM Lite, complete in itself: its own code, tests and README |
 | `assets/` | songs and voices that come with the radio |
 | `demo/`, `dist/` | the recorded evening, and the finished folder to upload |
 | `scripts/`, `evaluation/`, `tests/` | tools, measurements, tests |
