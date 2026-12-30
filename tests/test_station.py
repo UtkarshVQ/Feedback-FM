@@ -346,7 +346,7 @@ async def test_a_correction_wins_over_a_second_version(make):
 
 
 async def test_old_files_are_deleted(make, monkeypatch):
-    monkeypatch.setattr(station_module.time, "time", lambda: 9e12)  # everything looks old
+    monkeypatch.setattr(station_module, "UNFINISHED_S", 2)
     s = await make(FakeMusic(3), second_versions=False)
     await until(lambda: s.metrics.songs_played >= 7, 1000)
     assert len(list(s.songs_folder.glob("*.flac"))) <= 2 + station_module.KEEP_PLAYED + 2
@@ -777,7 +777,7 @@ async def test_a_muted_rj_answers_in_writing(make, tmp_path):
 async def test_switching_the_rj_off_ends_a_talk_segment(make):
     s = await make(second_versions=False)
     s._until_talk = 1
-    await until(lambda: s.coming and s.coming["join"])
+    await until(lambda: s.coming and s.coming["join"] and s.coming["at"] - s.air() > 2)  # with less, it is too late to change
     promised = s.coming["track"]
     s.set_rj("off")
     assert s.coming is None and promised in s.queue
