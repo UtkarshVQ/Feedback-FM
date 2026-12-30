@@ -75,6 +75,7 @@ AWAY_S = 60             # with no page open for this long, pause: songs nobody h
 SOON_S = 80.0           # a change with less than this left of the song gets a short first song, to be in time
 SHELF = 4               # discarded songs kept in case of an undo
 KEEP_PLAYED = 6         # finished songs kept on disk, to go back to
+UNFINISHED_S = 600      # a song file nobody knows is left alone for this long
 RETRY_S = (2, 5, 15, 30)
 LOG_LIMIT_BYTES = 5_000_000
 USUAL_MAKE_S = 45.0     # a guess at how long a song takes, until some have been made
@@ -1699,8 +1700,8 @@ class Station:
             self.shelf.pop()
         wanted = {p for t in self.tracks().values() for p in (t.path, t.band)} | {g.path for g in self.joins()}
         for path in self.songs_folder.glob("*.flac"):
-            # Anything younger than this may still be on its way in
-            if path not in wanted and time.time() - path.stat().st_mtime > 60:
+            # Anything younger than this may still be on its way in: a slow computer needs a while to listen to a song and time its words
+            if path not in wanted and time.time() - path.stat().st_mtime > UNFINISHED_S:
                 try:
                     path.unlink()
                 except OSError:
