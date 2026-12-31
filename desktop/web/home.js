@@ -16,12 +16,14 @@ const say = (id, text) => { $(id).textContent = text; $(id).hidden = !text; };
 const look = what => () => post("/api/look", { what }).catch(oops);
 
 function open(name) {
-  view = document.body.dataset.view = name;
-  $("back").hidden = !["setup", "settings"].includes(name);
-  $("gear").hidden = name !== "home";
-  scrollTo(0, 0);
-  if (now) show();
-  if (["starting", "joining"].includes(name)) entrance.gather(); else entrance.arrive();
+  if (name === view) return;
+  entrance.change(() => {
+    view = document.body.dataset.view = name;
+    $("back").hidden = !["setup", "settings"].includes(name);
+    $("gear").hidden = name !== "home";
+    scrollTo(0, 0);
+    if (now) show();
+  }, ["starting", "joining"].includes(name));
 }
 
 const gb = bytes => (bytes / 1e9).toFixed(1);
