@@ -5,7 +5,7 @@ import subprocess
 
 from .places import DATA, HOME
 
-NAME, VERSION = "Feedback FM Lite", "1.1.0"
+NAME, VERSION = "Feedback FM Lite", "1.1.1"
 PORT, MUSIC_PORT = 8020, 8021                      # started from the project
 APP_PORTS = {"desk": 47620, "radio": 47621, "music": 47622}  # started as an app
 CARD_MB, CARD_WORDS = 3500, "an NVIDIA graphics card with 4GB of memory"
