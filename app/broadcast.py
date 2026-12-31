@@ -11,6 +11,7 @@ import asyncio
 import hashlib
 import json
 import re
+import secrets
 import time
 import uuid
 from collections import OrderedDict, deque
@@ -38,11 +39,12 @@ BETWEEN_S = 90            # and requests that go on air by themselves leave each
 COLLECT_FRIENDS_S, BETWEEN_FRIENDS_S = 5, 30
 SONGS_EACH, SONGS_IN_ALL = 5, 30  # that guests can have waiting
 NAME_LETTERS = 20
+CONTROLS = ("pause", "resume", "next", "previous", "like", "dislike", "unlike")  # for whoever has the remote
 SMALLER = .5              # how far songs are squeezed for the trip: about 130 kbit/s
 SONG = ("id", "title", "url", "genre", "blend", "seconds", "gain", "bpm", "key", "vocals", "parts", "instruments", "lines", "lyrics")
 VOICE = ("id", "url", "seconds", "host", "text", "after", "quick")
 PASSED_ON = {"voice": VOICE, "speech": ("id", "host", "sound"), "speech_end": ("id",), "caption": ("id", "host", "text"), "hush": ()}
-WORTH_A_LOOK = {"now", "next", "buffer", "paused", "resumed", "rj", "hosts", "settings", "renamed", "broadcast", "tuned"}
+WORTH_A_LOOK = {"now", "next", "buffer", "paused", "resumed", "rj", "hosts", "settings", "renamed", "broadcast", "tuned", "liked"}
 SAFE = {"Content-Security-Policy": "default-src 'self'; connect-src 'self'; img-src 'self' data:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
         "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer", "X-Robots-Tag": "noindex"}
 
@@ -54,6 +56,7 @@ def only(names: tuple[str, ...], thing: dict) -> dict:
 class Person:
     def __init__(self, address: str):
         self.id, self.address, self.asked_at, self.messages, self.name = uuid.uuid4().hex, address, float("-inf"), deque(maxlen=MESSAGES[1]), ""
+        self.remote = False  # knows the code that comes with the link for Discord
         self.news: asyncio.Queue = asyncio.Queue(maxsize=20)  # what only they are told
 
     def tell(self, **what) -> None:
@@ -88,6 +91,7 @@ class Broadcast:
         self._auto = {"station": bool(settings.get("auto_requests", False)), "together": bool(settings.get("auto_together", True))}  # friends don't need permission
         self._skips: tuple[str, set[str]] = ("", set())     # for which song, and who
         self.people: dict[str, Person] = {}
+        self._code = ""                                     # a new one every time
         self.app = self._make_app()
         self._server: OwnServer | None = None
         self._tasks: list[asyncio.Task] = []
@@ -110,7 +114,7 @@ class Broadcast:
 
     def public(self) -> dict:
         asks, all_of_it = self.callers.waiting, together(self.callers.waiting)
-        return {"state": self.state, "address": self.address, "trouble": self.trouble, "auto": self.auto, "kind": self.kind, "listeners": len(self.people), "names": [p.name for p in self.people.values()], "skips": self._votes(),
+        return {"state": self.state, "address": self.address, "remote": f"{self.address}/#remote={self._code}" if self.state == "live" else "", "trouble": self.trouble, "auto": self.auto, "kind": self.kind, "listeners": len(self.people), "names": [p.name for p in self.people.values()], "skips": self._votes(),
                 "summary": all_of_it.summary() if all_of_it else "", "asks": [{"id": a.id, "text": a.text, "read_as": a.wish.words()} for a in asks]}
 
     def _changed(self) -> None:
@@ -120,7 +124,7 @@ class Broadcast:
         async with self._turn:
             if self.state != "off":
                 return
-            self.state, self.trouble = "starting", ""
+            self.state, self.trouble, self._code = "starting", "", secrets.token_urlsafe(18)
             self._changed()
             try:
                 port = await self._serve()
@@ -155,7 +159,7 @@ class Broadcast:
         return server.servers[0].sockets[0].getsockname()[1]
 
     async def _close(self, why: str) -> None:
-        self.state, self.address, self.trouble = "off", "", why
+        self.state, self.address, self.trouble, self._code = "off", "", why, ""
         await self.tunnel.close()
         if self._server:
             self._server.should_exit = True
@@ -252,6 +256,7 @@ class Broadcast:
         if soon:
             self._given.append(soon.id)
         return {"kind": "snapshot", "time": s["time"], "paused": s["paused"], "rj": s["rj"], "hosts": [h["name"] for h in s["hosts"]], "listeners": len(self.people), "together": self.kind == "together", **self._shared(person),
+                **({"remote": {"liked": self.station.now.track.liked}} if person and person.remote else {}),
                 "now": {**only(("began", "in_at", "cue", "fade_s"), now), "track": self._song(now["track"]), "join": self._bridge(now["join"])},
                 "next": after and {**only(("change", "at"), after), "track": self._song(after["track"]), "join": self._bridge(after["join"]), "voices": [self._voice(v) for v in after["voices"]]},
                 "soon": soon and {"id": soon.id, "url": f"/audio/{soon.id}"}, "nearest": {g: NEAREST[g] for g in genres if g in NEAREST}}
@@ -314,8 +319,24 @@ class Broadcast:
                 continue
             if "ask" in said:
                 await self._asked(person, said["ask"])
+            elif "code" in said:
+                person.remote = bool(self._code) and isinstance(said["code"], str) and secrets.compare_digest(said["code"].encode(), self._code.encode())
+                self._changed()
+            elif "control" in said:
+                if person.remote:
+                    self._control(said["control"], said.get("song"))
             elif self.kind == "together":
                 self._do(person, said)
+
+    def _control(self, what: object, song: object) -> None:
+        """The buttons on Discord. They name the song they were pressed for, so two people skipping at once skip one song."""
+        station = self.station
+        if what not in CONTROLS or song != station.now.track.id:
+            return
+        if what in ("pause", "resume", "next", "previous"):
+            getattr(station, what)()
+        else:
+            station.like(song, {"like": True, "dislike": False}.get(what))
 
     def _do(self, person: Person, said: dict) -> None:
         """What friends can do besides asking."""

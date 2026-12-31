@@ -20,6 +20,7 @@ export function setUp(tools) {
   };
   document.querySelectorAll("[data-livekind]").forEach(b => { b.onclick = () => post("/api/live", { kind: b.dataset.livekind }).catch(oops); });
   $("copylink").onclick = () => navigator.clipboard.writeText(now.address).then(() => toast("Link copied"), () => { $("link").select(); toast("Press Ctrl+C to copy it"); });
+  $("copyremote").onclick = () => navigator.clipboard.writeText(now.remote).then(() => toast("Copied. Paste it after /play in Discord"), () => toast("That didn't work. Try once more"));
   $("link").onclick = () => $("link").select();
   $("acceptall").onclick = () => accept(null);
   $("dismissall").onclick = () => dismiss(null);
@@ -48,7 +49,7 @@ export function show(live) {
   $("golive").disabled = state === "starting";
   $("golive").textContent = on ? "Stop" : state === "starting" ? "Getting a link, up to a minute" : "Go live";
   $("golive").classList.toggle("primary", !on);
-  $("invite").hidden = $("requestbox").hidden = !on;
+  $("invite").hidden = $("discord").hidden = $("requestbox").hidden = !on;
   $("link").value = now.address;
   $("autorequests").checked = now.auto;
   $("wanted").textContent = now.summary || "No requests yet. They show up here, added together.";

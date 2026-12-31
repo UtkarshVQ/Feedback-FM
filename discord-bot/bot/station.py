@@ -65,8 +65,10 @@ class Song:
 class Station:
     """One link, one connection. A stranger may have made it, so nothing it says is taken for granted."""
 
-    def __init__(self, address: str, mixer: Mixer):
-        self.address, self.mixer = address, mixer
+    def __init__(self, address: str, mixer: Mixer, code: str = ""):
+        self.address, self.mixer, self._code = address, mixer, code
+        self.remote = False              # the host let us use the controls
+        self.liked: bool | None = None   # the thumb this song has
         self.song: Song | None = None
         self.coming: Song | None = None
         self.paused = False
@@ -74,7 +76,7 @@ class Station:
         self.listeners, self.together = 0, False
         self.queue: list[tuple[str, str]] = []   # titles, and who added them
         self.songs: list[tuple[str, str]] = []   # when listening together: what can be added, as (key, title)
-        self.on_song: Callable[[], None] = lambda: None
+        self.on_change: Callable[[], None] = lambda: None  # another song, a pause or a thumb
         self.on_news: Callable[[dict], None] = lambda news: None  # about the last request
         self.on_gone: Callable[[str], None] = lambda why: None
         self._skew = self._frozen = 0.
@@ -123,6 +125,8 @@ class Station:
             try:
                 async with self._http.ws_connect(f"{self.address}/ws", origin=self.address, max_msg_size=MOST_MESSAGE, heartbeat=25) as ws:
                     self._ws = ws
+                    if self._code:
+                        await ws.send_str(json.dumps({"code": self._code}))
                     async for message in ws:
                         if message.type != aiohttp.WSMsgType.TEXT:
                             break
@@ -194,7 +198,10 @@ class Station:
             then = {"at": number(after["at"], 0, 1e11), "join": after.get("join") and name(after["join"]["id"]), **{k: number(change[k], 0, 3600) for k in ("out_at", "in_at", "fade_s")},
                     "voices": [(name(v["id"]), number(v.get("after") or 0, 0, 60)) for v in (after.get("voices") or [])[:20]]}
         soon = m.get("soon") and name(m["soon"]["id"])
-        new = self.song is None or song.id != self.song.id or bool(m["paused"]) != self.paused
+        remote = m.get("remote") if isinstance(m.get("remote"), dict) else None
+        liked = remote["liked"] if remote and isinstance(remote.get("liked"), bool) else None
+        before = (self.song and self.song.id, self.coming and self.coming.id, self.paused, self.remote, self.liked)
+        self.remote, self.liked = remote is not None, liked
         self.song, self.coming, self.paused, self._frozen = song, coming, bool(m["paused"]), number(m["time"], 0, 1e11)
         self.hosts = [text(h, 30) for h in m.get("hosts") or []][:2] if m.get("rj") != "off" else []
         self.listeners, self.together = int(number(m.get("listeners", 0), 0, 999)), m.get("together") is True
@@ -203,8 +210,8 @@ class Station:
         self._follow(now["cue"], plan, join, then, soon)
         if not self._first.done():
             self._first.set_result(None)
-        if new:
-            self.on_song()
+        if before != (song.id, coming and coming.id, self.paused, self.remote, self.liked):
+            self.on_change()
 
     def _speech(self, id_: str, sound: str) -> None:
         if id_ in self._hushed:
@@ -374,6 +381,13 @@ class Station:
         """When friends listen together, they see who added what."""
         if self.together and self._ws and not self._ws.closed:
             await self._ws.send_str(json.dumps({"name": as_}))
+
+    async def control(self, what: str) -> bool:
+        """The host's own buttons: pause, resume, next, previous, like, dislike or unlike, for the song that's on."""
+        if not self.remote or self._ws is None or self._ws.closed:
+            return False
+        await self._ws.send_str(json.dumps({"control": what, "song": self.song.id}))
+        return True
 
     async def skip(self) -> bool:
         """Vote to skip. Only when listening together: on a station, the host decides."""

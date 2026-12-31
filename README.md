@@ -9,7 +9,7 @@ A nonstop radio station that writes and plays its own songs, with a host you can
 - **It learns.** Use the thumbs and it leans towards what you like, without you having to describe it.
 - **A mixer instead of a list**: put any five genres or instruments together, add your own from about 1,300 more, and save the mixes you like.
 - **Go live**: share a link, and others listen along in the app or a browser, send in requests, or queue songs together with you.
-- **On Discord**: a [bot](discord-bot/) plays a live station in a voice channel, from the same link.
+- **On Discord**: a [bot](discord-bot/) plays a live station in a voice channel, with buttons to pause, skip and rate the songs.
 
 ## Which one?
 
@@ -27,7 +27,7 @@ Want to hear it first? The [demo](#the-demo) is a recorded evening that runs in 
 
 ## Get it
 
-1. Download `Feedback-FM-Setup-1.0.0.exe` from [Releases](../../releases), and open it. It installs for you alone and never asks for an administrator.
+1. Download the newest `Feedback-FM-Setup` from [Releases](../../releases), and open it. It installs for you alone and never asks for an administrator.
 2. Choose **Set up**. The app looks at your graphics card, asks for the key, and downloads the music model: about 12GB, once. You can pause it, or close the app, and it goes on where it stopped.
 3. **Start.** Saved songs play until the first new one is ready, for a minute or two.
 
@@ -74,6 +74,7 @@ Whoever has the link hears the music and the RJs at the same moment as you, with
 - **They hear** the songs and everything the RJs say out loud, including their answers to you. **They don't get** your voice, what you type or any controls, and on a station they can't see your saved songs: their page has a small server of its own, where those don't exist.
 - **Requests** are added together, one vote each: "7 listeners. Most asked for: jazz (3), soul (2)." **Play this** puts that on air, **Not now** clears it, and **One by one** lets you choose. Or let them go on air by themselves, at most one change at a time.
 - **Nobody can talk the radio into anything else.** A request can only choose a genre, tempo, mood, instrument, kind of song and a few plain words to sing about. Anything you've ruled out stays out. Songs about people, adverts and orders are dropped. What a song is about is judged by an AI, so a rude one can slip through now and then: leave the switch for automatic requests off if that matters.
+- **Copy for Discord** gives another link, for the [Discord bot](discord-bot/). Everyone on that server can pause, skip, go back and use the thumbs on your radio, until you stop. Only paste it there.
 - Your PC has to stay on, and the link is new every time. There is room for 40 listeners, each using about 0.2 Mbit/s of your upload. Cloudflare means these links for trying things out, so they come without promises.
 
 ### Instruments

@@ -271,8 +271,10 @@ The owner wanted something people install and open, instead of folders and comma
 
 The owner asked for the station in Discord calls, from the link a host shares, without the bot listening to anybody.
 
-- **It is a listener, not part of the radio.** Nothing in the radio changed for it. It opens the link like a browser does, so it can run anywhere, and each server can play another station.
+- **It is a listener, not part of the radio.** It opens the link like a browser does, so it can run anywhere, and each server can play another station.
 - **It mixes the sound itself**, as Discord wants one stream. Against a mock station over a real link, songs stayed within 0.03 seconds of the station after a change, and within 0.4 after joining and pausing. Past 1.5 it corrects itself.
 - **In this repository**, because it speaks the listeners' language: when that changes, both should.
 - **Links are typed by strangers**, so only names under trycloudflare.com open, and redirects are refused.
+- **The buttons** needed the radio's help, since listeners can't control it. Each time the host goes live there is also a second link with a random code, for Discord. Whoever has it may pause, go back, skip and use the thumbs, and nothing else. Every press names the song it was meant for, so two people skipping at once skip one song. The ordinary link stays as it was.
+- **Everyone on the server may skip**, as the owner asked. The first version had a vote.
 - **Not possible**: private and group calls, which Discord doesn't open to bots.

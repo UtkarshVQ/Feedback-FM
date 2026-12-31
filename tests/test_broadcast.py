@@ -266,3 +266,46 @@ def test_a_stations_listeners_cant_touch_the_queue(tmp_path):
             assert not live.station.queue and live.station.now.track is on
         assert Broadcast(live.station, Pretend()).kind == "station"
     asyncio.run(go())
+
+
+def test_the_remote_for_discord(tmp_path):
+    async def go():
+        async with radio(tmp_path) as (live, host), join(host) as bot, join(host) as guest:
+            station, code = live.station, live.public()["remote"].partition("#remote=")[2]
+            assert len(code) >= 20 and code not in json.dumps(live.snapshot())
+            first = (await until(bot, "snapshot"))["now"]["track"]["id"]
+            for ws, said in ((guest, {"code": "wrong"}), (guest, {"code": ""}), (guest, {"code": None}), (guest, {"control": "next", "song": first}), (bot, {"control": "pause", "song": first})):
+                await ws.send(json.dumps(said))  # nobody has shown the code yet
+            await asyncio.sleep(.2)
+            assert station.now.track.id == first and not station.paused
+            await bot.send(json.dumps({"code": code}))
+            while "remote" not in (m := await until(bot, "snapshot")):
+                pass
+            assert m["remote"] == {"liked": None}
+
+            async def press(what, song=first):
+                await bot.send(json.dumps({"control": what, "song": song}))
+                await asyncio.sleep(.15)
+            await press("like")
+            assert station.now.track.liked is True
+            await press("unlike")
+            assert station.now.track.liked is None
+            await press("pause")
+            assert station.paused
+            await press("resume")
+            assert not station.paused
+            for odd in ("stop", "forget_taste", "__init__", ["next"], None):
+                await press(odd)
+            await press("next", "another")
+            assert station.now.track.id == first
+            await press("next")
+            await press("next")  # pressed twice for the same song: one skip
+            second = station.now.track.id
+            assert second != first
+            await press("previous", second)
+            assert station.now.track.id == first
+            await press("dislike")
+            assert station.now.track.id != first and "remote" not in await until(guest, "snapshot")
+            await live.stop()
+            assert live.public()["remote"] == ""
+    asyncio.run(go())

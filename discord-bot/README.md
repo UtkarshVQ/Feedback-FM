@@ -1,8 +1,22 @@
 # Feedback FM for Discord
 
+<img src="art/icon.gif" width="96" align="right" alt="">
+
 A bot that plays a [Feedback FM](..) station in a voice channel. The host goes live and shares the link; somebody types `/play` with it, and everyone in the channel hears the songs and the RJs, crossfades and all, at the same moment as the host.
 
 It only plays. It joins deafened, asks Discord for no messages, and has no code that listens. What people want goes in as a typed `/request`.
+
+## The player
+
+After `/play`, the song that's on shows up as a card with buttons, and it keeps up with the radio:
+
+- **Previous, pause, next and stop**
+- **Thumbs down and up**, the same as on the radio: they teach it what to play more of, and a thumbs down skips the song. Press again to take a thumb back
+- **Request**, to type what you'd like to hear, and **Lyrics**, which only you see
+
+Everyone on the server can use them, also from outside the voice channel. Only stop and requests are for people who are listening.
+
+**The host decides whether the buttons work.** In Feedback FM 1.1 or later, **Go live** has two links. The one from **Copy for Discord** gives the server those controls over the host's own radio, for everybody who listens to it. With the ordinary link the bot only listens: pause makes it silent in this channel, and next is a vote if the host has **Listen together** on.
 
 ## Commands
 
@@ -10,13 +24,14 @@ It only plays. It joins deafened, asks Discord for no messages, and has no code 
 |---|---|
 | `/play link` | plays that station in the voice channel you're in. With another link, it changes over |
 | `/stop` | leaves. It also leaves by itself two minutes after everybody else has |
-| `/now`, `/lyrics`, `/queue` | what's on, its words, and what's coming up. Only you see the answer |
+| `/now` | brings the player back to the bottom of the chat |
+| `/lyrics`, `/queue` | the words, and what's coming up. Only you see the answer |
 | `/request what` | "jazz", "slower, more sax", "a song about the sea". The host's radio decides, and the bot says what became of it |
-| `/skip` | a vote: more than half of the channel. Only while the host has **Listen together** on |
-| `/add song` | adds one of the host's saved songs to the queue. Also only with **Listen together** |
+| `/skip` | the same as the next button |
+| `/add song` | adds one of the host's saved songs to the queue. Only while the host has **Listen together** on |
 | `/volume` | for everyone. For yourself, right-click the bot |
 
-`/request`, `/skip`, `/add`, `/volume` and `/stop` are for people in the channel where it's playing.
+`/request`, `/add`, `/volume` and `/stop` are for people in the channel where it's playing.
 
 ## Setting it up
 
@@ -28,6 +43,8 @@ Somebody has to run the bot, on any Windows computer that is on while people lis
 4. Get [uv](https://docs.astral.sh/uv/getting-started/installation/), then double-click `start.bat` and paste the token. It is kept in `.env`, on this computer only.
 5. Open the link that the window shows, and choose your server.
 
+The bot gives itself its picture and button icons the first time it starts. If the picture didn't work, upload [art/icon.gif](art/icon.gif) on the **Bot** page.
+
 Then join a voice channel and type `/play`. Close the window to switch the bot off.
 
 On Linux or a Mac: install `libopus`, then `uv sync --no-dev` and `.venv/bin/python -m bot`. That hasn't been tried.
@@ -36,15 +53,15 @@ On Linux or a Mac: install `libopus`, then `uv sync --no-dev` and `.venv/bin/pyt
 
 - **The host's link changes** every time they go live, so the bot needs the new one each time.
 - **Private and group calls** aren't possible: Discord only lets bots into servers' voice channels. A server with just your friends does the same. Stage channels aren't supported either.
-- **The bot counts as one listener.** Its requests come from the channel as a whole, one every 20 seconds, and it has one vote in a skip. A station takes up to 8 bots or browsers from one address.
-- **The link is as private as you make it.** People see that you used `/play`, and the bot never posts the link itself.
+- **The bot counts as one listener.** Its requests come from the channel as a whole, one every 20 seconds, and with the ordinary link it has one vote in a skip. A station takes up to 8 bots or browsers from one address.
+- **Others on the server may be able to see the link** you typed after `/play`. The one for Discord hands out the controls until the host stops, so use it where you trust people. If somebody makes a mess, stop and go live again: the old one no longer works.
 - If a command doesn't show up, restart Discord with Ctrl+R.
 
 ## How it works
 
 ```
 the host's radio  ──link──>  station.py ──>  sound.py  ──>  client.py  ──>  Discord
-                             listens along   mixes it       the commands
+                             listens along   mixes it       commands, and panel.py's buttons
 ```
 
 The bot is a listener like any browser: it opens the link, and hears which song starts when. `sound.py` does what `web/player.js` does on the page, 20 milliseconds at a time. If one of them changes, the other probably should too.

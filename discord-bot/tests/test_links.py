@@ -1,6 +1,6 @@
 import pytest
 
-from bot.links import station
+from bot.links import code, station
 
 
 @pytest.mark.parametrize("link", ["https://blue-cat-sings.trycloudflare.com", " https://Blue-Cat-Sings.trycloudflare.com/ ", "<https://blue-cat-sings.trycloudflare.com/#app>", "feedbackfm://join/blue-cat-sings", "blue-cat-sings.trycloudflare.com"])
@@ -13,3 +13,9 @@ def test_a_stations_link(link):
 def test_nothing_else(link, monkeypatch):
     monkeypatch.delenv("STATION_FOR_TESTS", raising=False)
     assert station(link) is None
+
+
+def test_the_code_for_discord():
+    link = "https://blue-cat-sings.trycloudflare.com/#remote=abcdefghijkl_-mnopqrstuv"
+    assert station(link) == "https://blue-cat-sings.trycloudflare.com" and code(f" {link} ") == "abcdefghijkl_-mnopqrstuv"
+    assert not code("https://blue-cat-sings.trycloudflare.com") and not code(link[:50]) and not code(link + '"}')

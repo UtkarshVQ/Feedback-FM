@@ -130,6 +130,7 @@ class Mixer:
     def __init__(self, volume: float = .6):
         self.pos, self.volume = 0, volume
         self.paused = False
+        self.held = False  # silent in this channel only, while the station goes on
         self.voices: dict[str, Voice | None] = {}  # None: wanted, but still loading
         self._leaving: list[Voice] = []
         self._lines: deque[Line] = deque()
@@ -264,7 +265,8 @@ class Mixer:
             ramp = np.linspace(self._duck * self._up, duck * up, FRAME, dtype=np.float32)[:, None]
             music = self._music() * ramp if up > .001 or not self.paused else 0
             self._duck, self._up = duck, up
-            volume, self._last_volume = np.linspace(self._last_volume, self.volume, FRAME, dtype=np.float32)[:, None], self.volume
+            wanted = 0. if self.held else self.volume
+            volume, self._last_volume = np.linspace(self._last_volume, wanted, FRAME, dtype=np.float32)[:, None], wanted
             out = (music + talk[:, None]) * .9 * volume
             top = float(np.abs(out).max())
             limit = min(1, .89 / top) if top > 0 else 1.

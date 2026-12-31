@@ -111,7 +111,7 @@ async def test_a_skip_replaces_everything(fake, station):
     await station.open()
     await until(lambda: station.mixer.heard("one") is not None)
     changed = []
-    station.on_song = lambda: changed.append(station.song.id)
+    station.on_change = lambda: changed.append(station.song.id)
     await fake.say(snapshot("two", cue=2))
     await until(lambda: station.mixer.heard("two") is not None)
     assert list(station.mixer.voices) == ["two"] and changed == ["two"]
@@ -202,3 +202,24 @@ async def test_a_full_house_and_nobody_there(fake, station):
     fake.first = {"kind": "full"}
     with pytest.raises(NotThere, match="full house"):
         await station.open()
+
+
+async def test_the_hosts_controls(fake):
+    s = Station(fake.address, Mixer(), "the-secret-code-123")
+    fake.first = snapshot("one", remote={"liked": None})
+    await s.open()
+    try:
+        await until(lambda: fake.sent)
+        assert fake.sent[0] == {"code": "the-secret-code-123"} and s.remote and s.liked is None
+        assert await s.control("like")
+        await until(lambda: len(fake.sent) == 2)
+        assert fake.sent[1] == {"control": "like", "song": "one"}
+        changed = []
+        s.on_change = lambda: changed.append(s.liked)
+        await fake.say(snapshot("one", remote={"liked": True}))
+        await until(lambda: changed == [True])
+        await fake.say(snapshot("one"))  # the code is no longer good
+        await until(lambda: not s.remote)
+        assert not await s.control("next") and len(fake.sent) == 2
+    finally:
+        await s.close()

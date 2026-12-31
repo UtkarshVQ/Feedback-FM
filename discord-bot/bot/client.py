@@ -1,4 +1,4 @@
-"""The bot itself: its commands, and one voice channel per server. It is always deafened, and nothing in it can hear."""
+"""The bot itself: its commands and buttons, and one voice channel per server. It is always deafened, and nothing in it can hear."""
 
 import asyncio
 import logging
@@ -9,18 +9,26 @@ import discord
 from discord import app_commands
 from discord.ext import tasks
 
+from .links import code as code_in
 from .links import station as address_of
+from .panel import ART, ICONS, Ask, Panel, card, colour, plain, words_of
 from .sound import Mixer
-from .station import NotThere, Song, Station
+from .station import NotThere, Station
 
 ALONE_S = 120
+BETWEEN_S = 1.  # presses closer together than this count as one: two people had the same idea
+REDRAW_S = 10
 COLOUR = 0xFF4F8B
-PERMISSIONS = discord.Permissions(view_channel=True, connect=True, speak=True, send_messages=True, embed_links=True)
+PERMISSIONS = discord.Permissions(view_channel=True, connect=True, speak=True, send_messages=True, embed_links=True, read_message_history=True, use_external_emojis=True)
 ANSWERS = {
     "waiting": "Sent: **{words}**. I'll tell you if it gets picked.", "coming": "Picked: **{words}**. It comes on in a song or two.", "playing": "That's what's on already: **{words}**.",
     "no": "Not this time: **{words}**. Try another one.", "unclear": "That didn't sound like a music request. Try a genre, a mood, an instrument or something to sing about.",
-    "wait": "One at a time for the whole channel. You can send another in {seconds}s.", "full": "There are enough requests waiting already. Try again in a bit.", "added": "**{words}** is in the queue.",
-    "there": "**{words}** is in the queue already.", "on": "**{words}** is on right now.", "plenty": "This channel can have {words} songs waiting. Let one play first."}
+    "wait": "One at a time for the whole server. You can send another in {seconds}s.", "full": "There are enough requests waiting already. Try again in a bit.", "added": "**{words}** is in the queue.",
+    "there": "**{words}** is in the queue already.", "on": "**{words}** is on right now.", "plenty": "This server can have {words} songs waiting. Let one play first."}
+DID = {"next": "Skipped by", "previous": "Put back on by", "pause": "Paused by", "resume": "Started again by", "like": "Liked by", "dislike": "Not for", "unlike": "Thumb taken back by"}
+NO_REMOTE = "That changes the host's radio, so it needs their link for Discord: in Feedback FM, **Go live**, then **Copy for Discord**. Paste that one after /play."
+NOTHING = "Nothing is playing. Start with /play and a station's link."
+LOST = "I've lost the station for a moment. Try again in a bit."
 log = logging.getLogger("feedback")
 
 
@@ -28,35 +36,8 @@ class Sorry(app_commands.AppCommandError):
     """Why not, in words for whoever asked."""
 
 
-def plain(words: str) -> str:
-    """Titles and requests come from elsewhere: they can't format, link or mention anything."""
-    return discord.utils.escape_mentions(discord.utils.escape_markdown(words)).replace("://", ":/\u200b/")
-
-
 def answer(news: dict) -> str:
     return ANSWERS.get(news["state"], "Done.").format(words=plain(news["words"]) or "that", seconds=news["seconds"])
-
-
-def clock(s: float) -> str:
-    return f"{int(s // 60)}:{int(s % 60):02}"
-
-
-def card(station: Station) -> discord.Embed:
-    song = station.song
-    e = discord.Embed(title=plain(song.title), description=f"{plain(song.genre)} · {song.bpm} BPM · {plain(song.key)} · {clock(song.seconds)}", colour=COLOUR)
-    e.set_author(name="On a break" if station.paused else "On Feedback FM now")
-    if station.coming:
-        e.add_field(name="Next", value=plain(station.coming.title))
-    if station.hosts:
-        e.add_field(name="On air", value=plain(" and ".join(station.hosts)))
-    e.set_footer(text="Ask for something with /request")
-    return e
-
-
-def words_of(song: Song) -> str:
-    """The lyrics, without the notes to the singer."""
-    lines = [line for line in song.lyrics.splitlines() if not re.fullmatch(r"\s*\[.*\]\s*", line)]
-    return re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip()
 
 
 class Sound(discord.AudioSource):
@@ -78,23 +59,24 @@ class Room:
         self.mixer = Mixer()
         self.station: Station | None = None
         self.voice: discord.VoiceClient | None = None
-        self.message: discord.Message | None = None  # shows what's on, and is kept up to date
+        self.message: discord.Message | None = None  # the panel, kept up to date
         self.asker: discord.Interaction | None = None
-        self.votes: tuple[str, set[int]] = ("", set())
+        self.last, self._pressed = "", (float("-inf"), "")
         self.alone_since: float | None = None
         self.closed = False
+        self._drawing = asyncio.Lock()
 
     @property
     def people(self) -> list[discord.Member]:
         return [m for m in self.voice.channel.members if not m.bot] if self.voice and self.voice.channel else []
 
-    async def tune(self, address: str) -> None:
+    async def tune(self, address: str, code: str = "") -> None:
         """Play this station from now on. The old one goes on if there's nothing there."""
         mixer = Mixer(self.mixer.volume)
-        station = Station(address, mixer)
+        station = Station(address, mixer, code)
         await station.open()
-        old, self.station, self.mixer = self.station, station, mixer
-        station.on_song = self._changed
+        old, self.station, self.mixer, self.last = self.station, station, mixer, ""
+        station.on_change = self._changed
         station.on_news = self._news
         station.on_gone = lambda why: self.bot.later(self.close(why)) if self.station is station else None
         if self.voice and self.voice.is_playing():
@@ -115,16 +97,75 @@ class Room:
         if not self.closed:
             self.bot.later(self.close("I lost the connection to the voice channel. Use /play to bring me back."))
 
+    # ---- the panel ----
+
+    def look(self) -> dict:
+        s = self.station
+        return {"embed": card(s, self.mixer.heard(s.song.id), self.mixer.held, self.last), "view": Panel(self.bot.press, self.bot.icons, s.paused or self.mixer.held, s.liked)}
+
+    async def show_in(self, i: discord.Interaction) -> None:
+        """A new panel as the answer to somebody's command. The old one goes, so there is only ever one."""
+        old = self.message
+        sent = await i.followup.send(**self.look(), wait=True)
+        self.message = None
+        if i.app_permissions.view_channel and i.app_permissions.read_message_history:
+            try:  # as an ordinary message it can be kept up to date for longer than the 15 minutes an answer lasts
+                self.message = await i.channel.fetch_message(sent.id)
+            except discord.HTTPException:
+                pass
+        if old:
+            try:
+                await old.delete()
+            except discord.HTTPException:
+                pass
+
     def _changed(self) -> None:
         self.bot.later(self.bot.show_status())
-        if self.message:
-            self.bot.later(self._redraw())
+        self.bot.later(self.redraw())
 
-    async def _redraw(self) -> None:
-        try:
-            self.message = await self.message.edit(embed=card(self.station))
-        except discord.HTTPException:
-            self.message = None  # deleted, or in a channel we can't write in
+    async def redraw(self) -> None:
+        async with self._drawing:
+            if self.message and self.station and not self.closed:
+                try:
+                    await self.message.edit(**self.look())
+                except (discord.NotFound, discord.Forbidden):
+                    self.message = None  # deleted, or in a channel we can't write in
+                except discord.HTTPException:
+                    pass  # next time
+
+    async def press(self, who: str, what: str) -> str:
+        """One of the host's controls. What to tell whoever pressed it, or nothing if it simply happened."""
+        s, pressed = self.station, what
+        if what == "pause" and (self.mixer.held or not s.remote):  # without the remote, only this channel goes quiet
+            self.mixer.held = not self.mixer.held
+            what = "pause" if self.mixer.held else "resume"
+        elif time.monotonic() - self._pressed[0] < BETWEEN_S:
+            return "" if self._pressed[1] == what else "Somebody pressed a button at the same moment. Try again."
+        elif s.remote:
+            what = "resume" if what == "pause" and s.paused else "unlike" if (what, s.liked) in (("like", True), ("dislike", False)) else what
+            if not await s.control(what):
+                return LOST
+            self._pressed = time.monotonic(), pressed
+        elif what == "next" and s.together:
+            if not await s.skip():
+                return LOST
+            self._pressed = time.monotonic(), pressed
+            if s.listeners > 1:
+                return "The bot has voted to skip. It counts as one listener, so the others have a say too. With the host's link from **Copy for Discord**, it can skip right away."
+        else:
+            return NO_REMOTE
+        self.last = f"{DID[what]} {who[:40]}"
+        self._changed()
+        return ""
+
+    # ---- requests ----
+
+    async def request(self, i: discord.Interaction, wish: str) -> None:
+        await i.response.defer(thinking=True)
+        news = await self.station.ask(wish)
+        if news["state"] == "waiting":
+            self.asker = i
+        await i.followup.send(answer(news))
 
     def _news(self, news: dict) -> None:
         if self.asker and news["state"] in ("coming", "playing", "no"):
@@ -145,11 +186,12 @@ class Room:
             await self.station.close()
         if self.voice:
             await self.voice.disconnect(force=True)
-        if self.message:
-            try:
-                await self.message.edit(embed=discord.Embed(description=why or "That's it for now.", colour=COLOUR))
-            except discord.HTTPException:
-                pass
+        async with self._drawing:
+            if self.message:
+                try:
+                    await self.message.edit(embed=discord.Embed(description=why or "That's it for now.", colour=COLOUR), view=None)
+                except discord.HTTPException:
+                    pass
         await self.bot.show_status()
 
 
@@ -161,6 +203,7 @@ class Bot(discord.Client):
         self.tree = app_commands.CommandTree(self, allowed_contexts=app_commands.AppCommandContext(guild=True, dm_channel=False, private_channel=False),
                                              allowed_installs=app_commands.AppInstallationType(guild=True, user=False))
         self.rooms: dict[int, Room] = {}
+        self.icons: dict[str, discord.Emoji] = {}
         self._busy: dict[int, asyncio.Lock] = {}
         self._later: set[asyncio.Task] = set()
         self._status = ""
@@ -180,8 +223,26 @@ class Bot(discord.Client):
         return self._busy.setdefault(guild.id, asyncio.Lock())
 
     async def setup_hook(self) -> None:
+        await self._dress()
+        self.add_view(Panel(self.press, self.icons))  # for the buttons under messages from before
         await self.tree.sync()
         self._look_around.start()
+        self._move_on.start()
+
+    async def _dress(self) -> None:
+        """The first time: give Discord the button icons and, unless it has a picture already, the bot's own."""
+        try:
+            self.icons = {e.name: e for e in await self.fetch_application_emojis() if e.name in ICONS}
+            for name in ICONS:
+                if name not in self.icons:
+                    self.icons[name] = await self.create_application_emoji(name=name, image=(ART / f"{name}.png").read_bytes())
+        except (discord.HTTPException, OSError) as e:
+            log.warning("The buttons have words instead of icons: %s", e)
+        if self.user.avatar is None:
+            try:
+                await self.user.edit(avatar=(ART / "icon.gif").read_bytes())
+            except (discord.HTTPException, OSError) as e:
+                log.warning("Couldn't set the bot's picture. You can upload art/icon.gif yourself on the Bot page: %s", e)
 
     async def on_ready(self) -> None:
         print(f"{self.user} is online, in {len(self.guilds)} server{'' if len(self.guilds) == 1 else 's'}.\n"
@@ -194,6 +255,60 @@ class Bot(discord.Client):
         if words != self._status:
             self._status = words
             await self.change_presence(activity=discord.CustomActivity(words[:120]))
+
+    async def press(self, i: discord.Interaction, what: str) -> None:
+        """A button under the panel. Anyone on the server can use them, except that only people who listen can send it away or ask for songs."""
+        try:
+            room = self.rooms.get(i.guild_id)
+            if room is None or room.station is None:
+                raise Sorry(NOTHING)
+            if what == "lyrics":
+                await i.response.send_message(embed=lyrics_of(room), ephemeral=True)
+            elif what == "request":
+                self.inside(i)
+                await i.response.send_modal(Ask(self.wish))
+            elif what == "stop":
+                await self.send_away(i)
+            else:
+                await i.response.defer()
+                if words := await room.press(i.user.display_name, what):
+                    await i.followup.send(words, ephemeral=True)
+        except Exception as e:
+            await self.explain(i, e, what)
+
+    async def wish(self, i: discord.Interaction, words: str) -> None:
+        try:
+            await self.inside(i).request(i, words)
+        except Exception as e:
+            await self.explain(i, e, "request")
+
+    def inside(self, i: discord.Interaction) -> Room:
+        """The room, for people who are in it."""
+        room = self.rooms.get(i.guild_id)
+        if room is None or room.station is None or room.voice is None:
+            raise Sorry(NOTHING)
+        if i.user not in room.people:
+            raise Sorry(f"You can do that from {room.voice.channel.mention}, where it's playing.")
+        return room
+
+    async def send_away(self, i: discord.Interaction) -> None:
+        room = self.rooms.get(i.guild_id)
+        if room is None:
+            raise Sorry("Nothing is playing.")
+        if room.people:
+            self.inside(i)
+        await i.response.send_message(f"Stopped by {plain(i.user.display_name)}.")
+        await room.close()
+
+    async def explain(self, i: discord.Interaction, error: Exception, what: str) -> None:
+        known = isinstance(error, (Sorry, NotThere))
+        if not known:
+            log.error("%s went wrong", what, exc_info=error)
+        words = str(error) if known else "That went wrong on my side. Try again in a moment."
+        try:
+            await (i.followup.send(words, ephemeral=True) if i.response.is_done() else i.response.send_message(words, ephemeral=True))
+        except discord.HTTPException:
+            pass
 
     async def on_voice_state_update(self, member: discord.Member, before, after) -> None:
         if member.id == self.user.id and after.channel is None and (room := self.rooms.get(member.guild.id)) and room.voice and not self.lock(member.guild).locked():
@@ -211,26 +326,35 @@ class Bot(discord.Client):
             elif time.monotonic() - room.alone_since > ALONE_S:
                 await room.close("Everybody left, so I did too.")
 
+    @tasks.loop(seconds=REDRAW_S)
+    async def _move_on(self) -> None:
+        """The line that shows how far the song is."""
+        for room in list(self.rooms.values()):
+            if room.station and not room.station.paused and not room.mixer.held and room.people:
+                self.later(room.redraw())
+
     async def close(self) -> None:
         for room in list(self.rooms.values()):
             await room.close("The bot was switched off.")
         await super().close()
 
 
+def lyrics_of(room: Room) -> discord.Embed:
+    song = room.station.song
+    return discord.Embed(title=plain(song.title), description=plain(words_of(song))[:4000] or "This one is instrumental.", colour=colour(song.genre))
+
+
 def add_commands(bot: Bot) -> None:
     tree = bot.tree
 
-    def room_of(i: discord.Interaction) -> Room:
-        """The room, for people who are in it."""
+    def playing(i: discord.Interaction) -> Room:
         room = bot.rooms.get(i.guild_id)
-        if room is None or room.station is None or room.voice is None:
-            raise Sorry("Nothing is playing. Start with /play and a station's link.")
-        if i.user not in room.people:
-            raise Sorry(f"You can do that from {room.voice.channel.mention}, where it's playing.")
+        if room is None or room.station is None:
+            raise Sorry(NOTHING)
         return room
 
     @tree.command(description="Play a Feedback FM station in your voice channel")
-    @app_commands.describe(link="The link its host shares: https://some-words.trycloudflare.com")
+    @app_commands.describe(link="From the host's Go live panel. With the one from Copy for Discord, the buttons work too")
     async def play(i: discord.Interaction, link: app_commands.Range[str, 1, 300]):
         address = address_of(link)
         if address is None:
@@ -246,7 +370,7 @@ def add_commands(bot: Bot) -> None:
         async with bot.lock(i.guild):
             room = bot.rooms.get(i.guild_id)
             if room and room.voice and room.voice.channel != channel and room.people:
-                raise Sorry(f"I'm playing for people in {room.voice.channel.mention}. Join them, or ask them to /stop.")
+                raise Sorry(f"I'm playing for people in {room.voice.channel.mention}. Join them, or ask them to stop.")
             await i.response.defer(thinking=True)
             if room and room.voice and room.voice.channel != channel:
                 await room.close("I moved to another channel.")
@@ -254,7 +378,7 @@ def add_commands(bot: Bot) -> None:
             fresh = room is None
             room = room or Room(bot, i.guild)
             try:
-                await room.tune(address)
+                await room.tune(address, code_in(link))
                 if fresh:
                     bot.rooms[i.guild_id] = room
                     await room.join(channel)
@@ -266,81 +390,46 @@ def add_commands(bot: Bot) -> None:
                 await room.close()
                 log.warning("Couldn't join: %s", e)
                 raise Sorry("I couldn't get into the voice channel. Try again in a moment.") from e
-        sent = await i.followup.send(embed=card(room.station), wait=True)
-        try:  # as an ordinary message it can be kept up to date for longer than the 15 minutes an answer lasts
-            room.message = await i.channel.fetch_message(sent.id) if may_edit(i) else None
-        except discord.HTTPException:
-            room.message = None
+        await room.show_in(i)
         await bot.show_status()
-
-    def may_edit(i: discord.Interaction) -> bool:
-        return isinstance(i.channel, discord.abc.GuildChannel | discord.Thread) and i.app_permissions.view_channel and i.app_permissions.read_message_history
 
     @tree.command(description="Stop, and leave the voice channel")
     async def stop(i: discord.Interaction):
-        room = bot.rooms.get(i.guild_id)
-        if room and room.people:
-            room = room_of(i)
-        if room is None:
-            raise Sorry("Nothing is playing.")
-        await i.response.send_message("Bye for now.")
-        await room.close()
+        await bot.send_away(i)
 
-    @tree.command(description="What's playing")
+    @tree.command(description="What's playing, with the buttons. Brings them back to the bottom of the chat")
     async def now(i: discord.Interaction):
-        room = bot.rooms.get(i.guild_id)
-        if room is None or room.station is None:
-            raise Sorry("Nothing is playing. Start with /play and a station's link.")
-        e = card(room.station)
-        if (at := room.mixer.heard(room.station.song.id)) is not None and at >= 0:
-            e.description += f"\n{clock(min(at, room.station.song.seconds))} in"
-        await i.response.send_message(embed=e, ephemeral=True)
+        room = playing(i)
+        await i.response.defer(thinking=True)
+        await room.show_in(i)
+
+    @tree.command(description="Skip this song")
+    async def skip(i: discord.Interaction):
+        room = playing(i)
+        await i.response.defer(thinking=True)
+        await i.followup.send(await room.press(i.user.display_name, "next") or f"Skipped by {plain(i.user.display_name)}.")
 
     @tree.command(description="The words of the song that's playing")
     async def lyrics(i: discord.Interaction):
-        song = room_of(i).station.song
-        words = plain(words_of(song))
-        await i.response.send_message(embed=discord.Embed(title=plain(song.title), description=words[:4000] or "This one is instrumental.", colour=COLOUR), ephemeral=True)
+        await i.response.send_message(embed=lyrics_of(playing(i)), ephemeral=True)
 
     @tree.command(description="Ask the station for something")
     @app_commands.describe(what="jazz, slower, more sax, a song about the sea")
     async def request(i: discord.Interaction, what: app_commands.Range[str, 2, 140]):
-        room = room_of(i)
-        await i.response.defer(thinking=True)
-        news = await room.station.ask(what)
-        if news["state"] == "waiting":
-            room.asker = i
-        await i.followup.send(answer(news))
-
-    @tree.command(description="Vote to skip this song")
-    async def skip(i: discord.Interaction):
-        room = room_of(i)
-        if not room.station.together:
-            raise Sorry("On this station the host decides. With **Listen together** switched on, listeners can skip.")
-        song = room.station.song.id
-        if room.votes[0] != song:
-            room.votes = (song, set())
-        room.votes[1].add(i.user.id)
-        have, need = len(room.votes[1] & {m.id for m in room.people}), len(room.people) // 2 + 1
-        if have < need:
-            await i.response.send_message(f"{have} of {need} votes to skip.")
-            return
-        sent = await room.station.skip()
-        others = room.station.listeners > 1
-        await i.response.send_message("I've lost the station for a moment. Try again in a bit." if not sent else "This channel votes to skip. It counts as one listener, so the others have a say too." if others else "Skipping.")
+        await bot.inside(i).request(i, what)
 
     @tree.command(description="What's coming up")
     async def queue(i: discord.Interaction):
-        s = room_of(i).station
+        s = playing(i).station
         rows = [(s.coming.title, "")] if s.coming else []
         rows += [q for q in s.queue if not rows or q[0] != rows[0][0]]
         words = "\n".join(f"{n}. {plain(title)}{f' · added by {plain(by)}' if by else ''}" for n, (title, by) in enumerate(rows[:15], 1))
-        await i.response.send_message(embed=discord.Embed(title="Coming up", description=words or "The next one is being made.", colour=COLOUR), ephemeral=True)
+        await i.response.send_message(embed=discord.Embed(title="Coming up", description=words or "The next one is being made.", colour=colour(s.song.genre)), ephemeral=True)
 
     @tree.command(description="Add one of the host's saved songs to the queue")
     @app_commands.describe(song="Start typing its title")
     async def add(i: discord.Interaction, song: app_commands.Range[str, 1, 100]):
-        room = room_of(i)
+        room = bot.inside(i)
         if not room.station.together:
             raise Sorry("That works when the host has **Listen together** switched on. On a station you can still /request something.")
         key = next((k for k, title in room.station.songs if song == k or song.lower() == title.lower()), None)
@@ -358,16 +447,9 @@ def add_commands(bot: Bot) -> None:
     @tree.command(description="How loud the station is for everyone. You can also right-click the bot for yourself")
     @app_commands.describe(percent="From 1 to 100. It starts at 60")
     async def volume(i: discord.Interaction, percent: app_commands.Range[int, 1, 100]):
-        room_of(i).mixer.volume = percent / 100
+        bot.inside(i).mixer.volume = percent / 100
         await i.response.send_message(f"Volume: {percent}%")
 
     @tree.error
     async def trouble(i: discord.Interaction, error: app_commands.AppCommandError):
-        cause = error.original if isinstance(error, app_commands.CommandInvokeError) else error
-        if not isinstance(cause, (Sorry, NotThere)):
-            log.error("/%s went wrong", i.command.name if i.command else "?", exc_info=cause)
-        words = str(cause) if isinstance(cause, (Sorry, NotThere)) else "That went wrong on my side. Try again in a moment."
-        try:
-            await (i.followup.send(words, ephemeral=True) if i.response.is_done() else i.response.send_message(words, ephemeral=True))
-        except discord.HTTPException:
-            pass
+        await bot.explain(i, error.original if isinstance(error, app_commands.CommandInvokeError) else error, f"/{i.command.name if i.command else '?'}")

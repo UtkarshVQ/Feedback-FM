@@ -14,4 +14,10 @@ def station(link: str) -> str | None:
     if m and len(m[1]) <= 63:
         return f"https://{m[1].lower()}.trycloudflare.com"
     here = os.getenv("STATION_FOR_TESTS", "")  # set by whoever runs the bot, never by somebody in a server
-    return here if here and link.strip() == here else None
+    return here if here and link.strip().partition("#")[0].rstrip("/") == here else None
+
+
+def code(link: str) -> str:
+    """What makes it a link for Discord: with this, the station lets the bot use its controls."""
+    m = re.search(r"#remote=([\w-]{16,80})>?\s*$", link[:300])
+    return m[1] if m else ""

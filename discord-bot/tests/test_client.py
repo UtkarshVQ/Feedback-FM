@@ -17,7 +17,8 @@ LINK = "https://blue-cat-sings.trycloudflare.com"
 class FakeStation:
     wrong = None
 
-    def __init__(self, address, mixer):
+    def __init__(self, address, mixer, code=""):
+        self.code, self.remote, self.liked, self.control = code, False, None, AsyncMock(return_value=True)
         self.address, self.mixer, self.song, self.coming, self.paused, self.hosts, self.listeners, self.together = address, mixer, SONG, None, False, ["Luna"], 1, False
         self.queue, self.songs, self.closed = [("Two", "Ann")], [("k1", "Slow Elevator")], False
         self.ask = AsyncMock(return_value={"state": "waiting", "words": "jazz", "seconds": 0})
@@ -50,28 +51,42 @@ async def world(monkeypatch):
     w = Thing(bot=bot, guild=guild, channel=channel, voice=voice)
 
     def person(id_=7, inside=True):
-        p = Thing(id=id_, bot=False, voice=Thing(channel=channel) if inside else None)
+        p = Thing(id=id_, bot=False, display_name="Bob", voice=Thing(channel=channel) if inside else None)
         if inside:
             channel.members.append(p)
         return p
 
-    async def do(command, who, **options):
-        """What the person who typed it gets to read."""
+    def interaction(who):
         i = MagicMock(guild_id=1, guild=guild, user=who, channel=MagicMock())
+        message = MagicMock(edit=AsyncMock(), delete=AsyncMock())
+        i.channel.fetch_message = AsyncMock(return_value=message)
         i.is_expired.return_value = False
         i.response.is_done.side_effect = lambda: i.response.defer.await_count > 0
-        for f in ("defer", "send_message"):
+        for f in ("defer", "send_message", "send_modal"):
             setattr(i.response, f, AsyncMock())
         i.followup.send = AsyncMock(return_value=Thing(id=5))
+        w.last = i
+        return i
+
+    def said(i):
+        all_of_it = [*i.response.send_message.await_args_list, *i.followup.send.await_args_list]
+        return " ".join(str(x.args[0]) if x.args else f"{x.kwargs['embed'].title} {x.kwargs['embed'].description}" for x in all_of_it)
+
+    async def press(what, who):
+        i = interaction(who)
+        await next(b for b in module.Panel(bot.press, {}).children if b.custom_id == f"feedback:{what}").callback(i)
+        return said(i)
+
+    async def do(command, who, **options):
+        """What the person who typed it gets to read."""
+        i = interaction(who)
         c = bot.tree.get_command(command)
         try:
             await c.callback(i, **options)
         except Exception as e:
             await bot.tree.on_error(i, e if isinstance(e, module.Sorry) else discord.app_commands.CommandInvokeError(c, e))
-        said = [*i.response.send_message.await_args_list, *i.followup.send.await_args_list]
-        w.last = i
-        return " ".join(str(x.args[0]) if x.args else f"{x.kwargs['embed'].title} {x.kwargs['embed'].description}" for x in said)
-    w.person, w.do = person, do
+        return said(i)
+    w.person, w.do, w.press = person, do, press
     yield w
 
 
@@ -81,7 +96,7 @@ async def test_plays_deafened_and_leaves(world):
     assert world.channel.connect.await_args.kwargs["self_deaf"] is True
     room = world.bot.rooms[1]
     assert room.station.address == LINK and isinstance(world.voice.play.call_args.args[0], module.Sound)
-    assert await world.do("stop", ann) == "Bye for now."
+    assert await world.do("stop", ann) == "Stopped by Bob."
     assert room.station.closed and not world.bot.rooms and world.voice.disconnect.await_count == 1
 
 
@@ -116,12 +131,17 @@ async def test_another_link_takes_over(world):
     assert world.voice.source.mixer is world.bot.rooms[1].station.mixer
 
 
-async def test_outsiders_cant_touch_it(world):
+async def test_what_people_elsewhere_on_the_server_can_do(world):
     await world.do("play", world.person(), link=LINK)
     bob = world.person(8, inside=False)
-    for command, options in (("stop", {}), ("request", {"what": "jazz"}), ("volume", {"percent": 5}), ("skip", {})):
+    for command, options in (("stop", {}), ("request", {"what": "jazz"}), ("volume", {"percent": 5}), ("add", {"song": "k1"})):
         assert "where it's playing" in await world.do(command, bob, **options)
-    assert 1 in world.bot.rooms
+    assert "where it's playing" in await world.press("request", bob) and "where it's playing" in await world.press("stop", bob)
+    world.bot.rooms[1].station.remote = True
+    assert await world.do("skip", bob) == "Skipped by Bob."
+    assert "La la" in await world.do("lyrics", bob) and "La la" in await world.press("lyrics", bob)
+    world.channel.members.clear()  # nobody left to mind
+    assert await world.press("stop", bob) == "Stopped by Bob." and not world.bot.rooms
 
 
 async def test_a_request_is_answered_twice(world):
@@ -134,15 +154,65 @@ async def test_a_request_is_answered_twice(world):
     assert "Picked: **jazz**" in asked.followup.send.await_args.args[0]
 
 
-async def test_skipping_takes_more_than_half_of_the_channel(world):
-    people = [world.person(n) for n in range(3)]
-    await world.do("play", people[0], link=LINK)
-    station = world.bot.rooms[1].station
-    assert "the host decides" in await world.do("skip", people[0])
-    station.together = True
-    assert await world.do("skip", people[0]) == await world.do("skip", people[0]) == "1 of 2 votes to skip."
-    assert not station.skip.await_count
-    assert await world.do("skip", people[1]) == "Skipping." and station.skip.await_count == 1
+async def test_the_buttons_are_the_hosts_controls(world, monkeypatch):
+    ann, clock = world.person(), [1000.]
+    monkeypatch.setattr(module.time, "monotonic", lambda: clock[0])
+    await world.do("play", ann, link=f"{LINK}/#remote=abcdefghijklmnopqrstuvwx")
+    room = world.bot.rooms[1]
+    station = room.station
+    assert station.code == "abcdefghijklmnopqrstuvwx" and station.address == LINK
+    station.remote = True
+
+    async def press(what):
+        clock[0] += 5
+        assert await world.press(what, ann) == ""
+        return station.control.await_args.args[0]
+    assert [await press(w) for w in ("next", "previous", "pause", "like", "dislike")] == ["next", "previous", "pause", "like", "dislike"]
+    assert room.last == "Not for Bob"
+    station.paused, station.liked = True, True
+    assert await press("pause") == "resume" and await press("like") == "unlike" and await press("dislike") == "dislike"
+    assert not room.mixer.held
+    before = station.control.await_count
+    clock[0] += 5
+    await world.press("next", ann)  # at the same moment as somebody else
+    assert await world.press("next", ann) == "" and "Try again" in await world.press("like", ann)
+    assert station.control.await_count == before + 1
+
+
+async def test_the_buttons_with_an_ordinary_link(world):
+    ann = world.person()
+    await world.do("play", ann, link=LINK)
+    room = world.bot.rooms[1]
+    for what in ("next", "previous", "like", "dislike"):
+        assert "Copy for Discord" in await world.press(what, ann)
+    assert await world.press("pause", ann) == "" and room.mixer.held  # only here
+    assert await world.press("pause", ann) == "" and not room.mixer.held
+    assert not room.station.control.await_count
+    room.station.together, room.station.listeners = True, 3
+    assert "voted" in await world.press("next", ann) and room.station.skip.await_count == 1
+
+
+async def test_buttons_from_before_a_restart(world):
+    assert "Nothing is playing" in await world.press("next", world.person())
+
+
+async def test_one_panel_that_keeps_up(world):
+    ann = world.person()
+    await world.do("play", ann, link=LINK)
+    first, room = world.last.channel.fetch_message.return_value, world.bot.rooms[1]
+    assert room.message is first
+    room.station.liked = True
+    room.station.on_change()
+    await asyncio.sleep(.01)
+    view = first.edit.await_args.kwargs["view"]
+    assert {b.custom_id: b.style for b in view.children}["feedback:like"] is discord.ButtonStyle.success
+    await world.do("now", ann)
+    assert first.delete.await_count == 1 and room.message is not first
+    first.edit.reset_mock()
+    room.message.edit.side_effect = discord.NotFound(MagicMock(status=404), "gone")
+    await room.redraw()
+    assert room.message is None and not first.edit.await_count
+    await room.redraw()
 
 
 async def test_saved_songs_when_listening_together(world):
@@ -181,7 +251,7 @@ def test_words_from_elsewhere_are_only_words():
     assert "@everyone" not in plain("@everyone") and "https://" not in plain("see https://evil.example") and plain("*a*") == "\\*a\\*"
     assert "None" not in answer({"state": "something new", "words": "", "seconds": 0})
     assert words_of(SONG) == "La la\n\nHey"
-    s = Thing(song=SONG, paused=False, coming=SONG, hosts=["Rakim", "Luna"])
+    s = Thing(song=SONG, paused=False, coming=SONG, hosts=["Rakim", "Luna"], queue=[])
     assert "@everyone" not in str(card(s).to_dict())
 
 
