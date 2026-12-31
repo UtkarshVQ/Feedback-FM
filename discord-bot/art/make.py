@@ -14,7 +14,7 @@ HERE = Path(__file__).resolve().parent
 THUMB = "M3 10.5h4V21H3zM8.5 20V10.2L12.4 3c1.5 0 2.6 1.2 2.3 2.8L14 9.5h5.2c1.3 0 2.2 1.2 1.9 2.4l-1.7 7A2.2 2.2 0 0 1 17.3 20.6H10.5z"
 ICONS = {"fm_previous": "M5 5h2.5v14H5zM20 5v14L9 12z", "fm_next": "M16.5 5H19v14h-2.5zM4 5v14l11-7z", "fm_play": "M7 4v16l13-8z", "fm_pause": "M6 4h4.5v16H6zM13.5 4H18v16h-4.5z",
          "fm_stop": "M6 6h12v12H6z", "fm_like": THUMB, "fm_dislike": THUMB}
-SIZE, BIG, FRAMES, MS = 512, 1024, 60, 40
+SIZE, FRAMES, MS = 512, 60, 40
 NIGHT, LEFT, RIGHT = np.array([9, 6, 20.]), np.array([162, 75, 255.]), np.array([255, 79, 139.])
 # The five bars of the logo: where, how tall at rest, and how each one dances. Whole numbers of turns, so the end meets the beginning
 BARS = [(.26, .13, ((1, .5), (3, .3))), (.38, .32, ((2, .45), (3, .2))), (.5, .52, ((1, .2), (2, .3))), (.62, .32, ((3, .35), (1, .3))), (.74, .13, ((2, .5), (4, .25)))]
@@ -27,23 +27,24 @@ def icons() -> None:
         (HERE / f"{name}.png").write_bytes(bytes(resvg_py.svg_to_bytes(svg_string=svg)))
 
 
-def frame(n: int, colours: np.ndarray) -> Image.Image:
-    t, mask = n / FRAMES * 2 * math.pi, Image.new("L", (BIG, BIG))
+def frame(n: int, size: int = SIZE) -> Image.Image:
+    across = np.clip((np.arange(size) / size - .22) / .56, 0, 1)[None, :, None]
+    colours, big = LEFT * (1 - across) + RIGHT * across, size * 2
+    t, mask = n / FRAMES * 2 * math.pi, Image.new("L", (big, big))
     draw, loud = ImageDraw.Draw(mask), 0
     for i, (x, rest, moves) in enumerate(BARS):
-        h = rest * (1 + sum(size * math.sin(turns * t) * (1 if (i + k) % 2 else -1) for k, (turns, size) in enumerate(moves)))
+        h = rest * (1 + sum(much * math.sin(turns * t) * (1 if (i + k) % 2 else -1) for k, (turns, much) in enumerate(moves)))
         loud += h
         w = .058
-        draw.rounded_rectangle([(x - w / 2) * BIG, (.5 - h / 2 - w / 2) * BIG, (x + w / 2) * BIG, (.5 + h / 2 + w / 2) * BIG], w / 2 * BIG, fill=255)
-    small = mask.resize((SIZE, SIZE), Image.LANCZOS)
+        draw.rounded_rectangle([(x - w / 2) * big, (.5 - h / 2 - w / 2) * big, (x + w / 2) * big, (.5 + h / 2 + w / 2) * big], w / 2 * big, fill=255)
+    small = mask.resize((size, size), Image.LANCZOS)
     sharp = np.asarray(small, float)[..., None] / 255
-    glow = np.asarray(small.filter(ImageFilter.GaussianBlur(26)), float)[..., None] / 255 * (.45 + .2 * loud)
+    glow = np.asarray(small.filter(ImageFilter.GaussianBlur(size * 26 / 512)), float)[..., None] / 255 * (.45 + .2 * loud)
     return Image.fromarray(np.clip(NIGHT * (1 - sharp) + colours * np.maximum(sharp, glow * .8), 0, 255).astype(np.uint8))
 
 
 def picture() -> None:
-    across = np.clip((np.arange(SIZE) / SIZE - .22) / .56, 0, 1)[None, :, None]
-    frames = [frame(n, LEFT * (1 - across) + RIGHT * across) for n in range(FRAMES)]
+    frames = [frame(n) for n in range(FRAMES)]
     sheet = Image.new("RGB", (SIZE * 4, SIZE * 2))  # one set of colours for all, or it flickers
     for i in range(8):
         sheet.paste(frames[i * FRAMES // 8], (i % 4 * SIZE, i // 4 * SIZE))
@@ -58,3 +59,4 @@ def picture() -> None:
 if __name__ == "__main__":
     icons()
     picture()
+    frame(0, 1024).save(HERE / "icon.png", optimize=True)  # for places that want one that stands still

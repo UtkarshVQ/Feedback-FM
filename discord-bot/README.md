@@ -43,7 +43,7 @@ Somebody has to run the bot, on any Windows computer that is on while people lis
 4. Get [uv](https://docs.astral.sh/uv/getting-started/installation/), then double-click `start.bat` and paste the token. It is kept in `.env`, on this computer only.
 5. Open the link that the window shows, and choose your server.
 
-The bot gives itself its picture and button icons the first time it starts. If the picture didn't work, upload [art/icon.gif](art/icon.gif) on the **Bot** page.
+The bot gives itself its picture and button icons the first time it starts. If the picture didn't work, upload [art/icon.gif](art/icon.gif) on the **Bot** page. Where Discord refuses a GIF, such as the **App Icon** on the **General Information** page, use [art/icon.png](art/icon.png).
 
 Then join a voice channel and type `/play`. Close the window to switch the bot off.
 
