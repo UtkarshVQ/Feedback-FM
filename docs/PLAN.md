@@ -266,3 +266,13 @@ The owner wanted something people install and open, instead of folders and comma
 - **The logo** waits in the middle while something loads, then glides to its place (`web/entrance.js`).
 - **More Gemini keys** to get past the free limits: not done. Google counts per project and its terms forbid working around that. Everybody uses a key of their own, and the radio switches between two models that each have a limit.
 - **Not there yet**: a signed installer (a certificate costs money, so Windows warns), updates by itself, and anything but Windows.
+
+## A Discord bot
+
+The owner asked for the station in Discord calls, from the link a host shares, without the bot listening to anybody.
+
+- **It is a listener, not part of the radio.** Nothing in the radio changed for it. It opens the link like a browser does, so it can run anywhere, and each server can play another station.
+- **It mixes the sound itself**, as Discord wants one stream. Against a mock station over a real link, songs stayed within 0.03 seconds of the station after a change, and within 0.4 after joining and pausing. Past 1.5 it corrects itself.
+- **In this repository**, because it speaks the listeners' language: when that changes, both should.
+- **Links are typed by strangers**, so only names under trycloudflare.com open, and redirects are refused.
+- **Not possible**: private and group calls, which Discord doesn't open to bots.

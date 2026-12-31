@@ -9,6 +9,7 @@ A nonstop radio station that writes and plays its own songs, with a host you can
 - **It learns.** Use the thumbs and it leans towards what you like, without you having to describe it.
 - **A mixer instead of a list**: put any five genres or instruments together, add your own from about 1,300 more, and save the mixes you like.
 - **Go live**: share a link, and others listen along in the app or a browser, send in requests, or queue songs together with you.
+- **On Discord**: a [bot](discord-bot/) plays a live station in a voice channel, from the same link.
 
 ## Which one?
 
@@ -145,6 +146,7 @@ browser  <──>  app/main.py  ──>  app/station.py ──> Gemini: understa
 | `music_server/` | runs ACE-Step in its own process, and listens to what it made |
 | `web/` | the page |
 | `desktop/` | the app: its window, first page and installer |
+| `discord-bot/` | plays a live station in a Discord voice channel: a small program of its own |
 | `lite/` | Feedback FM Lite, complete in itself: its own code, tests and README |
 | `assets/` | songs and voices that come with the radio |
 | `demo/`, `dist/` | the recorded evening, and the finished folder to upload |
