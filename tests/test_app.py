@@ -281,3 +281,55 @@ def test_the_bot_runs_as_a_program_of_its_own(tmp_path):
             break
         time.sleep(.1)
     assert bot.state == "off" and "Discord" in bot.trouble
+
+
+def test_the_tuner_page_is_the_only_one_that_talks_to_stations(first_page):
+    page = first_page[0] if isinstance(first_page, tuple) else first_page
+    assert "trycloudflare" in page.get("/shared/tuner.html").headers["content-security-policy"]
+    assert "trycloudflare" not in page.get("/").headers["content-security-policy"]
+
+
+def test_the_list_of_stations_in_the_app(first_page, monkeypatch):
+    from app import directory
+    page, asked = first_page[0] if isinstance(first_page, tuple) else first_page, []
+    good = {"id": "a" * 32, "name": "Night Bus", "address": "https://blue-cat.trycloudflare.com", "genres": ["jazz"]}
+
+    async def ask(path, say=None, limit_s=15):
+        asked.append((path, say))
+        return {"stations": [good, {**good, "address": "https://evil.example"}, {**good, "address": "http://127.0.0.1:47611"}, "x"]}
+    monkeypatch.setattr(directory, "_ask", ask)
+    monkeypatch.setattr(settings, "read", lambda name: "")
+    assert page.get("/api/explore").json() == {"stations": [good], "ai": False}
+    assert page.post("/api/explore/find", json={"wish": "rainy"}).status_code == 409  # no key: the page looks by itself
+    monkeypatch.setattr(settings, "read", lambda name: "key" * 9)
+    from app.providers.gemini import Gemini
+
+    async def answer(self, system, message, *a, **kw):
+        assert "rainy" in message and "trycloudflare" not in message
+        return {"numbers": [0, 7, 0, -1, True]}
+    monkeypatch.setattr(Gemini, "_ask", answer)
+    assert page.post("/api/explore/find", json={"wish": "rainy"}).json() == {"ids": ["a" * 32]}
+    assert page.post("/api/explore/report", json={"id": "../x"}).status_code == 422
+    assert page.post("/api/explore/report", json={"id": "a" * 32}).json() == {"ok": True} and asked[-1] == ("/api/report", {"id": "a" * 32})
+
+    async def none(path, say=None, limit_s=15):
+        raise directory.NoList(directory.AWAY)
+    monkeypatch.setattr(directory, "_ask", none)
+    assert page.get("/api/explore").status_code == 503
+
+
+def test_the_website_has_everything_the_tuner_asks_for():
+    """directory/deploy.py puts it together from a list, and a page with a missing part stays empty."""
+    root = Path(__file__).resolve().parent.parent
+    if not (root / "directory").exists():
+        pytest.skip("the list is in the full radio's project")
+    files = set(re.findall(r'"([\w./]+\.(?:js|css|woff2))"', (root / "directory" / "deploy.py").read_text(encoding="utf-8")))
+    want, seen = ["tuner.html"], set()
+    while want:
+        name = want.pop()
+        if name in seen:
+            continue
+        seen.add(name)
+        text = (root / "web" / name).read_text(encoding="utf-8")
+        want += re.findall(r'(?:from |import )"\./([\w.]+)"', text) + re.findall(r'(?:src|href)="([\w.]+\.(?:js|css))"', text)
+    assert seen - {"tuner.html"} <= files and "fonts/anybody.woff2" in files

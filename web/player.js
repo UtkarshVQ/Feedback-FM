@@ -204,6 +204,15 @@ export class Player {
     }
   }
 
+  // Off to another station: nothing of this one is wanted any more
+  leave() {
+    this.jumps = (this.jumps ?? 0) + 1;
+    if (this.ctx) this.hush();
+    this.keepOnly([]);
+    this.audio.clear();
+    this.setPaused(false);
+  }
+
   forgetExcept(ids) {
     for (const id of this.audio.keys()) if (!ids.includes(id) && !this.voices.has(id)) this.audio.delete(id);
   }

@@ -231,3 +231,5 @@ select { font: inherit; color: inherit; background: var(--night); border: 1px so
 dialog[open] { animation: arrive .3s cubic-bezier(.22, .9, .24, 1) }
 @media (max-width: 899px) { .app:not(.loading) > main > [data-panel] { animation: arrive .3s cubic-bezier(.22, .9, .24, 1) } }
 @media (prefers-reduced-motion: reduce) { *, :root { animation: none !important; transition: none !important } }
+/* On the public list */
+#listing { display: grid; gap: 8px; margin: 10px 0 } #listing p { margin: 0 } #naming-station { display: grid; gap: 8px; grid-template-columns: minmax(0, 1fr) auto } #stationname { grid-column: 1 / -1 } #naming-station[hidden], #listing[hidden] { display: none } #copypublic { justify-self: start }

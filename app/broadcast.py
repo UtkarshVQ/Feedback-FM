@@ -1,6 +1,6 @@
 """Going live: other people listen along through a link, and send in requests.
 
-There are two kinds. On a station, people listen and send requests, and the owner decides. Listening together is for friends: they get the
+There are two kinds. On a station, which can also be on the public list (see directory.py), people listen and send requests, and the owner decides. Listening together is for friends: they get the
 owner's own page, and what they press there happens on the owner's radio. If the owner would rather keep the controls, friends only see
 what's coming, add songs from the owner's collection, take their own out again, and vote to skip.
 
@@ -26,6 +26,7 @@ from fastapi import FastAPI, HTTPException, Request, Response, WebSocket, WebSoc
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 
 from .audio import as_mp3
+from . import directory
 from .callers import LONGEST, Ask, Callers, Wish, together
 from .ears import MAX_S
 from .ears import RATE as EAR_RATE
@@ -54,6 +55,8 @@ BETWEEN_S = 90            # and requests that go on air by themselves leave each
 COLLECT_FRIENDS_S, BETWEEN_FRIENDS_S = 5, 30
 SONGS_EACH, SONGS_IN_ALL = 5, 30  # that guests can have waiting
 NAME_LETTERS = 20
+STATION_LETTERS, ABOUT_LETTERS = 40, 120
+SAY_SO_S, SAY_BYE_S = 60, 4  # a public station tells the list this often that it's still there
 CONTROLS = ("pause", "resume", "next", "previous", "like", "dislike", "unlike")  # for whoever has the remote
 SMALLER = .5              # how far songs are squeezed for the trip: about 130 kbit/s
 SONG = ("id", "title", "url", "genre", "blend", "seconds", "gain", "bpm", "key", "vocals", "parts", "instruments", "lines", "lyrics")
@@ -90,6 +93,7 @@ class Person:
         self.id, self.address, self.asked_at, self.messages, self.name = uuid.uuid4().hex, address, float("-inf"), deque(maxlen=MESSAGES[1]), ""
         self.key, self.full = secrets.token_urlsafe(16), False  # for the shared controls: what they show with every press, and whether they have them
         self.presses: dict[str, deque[float]] = {}
+        self.outside = False  # listens from the list's page, not ours
         self.remote = False  # knows the code that comes with the link for Discord
         self.news: asyncio.Queue = asyncio.Queue(maxsize=20)  # what only they are told
 
@@ -105,6 +109,12 @@ def tidy_name(raw: object) -> str:
     """What a guest calls themselves: a few letters, and nothing rude."""
     name = " ".join(re.sub(r"[^\w' .-]|_", " ", raw if isinstance(raw, str) else "").split())[:NAME_LETTERS].strip()
     return "" if not name or problem(name, clean=True) else name
+
+
+def tidy_words(raw: str, most: int) -> str:
+    """A station's name, or the line under it, for strangers to read."""
+    words = " ".join("".join(c if c.isprintable() else " " for c in raw).split())[:most].strip()
+    return "" if problem(words, clean=True) else words
 
 
 def song_key(file: str) -> str:
@@ -129,6 +139,11 @@ class Broadcast:
         self.kind = "together" if settings.get("live_kind") == "together" else "station"
         self.share = bool(settings.get("share_controls", True))
         self._auto = {"station": bool(settings.get("auto_requests", False)), "together": bool(settings.get("auto_together", True))}  # friends don't need permission
+        self.listed = bool(settings.get("listed", False))   # the owner wants to be on the public list
+        self.name, self.about = tidy_words(str(settings.get("station_name", "")), STATION_LETTERS), tidy_words(str(settings.get("station_about", "")), ABOUT_LETTERS)
+        self.listing, self.list_address = "", ""            # "" for not on it, "on", or why not. And where the list is
+        self._was_public = self._leaving = False            # strangers may know this link
+        self._say_so = asyncio.Event()
         self._skips: tuple[str, set[str]] = ("", set())     # for which song, and who
         self.people: dict[str, Person] = {}
         self._code = ""                                     # a new one every time
@@ -148,6 +163,8 @@ class Broadcast:
         return self._auto[self.kind]
 
     def set_kind(self, kind: str) -> None:
+        if kind == "together" and self._was_public:
+            raise ValueError("This link has been on the public list, so strangers may have it. Stop, switch to Listen together, and go live again: your friends then get a new one.")
         self.kind = kind
         self.station._remember(live_kind=kind)
         self._changed()
@@ -156,6 +173,64 @@ class Broadcast:
         self.share = on
         self.station._remember(share_controls=on)
         self._changed()
+
+    def set_listing(self, on: bool | None = None, name: str | None = None, about: str | None = None) -> None:
+        """On the public list, or off it, and what it says there."""
+        for what, said, most in (("name", name, STATION_LETTERS), ("about", about, ABOUT_LETTERS)):
+            if said is not None:
+                words = tidy_words(said, most)
+                if said.strip() and not words:
+                    raise ValueError("That won't do on a public list. Try other words.")
+                setattr(self, what, words)
+        if on and not self.name:
+            raise ValueError("Give your station a name first.")
+        self.listed = (self.listed if on is None else on) and bool(self.name)
+        self.station._remember(listed=self.listed, station_name=self.name, station_about=self.about)
+        self._say_so.set()
+        self._changed()
+
+    @property
+    def public_now(self) -> bool:
+        """Whether strangers may find this station. Never one that friends share."""
+        return self.listed and self.kind == "station" and self.state == "live" and not self._leaving
+
+    def _id(self) -> str:
+        """Stays the same when the link changes, so people can find the station again."""
+        if not re.fullmatch(r"[a-f0-9]{32}", known := str(self.station._remembered().get("station_id", ""))):
+            self.station._remember(station_id=(known := secrets.token_hex(16)))
+        return known
+
+    def card(self) -> dict:
+        """What the public list shows. Nothing at all, unless the owner wants to be on it."""
+        if not self.public_now:
+            return {"listed": False}
+        now, state = self.station.now.track, self.station.state
+        self._give(now.id)
+        return {"listed": True, "id": self._id(), "name": self.name, "about": self.about, "genres": list(dict.fromkeys([g for g, _ in state.blend] or [state.genre]))[:5], "moods": list(state.moods)[:5], "title": now.title, "song": now.id,
+                "hosts": [h["name"] for h in self.station.snapshot()["hosts"]], "singing": state.has_vocals, "clean": state.clean_mode, "paused": self.station.paused, "listeners": len(self.people)}
+
+    async def _stay_listed(self) -> None:
+        while True:
+            self._say_so.clear()
+            was, wants = (self.listing, self.list_address), self.public_now
+            if wants or self.listing == "on":
+                self._was_public = self._was_public or wants
+                try:
+                    said = await directory.here(self.address)
+                    why = str(said.get("why") or "")[:200] or "The list couldn't reach your station yet. It keeps trying"
+                    self.listing = "" if not wants else "on" if said.get("listed") is True else why
+                    self.list_address = await directory.address()
+                except directory.NoList as e:
+                    self.listing = str(e) if wants else ""
+            elif not wants:
+                self.listing = ""
+            if was != (self.listing, self.list_address):
+                self._changed()
+            try:
+                await asyncio.wait_for(self._say_so.wait(), SAY_SO_S if self.listing in ("", "on") else SAY_SO_S / 4)
+                await asyncio.sleep(2.5)  # several changes at once are one
+            except TimeoutError:
+                pass
 
     @property
     def shared(self) -> bool:
@@ -170,7 +245,7 @@ class Broadcast:
 
     def public(self) -> dict:
         asks, all_of_it = self.callers.waiting, together(self.callers.waiting)
-        return {"state": self.state, "address": self.address, "remote": f"{self.address}/#remote={self._code}" if self.state == "live" else "", "trouble": self.trouble, "auto": self.auto, "kind": self.kind, "share": self.share, "listeners": len(self.people), "names": [p.name for p in self.people.values()], "skips": self._votes(),
+        return {"state": self.state, "address": self.address, "remote": f"{self.address}/#remote={self._code}" if self.state == "live" else "", "trouble": self.trouble, "auto": self.auto, "kind": self.kind, "share": self.share, "listed": self.listed, "name": self.name, "about": self.about, "listing": self.listing, "list_link": f"{self.list_address}/#{self._id()}" if self.listing == "on" else "", "listeners": len(self.people), "names": [p.name for p in self.people.values()], "skips": self._votes(),
                 "summary": all_of_it.summary() if all_of_it else "", "asks": [{"id": a.id, "text": a.text, "read_as": a.wish.words()} for a in asks]}
 
     def _changed(self) -> None:
@@ -180,13 +255,13 @@ class Broadcast:
         async with self._turn:
             if self.state != "off":
                 return
-            self.state, self.trouble, self._code = "starting", "", secrets.token_urlsafe(18)
+            self.state, self.trouble, self._code, self._was_public, self.listing = "starting", "", secrets.token_urlsafe(18), False, ""
             self._changed()
             try:
                 port = await self._serve()
                 self.address = await self.tunnel.open(port, self._lost)
                 self.state = "live"
-                self._tasks.append(asyncio.create_task(self._accept_by_itself()))
+                self._tasks += [asyncio.create_task(self._accept_by_itself()), asyncio.create_task(self._stay_listed())]
             except NoTunnel as e:
                 await self._close(str(e))
             except BaseException:
@@ -215,6 +290,14 @@ class Broadcast:
         return server.servers[0].sockets[0].getsockname()[1]
 
     async def _close(self, why: str) -> None:
+        if self.listing == "on" and self.address and not why:  # so nobody tunes in to nothing
+            self._leaving = True
+            try:
+                await asyncio.wait_for(directory.here(self.address, SAY_BYE_S), SAY_BYE_S)
+            except (directory.NoList, TimeoutError):
+                pass
+        self._leaving = self._was_public = False
+        self.listing = ""
         self.state, self.address, self.trouble, self._code = "off", "", why, ""
         await self.tunnel.close()
         if self._server:
@@ -391,6 +474,8 @@ class Broadcast:
                 continue
             if "ask" in said:
                 await self._asked(person, said["ask"])
+            elif person.outside:
+                continue  # from there, people only ask
             elif "code" in said:
                 person.remote = bool(self._code) and isinstance(said["code"], str) and secrets.compare_digest(said["code"].encode(), self._code.encode())
                 self._changed()
@@ -454,6 +539,8 @@ class Broadcast:
         self._changed()
 
     async def _inform(self, person: Person, ws: WebSocket, events: asyncio.Queue) -> None:
+        if person.outside and self.kind != "station":
+            return
         look, worth = (self.desk_snapshot, WORTH_A_LOOK_TO_FRIENDS) if person.full else (self.snapshot, WORTH_A_LOOK)
         await ws.send_json(look(person))
         while True:
@@ -533,7 +620,11 @@ class Broadcast:
             sound = await self._sound(audio_id)
             if sound is None:
                 raise HTTPException(404)
-            return Response(sound, media_type="audio/mpeg", headers={"Cache-Control": "private, max-age=600"})
+            return Response(sound, media_type="audio/mpeg", headers={"Cache-Control": "private, max-age=600", "Access-Control-Allow-Origin": "*"})
+
+        @app.get("/card")
+        async def card():
+            return JSONResponse(self.card(), headers={"Cache-Control": "no-store", "Access-Control-Allow-Origin": "*"})
 
         @app.websocket("/ws")
         async def ws(ws: WebSocket):
@@ -545,7 +636,8 @@ class Broadcast:
 
         async def connected(ws: WebSocket, full: bool = False) -> None:
             origin, address = ws.headers.get("origin"), ws.headers.get("cf-connecting-ip") or (ws.client.host if ws.client else "")
-            if origin is None or urlparse(origin).netloc != ws.headers.get("host"):
+            outside = origin is not None and urlparse(origin).netloc != ws.headers.get("host")
+            if origin is None or outside and (full or not self.public_now):  # a public station can be heard from the list's page, and from the app
                 await ws.close(1008)
                 return
             await ws.accept()
@@ -558,7 +650,7 @@ class Broadcast:
                 await ws.close(1000)
                 return
             person = Person(address)
-            person.full = full
+            person.full, person.outside = full, outside
             person.name = next(name for n in range(1, MOST + 2) if (name := f"Guest {n}") not in {p.name for p in self.people.values()})
             self.people[person.id] = person
             events = self.station.subscribe()
