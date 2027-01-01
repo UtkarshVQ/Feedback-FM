@@ -22,6 +22,7 @@ from app.launch import in_use
 from app.places import DATA, HOME, ROOT, WEB
 
 from . import settings
+from .bot import TOKEN_PAGE, DiscordBot, NotAToken
 from .links import station
 from .setup import Setup
 from .windows import Bell, ends_with_us, graphics_card
@@ -29,7 +30,7 @@ from .windows import Bell, ends_with_us, graphics_card
 PAGES = Path(__file__).resolve().parent / "web"
 KEY_PAGE = "https://aistudio.google.com/apikey"
 ASK_GEMINI = "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1"
-OPENS = {"key": KEY_PAGE, "terms": "https://ai.google.dev/gemini-api/terms", "licences": str(ROOT / "THIRD-PARTY.txt"), "folder": str(HOME), "saved": str(DATA / "saved")}
+OPENS = {"key": KEY_PAGE, "bots": TOKEN_PAGE, "terms": "https://ai.google.dev/gemini-api/terms", "licences": str(ROOT / "THIRD-PARTY.txt"), "folder": str(HOME), "saved": str(DATA / "saved")}
 PATIENCE_S = 60
 
 
@@ -106,6 +107,10 @@ class Link(BaseModel):
     link: str = Field(max_length=300)
 
 
+class Token(BaseModel):
+    token: str = Field(max_length=300)
+
+
 class Choice(BaseModel):
     name: Literal["LIVE", "ENGINE_SPEED"]
     value: Literal["", "off", "careful", "quick"]
@@ -116,7 +121,7 @@ class Start(BaseModel):
 
 
 class What(BaseModel):
-    what: Literal["key", "terms", "licences", "folder", "saved"]
+    what: Literal["key", "bots", "invitation", "terms", "licences", "folder", "saved"]
 
 
 def page() -> str:
@@ -126,11 +131,16 @@ def page() -> str:
     return home.replace("<!--logo-->", between("<h1", "</h1>")).replace("<!--icon-->", between('<link rel="icon"', "</svg>\">"))
 
 
-def make_desk(port: int, setup: Setup, radio: Radio, window) -> FastAPI:
+def make_desk(port: int, setup: Setup, radio: Radio, window, bot: DiscordBot | None = None) -> FastAPI:
     """`window` can come forward, show an address and ask for a folder."""
     app, here = FastAPI(docs_url=None, redoc_url=None, openapi_url=None), f"http://127.0.0.1:{port}"
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1"])
-    card = graphics_card()
+    card, bot = graphics_card(), bot or DiscordBot(DATA)
+
+    def own_station() -> str:
+        """The link for Discord, while the station in this app is live."""
+        live = radio.ask("GET", "/api/state").get("broadcast") or {} if radio.state == "on" else {}
+        return live.get("remote", "")
 
     @app.middleware("http")
     async def only_us(request: Request, call_next):
@@ -152,7 +162,7 @@ def make_desk(port: int, setup: Setup, radio: Radio, window) -> FastAPI:
         return {"name": product.NAME, "version": product.VERSION, "card": {"name": card[0], "gb": round(card[1] / 1024), "good": card[1] >= product.CARD_MB} if card else None,
                 "wants": product.CARD_WORDS, "smaller": product.SMALLER, "room": round(room), "needs_room": product.DISK_GB, "key": bool(settings.read("GEMINI_API_KEY")),
                 "live": settings.read("LIVE") != "off", "speed": settings.read("ENGINE_SPEED"), "speeds": product.MUSIC == "engine", "setup": setup.public(),
-                "radio": {"state": radio.state, "trouble": radio.trouble, "url": radio.url, "mock": radio.mock}, "settles": product.SETTLES}
+                "radio": {"state": radio.state, "trouble": radio.trouble, "url": radio.url, "mock": radio.mock}, "discord": bot.state, "settles": product.SETTLES}
 
     @app.post("/api/key")
     def key(want: Key):
@@ -230,6 +240,41 @@ def make_desk(port: int, setup: Setup, radio: Radio, window) -> FastAPI:
         radio.stop()
         return {"ok": True}
 
+    @app.get("/api/discord")
+    def discord():
+        return {**bot.public(), "live": bool(own_station()), "radio": radio.state}
+
+    @app.get("/api/discord/station")
+    def for_the_bot():
+        return {"link": own_station()}
+
+    @app.post("/api/discord/token")
+    def token(want: Token):
+        """Check it, keep it and start the bot."""
+        try:
+            bot.keep(want.token)
+        except NotAToken as e:
+            raise HTTPException(422, str(e)) from e
+        bot.stop()
+        bot.start(here)
+        return {"ok": True}
+
+    @app.post("/api/discord/forget")
+    def forget():
+        bot.stop()
+        bot.forget()
+        return {"ok": True}
+
+    @app.post("/api/discord/start")
+    def start_bot():
+        bot.start(here)
+        return {"ok": True}
+
+    @app.post("/api/discord/stop")
+    def stop_bot():
+        bot.stop()
+        return {"ok": True}
+
     @app.post("/api/join")
     def join(want: Link):
         address = station(want.link)
@@ -256,7 +301,9 @@ def make_desk(port: int, setup: Setup, radio: Radio, window) -> FastAPI:
 
     @app.post("/api/look")
     def look(want: What):
-        path = OPENS[want.what]
+        path = bot.invitation if want.what == "invitation" else OPENS[want.what]
+        if not path:
+            raise HTTPException(409, "The bot has to be on first.")
         if want.what == "saved":
             Path(path).mkdir(parents=True, exist_ok=True)
         os.startfile(path)

@@ -50,9 +50,10 @@ def freeze() -> Path:
     (BUILD / "version.txt").write_text(f"""VSVersionInfo(ffi=FixedFileInfo(filevers={numbers}, prodvers={numbers}), kids=[StringFileInfo([StringTable('040904B0', [
         StringStruct('FileDescription', '{product.NAME}'), StringStruct('ProductName', '{product.NAME}'), StringStruct('FileVersion', '{product.VERSION}'), StringStruct('ProductVersion', '{product.VERSION}'),
         StringStruct('LegalCopyright', 'Copyright (c) 2026 Utkarsh Singh. MIT licence.')])]), VarFileInfo([VarStruct('Translation', [1033, 1200])])])""", encoding="utf-8")
-    inside = {"web": "web", "assets": "assets", "desktop/web": "desktop/web", "desktop/icon.ico": "desktop", "build/THIRD-PARTY.txt": ".", "music_server": "music_server", "engine": "engine"}
+    inside = {"web": "web", "assets": "assets", "desktop/web": "desktop/web", "desktop/icon.ico": "desktop", "build/THIRD-PARTY.txt": ".", "music_server": "music_server", "engine": "engine", "discord-bot/art": "art"}
     args = ["--noconfirm", "--windowed", "--onedir", "--log-level", "WARN", "--name", SLUG, "--icon", str(ROOT / "desktop" / "icon.ico"), "--version-file", str(BUILD / "version.txt"),
-            "--distpath", str(BUILD / "app"), "--workpath", str(BUILD / "work"), "--specpath", str(BUILD / "work"), "--paths", str(ROOT), "--collect-submodules", "uvicorn", "--collect-data", "faster_whisper"]
+            "--distpath", str(BUILD / "app"), "--workpath", str(BUILD / "work"), "--specpath", str(BUILD / "work"), "--paths", str(ROOT), "--collect-submodules", "uvicorn", "--collect-data", "faster_whisper",
+            "--paths", str(ROOT / "discord-bot"), "--hidden-import", "bot.client", "--collect-data", "discord", "--collect-binaries", "discord", "--collect-all", "davey"]
     shipped = BUILD / "engine"
     shutil.rmtree(shipped, ignore_errors=True)
     if (ROOT / "engine").exists():  # what the listener has to download from NVIDIA stays out

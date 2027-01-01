@@ -29,6 +29,8 @@ dev = [
 app = [
     "pywebview>=6.2",
     "pyinstaller>=6.22",
+    "aiohttp>=3.10",
+    "discord.py[voice]>=2.7.1",
 ]
 
 [tool.uv]
