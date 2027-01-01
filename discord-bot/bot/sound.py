@@ -263,7 +263,7 @@ class Mixer:
             quiet = self._thinking or self._speaking and not self._speaking.link
             duck, up = _towards(self._duck, DUCKED if quiet else 1, .08 if quiet else .35), _towards(self._up, 0 if self.paused else 1, .06)
             ramp = np.linspace(self._duck * self._up, duck * up, FRAME, dtype=np.float32)[:, None]
-            music = self._music() * ramp if up > .001 or not self.paused else 0
+            music = self._music() * ramp if up > .001 or not self.paused else np.zeros((FRAME, 2), np.float32)
             self._duck, self._up = duck, up
             wanted = 0. if self.held else self.volume
             volume, self._last_volume = np.linspace(self._last_volume, wanted, FRAME, dtype=np.float32)[:, None], wanted

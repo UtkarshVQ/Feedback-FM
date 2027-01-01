@@ -130,6 +130,7 @@ def run(args: list[str]) -> None:
     import discord
     from bot.client import Bot
     logging.basicConfig(level=logging.WARNING, format="%(asctime)s %(message)s", datefmt="%H:%M")
+    logging.getLogger("feedback").setLevel(logging.INFO)
 
     async def own() -> str:
         async with httpx.AsyncClient(timeout=5) as http:
