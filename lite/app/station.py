@@ -21,6 +21,7 @@ import json
 import math
 import random
 import re
+import shutil
 import time
 import uuid
 from collections import deque
@@ -154,7 +155,7 @@ class Track:
                 "seconds": a.end, "gain": a.gain, "bpm": a.bpm, "bpm_confidence": a.bpm_confidence, "key": a.key,
                 "key_confidence": a.key_confidence, "asked_bpm": self.played_as.bpm, "asked_key": self.played_as.key,
                 "vocals": a.vocals, "parts": a.parts, "instruments": sorted(names_in(self.arrangement.described()) | set(self.played_as.instruments)) if self.arrangement else list(self.played_as.instruments), "lines": [x.model_dump() for x in a.lyrics], "lyrics": self.lyrics,
-                "saved": self.kept is not None, "requested": self.requested, "by": self.by[1] if self.by else "", "liked": self.liked, "band": self.arrangement.described() if self.arrangement else "",
+                "saved": self.kept is not None, "kept": self.kept, "requested": self.requested, "by": self.by[1] if self.by else "", "liked": self.liked, "band": self.arrangement.described() if self.arrangement else "",
                 "other": {"id": self.other.id, "url": f"/audio/{self.other.id}"} if self.other else None}
 
 
@@ -1057,11 +1058,27 @@ class Station:
         return track.kept
 
     def unsave(self, title: str) -> bool:
+        playing = [t for t in self.tracks().values() if t.kept == title]
+        for t in playing:
+            self._borrow(t)
+            t.kept = None
         done = self.library.forget(title)
-        for t in self.tracks().values():
-            if t.kept == title:
-                t.kept = None
+        if done:
+            self._publish("unsaved", title=title)
         return done
+
+    def _borrow(self, track: Track) -> None:
+        """Its saved files are about to go. While it can still be played, or kept again after all, it needs its own."""
+        self.songs_folder.mkdir(parents=True, exist_ok=True)
+        for which in ("path", "band"):
+            path = getattr(track, which)
+            if path and path.parent == self.library.kept_folder:
+                own = self.songs_folder / f"{track.id}{'' if which == 'path' else '_band'}{path.suffix}"
+                try:
+                    shutil.copy2(path, own)
+                    setattr(track, which, own)
+                except OSError:
+                    pass  # it plays on from what the player has already
 
     def request(self, title: str) -> tuple[str, bool]:
         """Play a song somebody asked for by name, now."""

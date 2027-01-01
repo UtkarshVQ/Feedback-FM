@@ -64,12 +64,12 @@ SONG = ("id", "title", "url", "genre", "blend", "seconds", "gain", "bpm", "key",
 VOICE = ("id", "url", "seconds", "host", "text", "after", "quick")
 PASSED_ON = {"voice": VOICE, "speech": ("id", "host", "sound"), "speech_end": ("id",), "caption": ("id", "host", "text"), "hush": ()}
 TOLD_FRIENDS = PASSED_ON | {"listener": ("id", "text", "by"), "understood": ("id", "text", "changes", "notes", "arrives", "by"), "heard": ("id", "text", "changes", "notes", "arrives", "lines", "by"), "tuned": ("changes", "notes", "arrives", "by"),
-                            "saved": ("title",), "liked": ("title", "liked"), "renamed": ("title",), "ready": ("id", "title"), "rj": ("mode",), "did": ("by", "what")}
+                            "saved": ("title",), "unsaved": ("title",), "liked": ("title", "liked"), "renamed": ("title",), "ready": ("id", "title"), "rj": ("mode",), "did": ("by", "what")}
 DESK = ("time", "state", "crossfade_s", "live", "gemini", "awaited", "ready", "holding", "voices", "accents", "rj", "stations", "paused", "hosts", "saved", "making", "music_ready", "can_undo")
-DESK_SONG = (*SONG, "saved", "requested", "by", "liked", "band")
+DESK_SONG = (*SONG, "saved", "kept", "requested", "by", "liked", "band")
 WAITING_SONG = ("id", "title", "url", "genre", "seconds", "gain", "requested", "by")
 WORTH_A_LOOK = {"now", "next", "buffer", "paused", "resumed", "rj", "hosts", "settings", "renamed", "broadcast", "tuned", "liked"}
-WORTH_A_LOOK_TO_FRIENDS = WORTH_A_LOOK | {"making", "saved", "stations", "ready", "heard", "understood"}
+WORTH_A_LOOK_TO_FRIENDS = WORTH_A_LOOK | {"making", "saved", "unsaved", "stations", "ready", "heard", "understood"}
 SAFE = {"Content-Security-Policy": "default-src 'self'; connect-src 'self'; img-src 'self' data:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
         "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer", "X-Robots-Tag": "noindex"}
 

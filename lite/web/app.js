@@ -32,7 +32,7 @@ function connect() {
 }
 
 const events = {
-  snapshot: e => { snap = e; if (friend) guest.show(e); follow(); show(); inApp.finally(entrance.arrive); },
+  snapshot: e => { snap = e; echo.waiting(""); if (friend) guest.show(e); follow(); show(); inApp.finally(entrance.arrive); },
   voice: e => { if (!e.quick) answered(); if (on) player.say(e); },
   speech: e => { answered(); if (on) player.speech(e); },
   speech_end: e => player.speechEnd(e.id),
@@ -45,6 +45,7 @@ const events = {
   tuned: e => entry({ id: e.time, text: "", ...e }),
   heard: e => { answered(); entry(e); },
   saved: e => toast(`Saved ${e.title}`),
+  unsaved: e => toast(`${e.title} is off your saved songs`),
   liked: e => { if (e.liked !== null) toast(e.liked ? `Noted. More like ${e.title} will turn up` : `Noted. Less like ${e.title} from now on`); },
   renamed: e => toast(`Renamed to ${e.title}`),
   rj: e => { if (e.mode !== "on") player.hush(); },
@@ -271,11 +272,19 @@ sortable($("queue"), async (ids, focus) => {
 });
 $("clearqueue").onclick = () => post("/api/queue/clear").catch(oops);
 
-// Everything else that can be done with a song
+// The song that's playing, by the name it was saved under: one of ours can have the same title
+const asSaved = t => snap.saved.find(x => x.title === (t.kept ?? t.title)) ?? { title: t.kept ?? t.title, kept: !!t.kept };
+// Everything else that can be done with a song. The button that opened it closes it again: pressing it already closes the menu, as
+// pressing anywhere else does, so what counts is what was open before the press
+let menuOf = "", menuWas = "";
+for (const press of ["pointerdown", "keydown"]) addEventListener(press, () => { menuWas = $("songmenu").matches(":popover-open") ? menuOf : ""; }, true);
 function songMenu(button, { title, kept }) {
+  const key = `${button.id} ${title}`;
+  if (menuWas === key) { menuWas = ""; $("songmenu").hidePopover(); return; }
+  menuOf = key;
   const menu = $("songmenu"), done = act => () => { menu.hidePopover(); act(); };
   $("menutitle").textContent = title;
-  $("menuqueue").hidden = $("menunext").hidden = title === snap.now.track.title;
+  $("menuqueue").hidden = $("menunext").hidden = title === (snap.now.track.kept ?? snap.now.track.title);
   $("menurename").hidden = $("menudelete").hidden = !kept;
   $("menuqueue").onclick = done(() => add(title));
   $("menunext").onclick = done(() => add(title, true));
@@ -519,9 +528,9 @@ $("crossfade").onchange = e => { e.target.blur(); setFade(+e.target.value); };
 $("fadeon").onclick = () => setFade(snap.crossfade_s > 0 ? 0 : Math.min(12, Math.max(1, +localStorage.fade || 4)));  // on again: as long as it was
 $("save").onclick = e => {
   const t = snap.now.track;
-  t.saved && !document.body.classList.contains("demo") ? songMenu(e.currentTarget, snap.saved.find(x => x.title === t.title) ?? { title: t.title, kept: true }) : post("/api/save", { track_id: t.id }).catch(oops);
+  t.saved && !document.body.classList.contains("demo") ? songMenu(e.currentTarget, asSaved(t)) : post("/api/save", { track_id: t.id }).catch(oops);
 };
-$("more").onclick = e => { const t = snap.now.track; songMenu(e.currentTarget, snap.saved.find(x => x.title === t.title) ?? { title: t.title, kept: false }); };
+$("more").onclick = e => { const t = snap.now.track; songMenu(e.currentTarget, asSaved(t)); };
 $("ready").onclick = e => { e.stopPropagation(); post("/api/play", { title: snap.ready.title }).catch(oops); };
 $("twotakes").onchange = e => post("/api/calibrate", { two_takes: e.target.checked }).catch(oops);
 const playing = () => on && !snap?.paused;

@@ -111,18 +111,20 @@ function hues(m) {
 function draw() {
   if (!state) return;
   const m = mix(), share = percents(m), ink = hues(m), names = m.map(x => x[0]);
-  ring.show(m.map(([, level], i) => ({ hue: ink[i], level })), EMPTY[kind]);
+  ring.show(m.map(([, level], i) => ({ name: `${kind} ${m[i][0]}`, hue: ink[i], level })), EMPTY[kind]);
   $("mixnote").textContent = NOTE[kind];
   $("mixnote").hidden = !!m.length;
   // The rows stay in place while a slider is being dragged
   const key = JSON.stringify([kind, names]);
   if (rowsOf !== key) {
+    const before = rowsOf ? JSON.parse(rowsOf) : [kind, names];
     rowsOf = key;
     $("faders").replaceChildren(...m.map(([n], i) => {
       const slider = make("input", { type: "range", min: 1, max: 100, step: "any", ariaLabel: `${nameOf(n)}, how much`, oninput: e => give(n, +e.target.value) });
       const exact = make("input", { type: "number", min: LEAST, max: 100, inputMode: "numeric", ariaLabel: `${nameOf(n)}, exact percent`, onchange: e => { giveExactly(n, +e.target.value); e.target.value = percents(mix()).find(x => x[0] === n)[1]; }, onfocus: e => e.target.select() });
       const row = make("li", {}, make("span", { textContent: text(n), title: nameOf(n) }), make("label", {}, exact, "%"), slider);
       row.style.setProperty("--ink", ink[i]);
+      if (before[0] === kind && !before[1].includes(n)) row.className = "fresh";
       return row;
     }));
   }

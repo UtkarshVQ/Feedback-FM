@@ -129,7 +129,70 @@ function line(points, wide, closed = false) {
 // Everything is measured by the shorter side, so shapes keep theirs. A bigger or longer stage gets more of them, not wider ones
 const USUAL = 520 * 230, corner = (w, h) => Math.hypot(w, h) / 2, room = (w, h) => Math.min(4, Math.max(1, w * h / USUAL));
 
+// With no music there is something else to see, so nobody has to wonder. While a station is being looked for, slow pulses go out from the
+// middle, and whatever they pass lights up. When nothing plays at all, a calm sea in the dark
+const SPARKS = Array.from({ length: 54 }, (_, i) => { const a = i * 2.39996, d = Math.sqrt((i + .5) / 54); return [Math.cos(a) * d, Math.sin(a) * d, .6 + (i * 7 % 10) / 10]; });
+const QUIET_S = 1;
+let idle = "search", quiet = QUIET_S, shown = "", since = 0;
+/** "search" while something is being looked for or connected to, "off" if nothing will play, and "" when there is a station. */
+export function waiting(kind) { idle = kind; }
+function moveNow(sound, dt) {
+  quiet = sound ? 0 : quiet + dt;
+  const now = idle || (quiet > QUIET_S ? "off" : move);
+  since += dt;
+  if (now !== shown) {
+    shown = now;
+    since = 0;
+    stage.classList.toggle("silent", now === "off");
+    stage.classList.toggle("seeking", now === "search");
+  }
+  return now;
+}
+
 const MOVES = {
+  search(wave, w, h) {
+    again(.93, 1.004);
+    const far = corner(w, h), short = Math.min(w, h), come = Math.min(1, since / .8), breath = .5 + .5 * Math.sin(clock * 1.9), fronts = [0, 1, 2].map(k => (clock / 5.4 + k / 3) % 1);
+    for (const p of fronts) {
+      pen.globalAlpha = come * .5 * Math.sin(Math.PI * Math.min(1, p * 1.02)) ** .8 * (1 - p * .6);
+      line(Array.from({ length: 121 }, (_, i) => { const a = i / 120 * TAU, r = far * p * (1 + .035 * Math.sin(a * 3 + clock * .8) + .02 * Math.sin(a * 5 - clock * 1.1)); return [w / 2 + Math.cos(a) * r, h / 2 + Math.sin(a) * r]; }), 1.2 + 5 * (1 - p), true);
+    }
+    for (const [x, y, size] of SPARKS) {
+      const at = Math.hypot(x * w, y * h) / 2 / far, lit = Math.max(...fronts.map(p => Math.exp(-(((at - p) / .045) ** 2))));
+      pen.globalAlpha = come * (.05 + .8 * lit);
+      pen.beginPath();
+      pen.arc(w / 2 + x * w / 2, h / 2 + y * h / 2, size * (1 + 2.6 * lit), 0, TAU);
+      pen.fill();
+    }
+    const r = short * (.2 + .05 * breath), g = pen.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, r);
+    g.addColorStop(0, shade);
+    g.addColorStop(1, shade.replace(")", " / 0)"));
+    pen.globalAlpha = come * (.03 + .03 * breath);
+    pen.fillStyle = g;
+    pen.fillRect(0, 0, w, h);
+  },
+  off(wave, w, h) {
+    if (since < .7 && !still.matches) return again(.9);  // the last of the song goes first
+    const come = still.matches ? 1 : Math.min(1, (since - .7) / 1.6);
+    pen.clearRect(0, 0, w, h);
+    for (let k = 0; k < 5; k++) {
+      const y = h * (.6 + k * .085), tall = h * (.018 + .009 * k), sea = Array.from({ length: 81 }, (_, i) => { const x = i / 80; return [x * w, y + tall * (Math.sin(x * (7 - k * .6) + clock * (.32 + k * .07) + k * 1.9) + .5 * Math.sin(x * (13 - k) - clock * (.25 + k * .05) + k))]; });
+      pen.globalAlpha = come * (.045 + .012 * k);
+      pen.beginPath();
+      for (const [x, at] of sea) pen.lineTo(x, at);
+      pen.lineTo(w, h);
+      pen.lineTo(0, h);
+      pen.fill();
+      pen.globalAlpha = come * (.2 + .05 * k);
+      line(sea, 1 + .2 * k);
+    }
+    for (const [x, y, size] of SPARKS.slice(0, 30)) {  // and a few lights above it that come and go
+      pen.globalAlpha = come * .42 * Math.max(0, Math.sin(clock * .45 * size + x * 9 + y * 5)) ** 2;
+      pen.beginPath();
+      pen.arc(w / 2 + x * w / 2 + 6 * Math.sin(clock * .1 + y * 4), h * .29 + y * h * .27, size * .9, 0, TAU);
+      pen.fill();
+    }
+  },
   // Slow liquid ripples from the middle, as many as it takes to reach the corners
   rings(wave, w, h) {
     again(.955, 1.012 + .03 * loud);
@@ -205,8 +268,9 @@ export function start(player) {
   const wave = new Float32Array(1024);
   function frame(t) {
     requestAnimationFrame(frame);
-    if (t - last < FRAME_MS || !canvas.checkVisibility() || still.matches && last) return;
-    clock += Math.min(100, t - last) / 1000;
+    if (t - last < FRAME_MS || !canvas.checkVisibility() || still.matches && last && !loud && shown === (idle || "off")) return;
+    const dt = Math.min(100, t - last) / 1000;
+    clock += dt;
     last = t;
     const tall = Math.round(WIDE * canvas.clientHeight / Math.max(1, canvas.clientWidth));
     if (canvas.width !== WIDE || Math.abs(canvas.height - tall) > 2) {
@@ -217,7 +281,8 @@ export function start(player) {
       canvas.height = tall;
       if (old) pen.drawImage(old, (WIDE - old.width) / 2, (tall - old.height) / 2);
     }
-    if (!player.wave(wave)) wave.fill(0);
+    const sound = player.wave(wave), now = moveNow(sound, dt);
+    if (!sound) wave.fill(0);
     // Loudness, and the hits of the kick: sudden jumps in the lowest part of the sound
     let sum = 0, deep = 0;
     for (let i = 0; i < 1024; i += 64) { let mean = 0; for (let j = 0; j < 64; j++) { const x = wave[i + j]; sum += x * x; mean += x; } deep += Math.abs(mean / 64); }
@@ -229,7 +294,7 @@ export function start(player) {
     hit = struck ? 1 : hit * .84;
     shade = pen.strokeStyle = pen.fillStyle = getComputedStyle(canvas).color;
     pen.lineJoin = "round";
-    MOVES[move](wave, canvas.width, canvas.height);
+    MOVES[now](wave, canvas.width, canvas.height);
     if (!player.tones(tones)) tones.fill(0);
     listen(player.ctx?.sampleRate ?? 48000);
     colour();
