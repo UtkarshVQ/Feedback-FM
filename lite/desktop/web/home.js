@@ -1,7 +1,7 @@
 // The app's first page: set up, start the station, or join somebody else's
 
 const $ = id => document.getElementById(id);
-let now = null, view = "wait", skipKey = sessionStorage.nokey === "yes", editKey = false, leaving = false, wantsToStart = false;
+let now = null, view = "wait", skipKey = sessionStorage.nokey === "yes", editKey = false, leaving = false, wantsToStart = false, bot = null;
 
 async function post(url, body = {}) {
   const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).catch(() => { throw new Error("The app isn't answering. Close it and open it again."); });
@@ -19,8 +19,8 @@ function open(name) {
   if (name === view) return;
   entrance.change(() => {
     view = document.body.dataset.view = name;
-    $("back").hidden = !["setup", "settings"].includes(name);
-    $("gear").hidden = name !== "home";
+    $("back").hidden = !["setup", "settings", "discord"].includes(name);
+    $("gear").hidden = $("discord").hidden = name !== "home";
     scrollTo(0, 0);
     if (now) show();
   }, ["starting", "joining"].includes(name));
@@ -37,6 +37,7 @@ function show() {
   $("go").textContent = radio.state === "on" ? "Back to the station" : setup.complete ? "Start" : working ? "See how it's going" : "Set up";
   $("stop").hidden = radio.state !== "on";
   say("trouble", radio.state === "off" ? radio.trouble : "");
+  $("discord").querySelector(".dot").hidden = now.discord !== "on";
   // Setting up
   const enough = now.room >= Math.min(now.needs_room, setup.total / 1e9 * 1.2 + 1) || setup.complete || working;
   $("stepcard").className = `card ${card?.good && enough ? "done" : "no"}`;
@@ -75,7 +76,31 @@ function show() {
   $("startnote").textContent = radio.mock ? "" : now.settles;
 }
 
+// The Discord bot
+function showBot() {
+  const { token, state, trouble, name, link, servers, playing, live, radio } = bot, on = state === "on";
+  $("botguide").hidden = token;
+  $("botcard").hidden = $("botother").hidden = !token;
+  $("botadd").hidden = $("botplay").hidden = !on;
+  $("botcard").className = `card set ${state}`;
+  $("botname").textContent = name || "Your bot";
+  $("botwords").textContent = state === "starting" ? "Connecting to Discord." : !on ? "It's off." : playing.length ? `Playing in ${playing.join(" and ")}.` : servers.length ? "It's online, and waiting for /play." : "It's online. Now it needs a server.";
+  say("bottrouble", on ? "" : trouble);
+  $("botswitch").textContent = state === "off" ? "Switch it on" : "Switch it off";
+  $("botswitch").classList.toggle("primary", state === "off");
+  $("botservers").textContent = servers.length ? `It's in ${servers.join(", ")}. The same link adds it to another one.` : "Open the link, choose your server and press Authorize.";
+  if ($("botlink").value !== link) $("botlink").value = link;
+  $("openinvite").classList.toggle("primary", !servers.length);
+  $("botlive").textContent = live ? "Your station is live." : radio === "on" ? "Go back to your station and press Go live." : "Start your station and press Go live.";
+  $("botlive").classList.toggle("yes", live);
+}
+async function refreshBot() {
+  try { bot = await fetch("/api/discord").then(r => r.json()); showBot(); } catch { /* it's being closed */ }
+}
+const botDoes = what => post(`/api/discord/${what}`).then(refreshBot, oops);
+
 async function refresh() {
+  if (view === "discord") refreshBot();
   try {
     const was = now?.radio.state;
     now = await fetch("/api/status").then(r => r.json());
@@ -114,6 +139,22 @@ $("stop").onclick = () => { $("stop").disabled = true; post("/api/stop").catch(o
 $("join").onsubmit = e => { e.preventDefault(); const link = $("link").value.trim(); if (link) join(link); };
 $("back").onclick = () => open("home");
 $("gear").onclick = () => open("settings");
+$("discord").onclick = async () => { await refreshBot(); open("discord"); };
+$("openbots").onclick = look("bots");
+$("openinvite").onclick = look("invitation");
+$("copybot").onclick = () => navigator.clipboard.writeText($("botlink").value).then(() => toast("Link copied"), () => { $("botlink").select(); toast("Press Ctrl+C to copy it"); });
+$("botlink").onclick = () => $("botlink").select();
+$("botswitch").onclick = () => botDoes(bot.state === "off" ? "start" : "stop");
+$("forgetbot").onclick = () => botDoes("forget");
+$("tokenform").onsubmit = async e => {
+  e.preventDefault();
+  const button = e.submitter ?? e.target.querySelector("button"), token = $("token").value;
+  if (!token.trim()) return;
+  say("tokenno", "");
+  button.disabled = true;
+  try { await post("/api/discord/token", { token }); $("token").value = ""; await refreshBot(); } catch (x) { say("tokenno", x.message); }
+  button.disabled = false;
+};
 $("getkey").onclick = look("key");
 $("terms").onclick = look("terms");
 $("licences").onclick = look("licences");

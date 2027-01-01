@@ -17,11 +17,14 @@ def main() -> None:
     os.environ.setdefault("FEEDBACK_HOME", str(Path(os.environ["LOCALAPPDATA"]) / SLUG))
     from app.places import DATA  # only now: it looks at that
     DATA.mkdir(parents=True, exist_ok=True)
-    radio = "--radio" in sys.argv
+    radio, bot = "--radio" in sys.argv, "--bot" in sys.argv
     if sys.stdout is None or getattr(sys, "frozen", False):  # a windowed program has nowhere to print to
-        sys.stdout = sys.stderr = open(DATA / ("radio.log" if radio else "app.log"), "w", encoding="utf-8", buffering=1)
+        sys.stdout = sys.stderr = open(DATA / ("radio.log" if radio else "discord.log" if bot else "app.log"), "w", encoding="utf-8", buffering=1)
     if radio:
         _radio(sys.argv[sys.argv.index("--radio") + 1:])
+    elif bot:
+        from desktop.bot import run
+        run(sys.argv[sys.argv.index("--bot") + 1:])
     else:
         try:
             _window(next((a for a in sys.argv[1:] if not a.startswith("--")), ""))
@@ -92,6 +95,7 @@ def _window(link: str) -> None:
     from app import product
     from app.places import HOME
     from desktop import SLUG, settings, windows
+    from desktop.bot import DiscordBot
     from desktop.desk import Radio, free_port, make_desk
     from desktop.links import station
     from desktop.setup import Setup
@@ -108,8 +112,8 @@ def _window(link: str) -> None:
     if getattr(sys, "frozen", False):
         windows.answer_links(sys.executable)
     import webview
-    port, ours, setup, radio = free_port(product.APP_PORTS["desk"]), Window(), Setup(), Radio()
-    server = uvicorn.Server(uvicorn.Config(make_desk(port, setup, radio, ours), host="127.0.0.1", port=port, log_level="warning"))
+    port, ours, setup, radio, bot = free_port(product.APP_PORTS["desk"]), Window(), Setup(), Radio(), DiscordBot()
+    server = uvicorn.Server(uvicorn.Config(make_desk(port, setup, radio, ours, bot), host="127.0.0.1", port=port, log_level="warning"))
     threading.Thread(target=server.run, daemon=True).start()
     running.write_text(json.dumps({"port": port}), encoding="utf-8")
 
@@ -139,6 +143,7 @@ def _window(link: str) -> None:
     window.events.closing += closing
     webview.start(private_mode=False, storage_path=str(HOME / "browser"), icon=str(Path(__file__).resolve().parent / "icon.ico"))
     setup.pause()
+    bot.stop()
     radio.stop()
     server.should_exit = True
     running.unlink(missing_ok=True)

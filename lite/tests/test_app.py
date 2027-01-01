@@ -205,3 +205,79 @@ def test_the_listeners_page_can_fetch_everything_it_asks_for():
     for script in [WEB / n for n in FILES if n.endswith(".js")]:
         asked |= set(re.findall(r'(?:from|import) "\./([\w-]+\.js)"', script.read_text(encoding="utf-8")))
     assert "entrance.js" in asked and asked <= set(FILES)
+
+
+TOKEN = "M" * 24 + ".abcdef." + "x" * 38
+
+
+class Answer:
+    status_code = 200
+
+
+@pytest.fixture
+def discord_says(monkeypatch):
+    import desktop.bot as bot
+    answer, asked = Answer(), []
+    monkeypatch.setattr(bot.httpx, "get", lambda url, **kw: asked.append((url, kw["headers"])) or answer)
+    monkeypatch.setattr(bot.DiscordBot, "start", lambda self, desk: asked.append("start"))
+    return answer, asked
+
+
+def test_only_a_token_that_works_is_kept_and_it_is_never_shown(first_page, discord_says):
+    client, _, _, home = first_page
+    answer, asked = discord_says
+    for wrong in ("", "hello", "a.b.c", TOKEN + "\nX", TOKEN + " x"):
+        assert client.post("/api/discord/token", json={"token": wrong}).status_code == 422
+    assert not asked
+    answer.status_code = 401
+    assert "doesn't accept" in client.post("/api/discord/token", json={"token": TOKEN}).json()["detail"]
+    assert not client.get("/api/discord").json()["token"] and "start" not in asked
+    answer.status_code = 200
+    assert client.post("/api/discord/token", json={"token": f" {TOKEN}\n"}).status_code == 200
+    assert asked[-2:] == [("https://discord.com/api/v10/users/@me", {"Authorization": f"Bot {TOKEN}"}), "start"]
+    shown = client.get("/api/discord")
+    assert shown.json()["token"] is True and TOKEN not in shown.text and TOKEN not in client.get("/api/status").text
+    assert (home / "data/discord.token").read_text() == TOKEN
+    client.post("/api/discord/forget")
+    assert not (home / "data/discord.token").exists()
+
+
+def test_other_websites_cannot_touch_the_bot(first_page, discord_says):
+    client, *_ = first_page
+    for path in ("token", "forget", "start", "stop"):
+        assert client.post(f"/api/discord/{path}", json={"token": TOKEN}, headers={"Origin": "https://evil.example"}).status_code == 403
+    assert not discord_says[1]
+
+
+def test_the_bot_finds_the_station_only_while_it_is_live(first_page, monkeypatch):
+    client, _, radio, _ = first_page
+    assert client.get("/api/discord/station").json() == {"link": ""}
+    radio.state = "on"
+    monkeypatch.setattr(radio, "ask", lambda *a: {"broadcast": {"state": "live", "remote": "https://a-b.trycloudflare.com/#remote=xyz"}})
+    assert client.get("/api/discord/station").json()["link"].endswith("#remote=xyz") and client.get("/api/discord").json()["live"] is True
+    radio.state = "off"
+
+
+def test_an_invitation_only_goes_to_discord(tmp_path):
+    from desktop.bot import DiscordBot
+    bot = DiscordBot(tmp_path)
+    bot.state = "on"
+    for link, good in (("https://discord.com/oauth2/authorize?client_id=1", True), ("https://evil.example/", False), ("file:///C:/Windows/System32/calc.exe", False)):
+        (tmp_path / "discord.status").write_text(f'{{"link": "{link}"}}')
+        assert bool(bot.invitation) is good
+
+
+def test_the_bot_runs_as_a_program_of_its_own(tmp_path):
+    """With a token Discord can't know. It says so, or that there is no internet, and ends."""
+    import time
+
+    from desktop.bot import DiscordBot
+    bot = DiscordBot(tmp_path)
+    (tmp_path / "discord.token").write_text(TOKEN)
+    bot.start("http://127.0.0.1:1")
+    assert bot.state == "starting"
+    for _ in range(300):
+        if bot.state == "off":
+            break
+        time.sleep(.1)
+    assert bot.state == "off" and "Discord" in bot.trouble

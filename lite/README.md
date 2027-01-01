@@ -70,6 +70,7 @@ Whoever has the link hears the music and the RJs at the same moment as you, with
 - **Requests** are added together, one vote each: "7 listeners. Most asked for: jazz (3), soul (2)." **Play this** puts that on air, **Not now** clears it, and **One by one** lets you choose. Or let them go on air by themselves, at most one change at a time.
 - **Nobody can talk the radio into anything else.** A request can only choose a genre, tempo, mood, instrument, kind of song and a few plain words to sing about. Anything you've ruled out stays out. Songs about people, adverts and orders are dropped. What a song is about is judged by an AI, so a rude one can slip through now and then: leave the switch for automatic requests off if that matters.
 - **Copy for Discord** gives another link, for the [Discord bot](../discord-bot/). Everyone on that server can pause, skip, go back and use the thumbs on your radio, until you stop. Only paste it there.
+- **In your own Discord server**: press the Discord icon on the app's first page. It walks you through making a bot of your own, which takes a few minutes, and then gives you the link that adds it to your server. While you're live, anyone there types `/play` in a voice channel.
 - Your PC has to stay on, and the link is new every time. There is room for 40 listeners, each using about 0.2 Mbit/s of your upload. Cloudflare means these links for trying things out, so they come without promises.
 
 ## What leaves your computer
@@ -100,6 +101,7 @@ To make the app and its installer, in `build/`:
 
 ```
 uv sync --group app
+desktop\try.bat                          # opens the app from here, without installing
 .venv\Scripts\python desktop\build.py
 .venv\Scripts\python -m desktop                  # or only open the app's window, from the code
 ```
