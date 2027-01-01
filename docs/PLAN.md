@@ -276,5 +276,6 @@ The owner asked for the station in Discord calls, from the link a host shares, w
 - **In this repository**, because it speaks the listeners' language: when that changes, both should.
 - **Links are typed by strangers**, so only names under trycloudflare.com open, and redirects are refused.
 - **The buttons** needed the radio's help, since listeners can't control it. Each time the host goes live there is also a second link with a random code, for Discord. Whoever has it may pause, go back, skip and use the thumbs, and nothing else. Every press names the song it was meant for, so two people skipping at once skip one song. The ordinary link stays as it was.
+- **In the app** (`desktop/bot.py`) it is a program of its own, like the radio, so neither can take the other along. The only thing it asks for is the token, which is checked with Discord, kept in a file of its own and never shown again. Since the bot sits next to the station, `/play` needs no link there. Lite has a copy of `discord-bot/bot`: when one changes, copy it to the other.
 - **Everyone on the server may skip**, as the owner asked. The first version had a vote.
 - **Not possible**: private and group calls, which Discord doesn't open to bots.

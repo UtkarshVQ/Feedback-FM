@@ -4,6 +4,7 @@ import asyncio
 import logging
 import re
 import time
+from collections.abc import Awaitable, Callable
 
 import discord
 from discord import app_commands
@@ -196,7 +197,9 @@ class Room:
 
 
 class Bot(discord.Client):
-    def __init__(self):
+    """`own` finds the station of whoever runs the bot, and `tell` hears how it's doing: both are for the app, which the bot can be a part of."""
+
+    def __init__(self, own: Callable[[], Awaitable[str]] | None = None, tell: Callable[[dict], None] = lambda about: None):
         intents = discord.Intents.none()  # it sees who is in a voice channel, and no messages
         intents.guilds = intents.voice_states = True
         super().__init__(intents=intents, allowed_mentions=discord.AllowedMentions.none(), activity=discord.CustomActivity("/play a station"))
@@ -207,6 +210,7 @@ class Bot(discord.Client):
         self._busy: dict[int, asyncio.Lock] = {}
         self._later: set[asyncio.Task] = set()
         self._status = ""
+        self.own, self._tell = own, tell
         add_commands(self)
 
     def later(self, work) -> None:
@@ -245,11 +249,26 @@ class Bot(discord.Client):
                 log.warning("Couldn't set the bot's picture. You can upload art/icon.gif yourself on the Bot page: %s", e)
 
     async def on_ready(self) -> None:
-        print(f"{self.user} is online, in {len(self.guilds)} server{'' if len(self.guilds) == 1 else 's'}.\n"
-              f"To add it to one: {discord.utils.oauth_url(self.application_id, permissions=PERMISSIONS, scopes=('bot', 'applications.commands'))}", flush=True)
+        print(f"{self.user} is online, in {len(self.guilds)} server{'' if len(self.guilds) == 1 else 's'}.\nTo add it to one: {self.invitation}", flush=True)
+        self.report()
+
+    @property
+    def invitation(self) -> str:
+        return discord.utils.oauth_url(self.application_id, permissions=PERMISSIONS, scopes=("bot", "applications.commands"))
+
+    def report(self) -> None:
+        if self.is_ready():
+            self._tell({"name": self.user.name, "link": self.invitation, "servers": sorted(g.name for g in self.guilds), "playing": [f"{r.voice.channel.name}, {r.guild.name}" for r in self.rooms.values() if r.voice and r.voice.channel]})
+
+    async def on_guild_join(self, guild: discord.Guild) -> None:
+        self.report()
+
+    async def on_guild_remove(self, guild: discord.Guild) -> None:
+        self.report()
 
     async def show_status(self) -> None:
         """The song that's on, unless servers are listening to different ones."""
+        self.report()
         songs = {r.station.song.title for r in self.rooms.values() if r.station and r.station.song and not r.station.paused}
         words = songs.pop() if len(songs) == 1 else "/play a station"
         if words != self._status:
@@ -354,8 +373,12 @@ def add_commands(bot: Bot) -> None:
         return room
 
     @tree.command(description="Play a Feedback FM station in your voice channel")
-    @app_commands.describe(link="From the host's Go live panel. With the one from Copy for Discord, the buttons work too")
-    async def play(i: discord.Interaction, link: app_commands.Range[str, 1, 300]):
+    @app_commands.describe(link="From the host's Go live panel: Copy for Discord. Leave it out if the bot runs in the host's own app")
+    async def play(i: discord.Interaction, link: app_commands.Range[str, 1, 300] = ""):
+        if not link and not bot.own:
+            raise Sorry("Which station? Paste the host's link after /play. In Feedback FM it's under **Go live**, **Copy for Discord**.")
+        if not link and not (link := await bot.own()):
+            raise Sorry("The station isn't live. Whoever runs it presses **Go live** in Feedback FM, and then /play finds it.")
         address = address_of(link)
         if address is None:
             raise Sorry("That isn't a link to a station. It looks like `https://some-words.trycloudflare.com`, and the host gets it from **Go live**.")

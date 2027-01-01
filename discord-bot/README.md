@@ -35,6 +35,10 @@ Everyone on the server can use them, also from outside the voice channel. Only s
 
 ## Setting it up
 
+**The easy way is in the app**, version 1.1.1 or later: the Discord icon on the first page guides you through it and runs the bot for as long as the app is open. There, `/play` finds the station by itself. Don't run both with the same token, or every command is answered twice.
+
+Without the app, for instance on another computer:
+
 Somebody has to run the bot, on any Windows computer that is on while people listen. It doesn't have to be the host's, and it needs no graphics card. Each server can play a different station.
 
 1. Open the [Discord Developer Portal](https://discord.com/developers/applications), choose **New Application** and give it a name.

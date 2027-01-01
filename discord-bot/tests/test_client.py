@@ -259,3 +259,13 @@ def test_it_asks_for_no_messages_and_mentions_nobody():
     b = Bot()
     assert not b.intents.message_content and not b.intents.guild_messages and not b.intents.members
     assert b.allowed_mentions.everyone is False and Room(b, None).mixer.volume == .6
+
+
+async def test_in_the_hosts_app_play_finds_the_station_by_itself(world):
+    ann = world.person()
+    assert "Which station" in await world.do("play", ann)
+    world.bot.own = AsyncMock(return_value="")
+    assert "isn't live" in await world.do("play", ann) and not world.bot.rooms
+    world.bot.own.return_value = f"{LINK}/#remote=abcdefghijklmnopqrstuvwx"
+    await world.do("play", ann)
+    assert world.bot.rooms[1].station.address == LINK and world.bot.rooms[1].station.code == "abcdefghijklmnopqrstuvwx"
