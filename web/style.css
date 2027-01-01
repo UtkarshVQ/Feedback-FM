@@ -42,7 +42,7 @@ svg { width: 22px; height: 22px; fill: currentColor; display: block } svg .line 
 .round { width: 44px; height: 44px; padding: 0; border-radius: 50%; display: grid; place-items: center; flex: none }
 .primary, #play { background: linear-gradient(120deg, var(--accent), var(--accent2)); color: var(--ink); border: 0; font-weight: 650 } .primary:hover:not(:disabled), #play:hover { filter: brightness(1.12) }
 .quiet { background: none; border-color: transparent; padding: 0 10px 0 6px; display: flex; align-items: center; gap: 8px } .quiet svg { color: var(--accent) }
-.pill { border-radius: 99px; display: flex; align-items: center; gap: 9px }
+a.pill { background: var(--raised); border: 1px solid var(--edge); min-height: 40px; color: inherit; text-decoration: none; transition: border-color .15s } a.pill:hover { border-color: var(--lamp) } .pill { border-radius: 99px; display: flex; align-items: center; gap: 9px }
 .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--red); flex: none } .quietly .dot { background: var(--dim) }
 .switch { display: flex; background: var(--hollow); border: 1px solid var(--edge); border-radius: 13px; padding: 4px } .switch button { flex: 1; background: none; border: 0; border-radius: 9px; padding: 6px 8px }
 .switch button[aria-checked=true] { background: var(--lamp); color: var(--ink); font-weight: 650 }
@@ -90,7 +90,8 @@ svg { width: 22px; height: 22px; fill: currentColor; display: block } svg .line 
 #stage { flex: 1 1 0; min-height: 130px; position: relative; isolation: isolate; border-radius: var(--round); overflow: hidden; color: #fff; cursor: pointer;
   background: radial-gradient(90% 130% at 100% 0, var(--stage2), #0000 70%), radial-gradient(80% 120% at 0 100%, var(--deep), #0000 75%), radial-gradient(90% 120% at 75% 100%, var(--stage3, var(--stage)), #0000 75%), var(--stage) }
 .stage :focus-visible { outline-color: #fff }
-#ink, #echo { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1 } #echo { color: var(--ring); opacity: .72 }
+#ink, #echo { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1 } #ink { z-index: -3 } #echo { color: var(--ring); opacity: .72 }
+#stage::after { content: ""; position: absolute; inset: 0; z-index: -2; pointer-events: none; background: linear-gradient(oklch(.16 .07 var(--h)), oklch(.25 .11 var(--h)) 62%, oklch(.2 .09 var(--h2))); opacity: 0; transition: opacity 1.2s } #stage.silent::after { opacity: .84 } #stage.seeking::after { opacity: .6 }
 #sheet { position: relative; height: calc(100% - 30px); overflow: hidden; padding: 0 28px; outline: none; scrollbar-width: none; mask: linear-gradient(#0000, #000 24% 78%, #0000) } .reading #sheet { overflow-y: auto; mask: linear-gradient(#0000, #000 12% 88%, #0000) }
 #sheet::before, #sheet::after { content: ""; display: block; height: 50% } #sheet.untimed::before { height: 18% }
 #sheet :is(button, p) { display: block; width: fit-content; max-width: 100%; margin-inline: auto; text-align: center; background: none; border: 0; border-radius: 10px; padding: 4px 10px; min-height: 0; font: 650 clamp(1.75rem, 2.1vw, 2.5rem)/1.25 var(--display); text-wrap: balance; color: #fff; opacity: .85; transform: scale(.68); transition: opacity .35s, transform .35s cubic-bezier(.2, 1.3, .4, 1) }
@@ -236,6 +237,7 @@ dialog[open] { animation: arrive .3s cubic-bezier(.22, .9, .24, 1) }
 .playing #play { box-shadow: 0 0 calc(8px + 26px * var(--loud, 0)) color-mix(in oklab, var(--accent) 55%, #0000) }
 .thumb[aria-pressed=true] svg, #save.on svg { animation: pop .45s cubic-bezier(.2, 1.3, .4, 1) } @keyframes pop { 35% { scale: 1.35 } }
 .swatch { transition: scale .3s cubic-bezier(.2, 1.5, .4, 1), rotate .3s cubic-bezier(.2, 1.5, .4, 1) } .songs li:hover > .swatch { scale: 1.07; rotate: -4deg }
+#faders .fresh { animation: slide .5s cubic-bezier(.2, 1, .3, 1) } .ring, .ring .heart { transition-duration: .8s }
 #topics button { animation: pop-in .3s cubic-bezier(.2, 1.3, .4, 1) } @keyframes pop-in { from { opacity: 0; scale: .8 } } .onair svg { animation: breathe 2.4s infinite alternate ease-in-out } @keyframes breathe { to { opacity: .55 } }
 #toast { translate: 0 14px; transition: opacity .2s, translate .35s cubic-bezier(.2, 1.3, .4, 1) } #toast.up { translate: 0 0 }
 @media (prefers-reduced-motion: reduce) { *, :root { animation: none !important; transition: none !important } }

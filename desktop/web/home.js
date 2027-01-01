@@ -1,5 +1,7 @@
 // The app's first page: set up, start the station, or join somebody else's
 
+import { play, setSounding, sounding } from "./sounds.js";
+
 const $ = id => document.getElementById(id);
 let now = null, view = "wait", skipKey = sessionStorage.nokey === "yes", editKey = false, leaving = false, wantsToStart = false, bot = null;
 
@@ -32,6 +34,7 @@ const time = s => s > 5400 ? `about ${Math.round(s / 3600)} hours` : s > 90 ? `a
 function show() {
   const { card, setup, radio } = now, working = setup.state === "working";
   // Your station
+  $("go").dataset.sound = radio.state !== "on" && setup.complete ? "start" : "go";
   $("mine").textContent = radio.state === "on" ? "It's on. Your songs and the RJ are waiting where you left them." : setup.complete ? "Press start, and it plays saved songs while the first new one is made."
     : working ? `Setting up: ${Math.floor(setup.done / setup.total * 100)}% downloaded. You can leave this page.` : card?.good ? "It needs a few things first. Setting up is one download, and you only do it once." : `Making songs takes ${now.wants}. You can still look around, or join a friend.`;
   $("go").textContent = radio.state === "on" ? "Back to the station" : setup.complete ? "Start" : working ? "See how it's going" : "Set up";
@@ -134,10 +137,12 @@ async function bring() {
   refresh();
 }
 
-$("go").onclick = () => now.radio.state === "on" ? location.href = now.radio.url : now.setup.complete ? start() : open("setup");
+// A moment for the sound of the button, which ends with the page
+const leaveFor = url => { leaving = true; setTimeout(() => { location.href = url; }, 180); };
+$("go").onclick = () => now.radio.state === "on" ? leaveFor(now.radio.url) : now.setup.complete ? start() : open("setup");
 $("stop").onclick = () => { $("stop").disabled = true; post("/api/stop").catch(oops).finally(() => { $("stop").disabled = false; refresh(); }); };
 $("join").onsubmit = e => { e.preventDefault(); const link = $("link").value.trim(); if (link) join(link); };
-$("tuneabout").onclick = () => { leaving = true; location.href = "/shared/tuner.html"; };
+$("tuneabout").onclick = () => leaveFor("/shared/tuner.html");
 $("back").onclick = () => open("home");
 $("gear").onclick = () => open("settings");
 $("discord").onclick = async () => { await refreshBot(); open("discord"); };
@@ -176,6 +181,8 @@ $("fetch").onclick = () => post(now.setup.state === "working" ? "/api/setup/paus
 $("bring").onclick = $("bring2").onclick = bring;
 $("startit").onclick = () => start();
 $("mock").onclick = () => start(true);
+$("sounds").checked = sounding();
+$("sounds").onchange = e => { setSounding(e.target.checked); if (e.target.checked) play("on"); };
 $("livevoice").onchange = e => choose("LIVE", e.target.checked ? "" : "off");
 $("speed").onchange = e => choose("ENGINE_SPEED", e.target.value);
 document.documentElement.dataset.look = "dark";
@@ -190,5 +197,6 @@ function arrive() {
 }
 onhashchange = arrive;
 if (!arrive()) open("home");
+if (!sessionStorage.greeted) { sessionStorage.greeted = "yes"; play("hello"); }  // when the app opens, not on the way back from a station
 addEventListener("pageshow", e => { if (e.persisted) { leaving = false; open("home"); refresh(); } });  // back from a station
 setInterval(() => leaving || refresh(), 1000);
