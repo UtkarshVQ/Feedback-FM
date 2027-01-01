@@ -19,6 +19,7 @@ export function setUp(tools) {
     show(now);
   };
   document.querySelectorAll("[data-livekind]").forEach(b => { b.onclick = () => post("/api/live", { kind: b.dataset.livekind }).catch(oops); });
+  $("share").onchange = e => post("/api/live", { share: e.target.checked }).catch(oops);
   $("copylink").onclick = () => navigator.clipboard.writeText(now.address).then(() => toast("Link copied"), () => { $("link").select(); toast("Press Ctrl+C to copy it"); });
   $("copyremote").onclick = () => navigator.clipboard.writeText(now.remote).then(() => toast("Copied. Paste it after /play in Discord"), () => toast("That didn't work. Try once more"));
   $("link").onclick = () => $("link").select();
@@ -32,12 +33,15 @@ export function show(live) {
   if (!live) return;
   now = busy && live.state === "off" ? { ...live, state: "starting" } : live;
   const { state, listeners, asks } = now, on = state === "live";
-  const together = now.kind === "together";
+  const together = now.kind === "together", shared = together && now.share;
   document.querySelectorAll("[data-livekind]").forEach(b => { b.ariaChecked = String(b.dataset.livekind === now.kind); });
-  $("kindabout").textContent = together ? "For friends. Everyone sees what's coming, adds songs from your saved ones, asks for music, and can vote to skip. So they see the titles of your saved songs."
-    : "For an audience. They listen and send in requests, and you decide what gets played. They can't see your saved songs.";
+  $("sharing").hidden = !together;
+  $("share").checked = now.share;
+  $("kindabout").textContent = shared ? "For friends. They get this same page, and what they press happens on your radio: play, skip, the mixer, the queue, saving songs, talking to the RJ. Everybody sees what is typed or said to the RJ, yours too, and your saved songs. Deleting, renaming and going live stay with you."
+    : together ? "For friends. Everyone sees what's coming, adds songs from your saved ones, asks for music, and can vote to skip. They see the titles of your saved songs, but not what you type."
+    : "For an audience. They listen and send in requests, and you decide what gets played. They can't see your saved songs, or what you type.";
   $("askhead").textContent = together ? "Your guests ask for" : "Listeners ask for";
-  $("skipvotes").hidden = !on || !together || !now.skips.have;
+  $("skipvotes").hidden = !on || !together || shared || !now.skips.have;
   $("skipvotes").textContent = `${now.skips.have} of ${now.skips.need} votes to skip this song.`;
   const people = `${listeners} ${listeners === 1 ? "listener" : "listeners"}`;
   $("live").classList.toggle("onair", on);
@@ -49,7 +53,8 @@ export function show(live) {
   $("golive").disabled = state === "starting";
   $("golive").textContent = on ? "Stop" : state === "starting" ? "Getting a link, up to a minute" : "Go live";
   $("golive").classList.toggle("primary", !on);
-  $("invite").hidden = $("discord").hidden = $("requestbox").hidden = !on;
+  $("invite").hidden = $("discord").hidden = !on;
+  $("requestbox").hidden = !on || shared && !asks.length;  // friends with the controls don't need to ask
   $("link").value = now.address;
   $("autorequests").checked = now.auto;
   $("wanted").textContent = now.summary || "No requests yet. They show up here, added together.";

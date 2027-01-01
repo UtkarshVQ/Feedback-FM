@@ -2,6 +2,7 @@
 
 import { nameOf, nearest, tint, wear } from "./colours.js";
 import * as echo from "./echo.js";
+import * as guest from "./guest.js";
 import * as media from "./media.js";
 import { Player } from "./player.js";
 import { setUp as setUpVolume, volume } from "./volume.js";
@@ -11,17 +12,18 @@ import * as words from "./words.js";
 const $ = id => document.getElementById(id);
 const player = new Player(), captions = new Map();
 const PLAY = "M7 4v16l13-8z", STOP = "M6 6h12v12H6z";
-let offered = false, ws, snap = null, on = false, turning = false, cue = null, agreed = "", peaks = null, shown = "", retry = 1500, gone = false;
+let ws, snap = null, on = false, turning = false, cue = null, agreed = "", peaks = null, shown = "", retry = 1500, gone = false;
 
 function connect() {
   ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws`);
   ws.onmessage = e => { retry = 1500; const m = JSON.parse(e.data); if (m.time) player.setSkew(m.time); events[m.kind]?.(m); };
-  offered = false;
+  guest.reconnected();
   ws.onclose = () => { if (gone) return; label("Off air. Looking for the station", true); setTimeout(connect, retry * (.7 + Math.random() * .6)); retry = Math.min(retry * 2, 30000); };
 }
 
 const events = {
-  snapshot: e => { snap = e; Object.assign(nearest, e.nearest); follow(); show(); entrance.arrive(); },
+  snapshot: e => { if (e.shared) return location.reload();  // the host shares the controls now: there's another page for that
+    snap = e; Object.assign(nearest, e.nearest); follow(); show(); entrance.arrive(); },
   voice: e => { if (on) player.say(e); else speaking(e.host, e.text); },
   speech: e => { if (on) player.speech(e); },
   speech_end: e => player.speechEnd(e.id),
@@ -32,7 +34,7 @@ const events = {
 };
 
 function answer({ state, words, seconds }) {
-  if (state === "name") { localStorage.removeItem("guest"); $("nameno").textContent = "That name is taken, or it won't do. Try another."; if (!$("naming").open) $("naming").showModal(); return; }
+  if (state === "name") return guest.nameTaken();
   $("answer").textContent = { waiting: `Sent: ${words}. You'll see here if it gets picked.`, coming: `Picked: ${words}. It comes on in a song or two.`, playing: `That's what's on already: ${words}.`, no: `Not this time: ${words}. Try another one.`,
     unclear: "That didn't sound like a music request. Try a genre, a mood, an instrument or something to sing about.", added: `${words} is in the queue.`, there: `${words} is in the queue already.`, on: `${words} is on right now.`, plenty: `You can have ${words} songs waiting. Take one out, or let one play first.`, wait: `One at a time. You can send another in ${seconds}s.`, full: "There are enough requests from where you are. Try again later." }[state] ?? "";
   $("answer").classList.toggle("good", ["coming", "waiting", "added"].includes(state));
@@ -99,8 +101,6 @@ function showShared() {
   document.body.classList.toggle("together", together);
   $("shared").hidden = $("tabs").hidden = $("skip").hidden = $("me").hidden = !together;
   if (!together) { openTab("air"); return; }
-  $("me").firstChild.textContent = snap.you;
-  $("me").ariaLabel = `You are ${snap.you}. Change your name`;
   $("count").title = `Here now: ${["the host", ...snap.names].join(", ")}`;
   label(snap.paused ? "On a break" : `Together · ${snap.listeners + 1} here`, snap.paused);
   $("skip").disabled = snap.skips.mine || snap.paused;
@@ -113,10 +113,7 @@ function showShared() {
       ...(q.mine ? [icon(`Take ${q.title} out`, CROSS, () => send({ drop: q.id }))] : []))) : [make("li", {}, make("p", { className: "dim", textContent: "The next one is being made" }))]));
   }
   showSongs();
-  if (!offered) {
-    offered = true;
-    if (localStorage.guest) send({ name: localStorage.guest }); else { $("name").value = ""; $("naming").showModal(); }
-  }
+  guest.show(snap);
 }
 function showSongs() {
   const find = $("findsong").value.trim().toLowerCase(), list = snap.songs.filter(x => !find || `${x.title} ${x.genre}`.toLowerCase().includes(find)), key = JSON.stringify([find, list.map(x => x.key + x.title)]);
@@ -132,9 +129,6 @@ function openTab(name) {
 document.querySelectorAll("#tabs button").forEach(b => { b.onclick = () => openTab(b.dataset.tab); });
 $("findsong").oninput = showSongs;
 $("skip").onclick = () => send({ skip: true });
-$("me").onclick = () => { $("name").value = snap.you; $("nameno").textContent = ""; $("naming").showModal(); };
-$("later").onclick = () => $("naming").close();
-$("naming").querySelector("form").onsubmit = () => { const name = $("name").value.trim(); if (name) { localStorage.guest = name; $("nameno").textContent = ""; send({ name }); } };
 
 function speaking(host, text) { if (host) $("who").textContent = host; if (text) $("rj").textContent = text; }
 player.onspeak = line => {
@@ -184,16 +178,5 @@ $("say").onsubmit = e => {
 };
 echo.start(player);
 words.setUp(() => {});
+guest.setUp({ send, quiet: () => on && $("play").click() });
 connect();
-
-// The same link opens in the app. There, the address ends in #app and there's a way out; here, Windows is asked for the app once,
-// and nothing happens if it isn't installed. (Firefox and other systems would complain, so they only get the button, or nothing.)
-const inApp = location.hash === "#app", name = location.hostname.match(/^([a-z0-9-]+)\.trycloudflare\.com$/)?.[1];
-$("leave").hidden = !inApp;
-$("leave").onclick = () => history.back();
-if (!inApp && name && /Windows/.test(navigator.userAgent)) {
-  const openApp = () => { location.href = `feedbackfm://join/${name}`; };
-  $("openapp").hidden = false;
-  $("openapp").onclick = () => { if (on) $("play").click(); openApp(); };
-  if (!/Firefox/.test(navigator.userAgent) && !sessionStorage.offered) { sessionStorage.offered = "yes"; setTimeout(openApp, 600); }
-}
