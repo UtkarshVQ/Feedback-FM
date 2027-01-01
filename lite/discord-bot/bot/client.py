@@ -92,6 +92,15 @@ class Room:
         self.voice.play(Sound(self.mixer), after=lambda e: self.bot.loop.call_soon_threadsafe(self._ended, e), application="audio", signal_type="music",
                         bitrate=max(64, min(128, channel.bitrate // 1000)))
 
+    async def wake(self) -> None:
+        """Somebody wants to hear it, so a paused radio goes on. Without the host's remote it stays paused, and the panel says so."""
+        for _ in range(30):  # the remote is confirmed a moment after the first news
+            if self.station.remote or not self.station.paused:
+                break
+            await asyncio.sleep(.1)
+        if self.station.paused and self.station.remote:
+            await self.station.control("resume")
+
     def _ended(self, error: Exception | None) -> None:
         if error:
             log.warning("The sound stopped: %s", error)
@@ -405,6 +414,8 @@ def add_commands(bot: Bot) -> None:
                 if fresh:
                     bot.rooms[i.guild_id] = room
                     await room.join(channel)
+                await room.wake()
+                log.info("Playing in a voice channel%s", ", but the radio is paused" if room.station.paused and not room.station.remote else "")
             except NotThere as e:
                 if fresh:
                     await room.close()
