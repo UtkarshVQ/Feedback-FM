@@ -60,13 +60,15 @@ If it runs out of graphics memory, close other programs that use the card, or pu
 **Go live**, at the top, gives you a link after up to a minute. Choose what it is first, or switch while you're live:
 
 - **Station**: people listen and send in requests, and you decide.
-- **Listen together**: for friends. They also see what's coming up, add your saved songs to the queue under their own name, take their own out again, and vote to skip, which takes more than half of them. Their requests go on air without asking you, unless you switch that off. They can't pause, reorder or remove anything of yours.
+- **Listen together**: for friends. They get the same page as you, and what they press happens on your radio: play and pause, skip, the mixer, the queue, saving songs, and talking to the RJ. Everybody sees who did what, and everybody sees the conversation with the RJ, your side of it too. Deleting, renaming, forgetting what the radio has learnt, and going live itself stay with you. So only give this link to people you'd hand the remote to.
+
+  Would you rather keep the controls? Switch off **Friends can use all the controls**, also while you're live. They then see what's coming up, add your saved songs to the queue, and vote to skip, which takes more than half of them. Their requests go on air without asking you, unless you switch that off.
 
 **The link opens in a browser, or in the app.** On Windows the page offers to open the app, if they have it, and nothing happens if they don't. They can also paste it under **Join a friend**.
 
 Whoever has the link hears the music and the RJs at the same moment as you, with the lyrics, and can send in requests. It is a free Cloudflare quick tunnel: no account, nothing to set up. The first time, it downloads Cloudflare's own program (56MB) into `models/`.
 
-- **They hear** the songs and everything the RJs say out loud, including their answers to you. **They don't get** your voice, what you type or any controls, and on a station they can't see your saved songs: their page has a small server of its own, where those don't exist.
+- **They hear** the songs and everything the RJs say out loud, including their answers to you. **They never get** the sound of your voice. On a station they don't get what you type, your saved songs or any controls either: their page has a small server of its own, where those don't exist. Friends with the controls go through that same server, which passes on a fixed list of things and nothing else.
 - **Requests** are added together, one vote each: "7 listeners. Most asked for: jazz (3), soul (2)." **Play this** puts that on air, **Not now** clears it, and **One by one** lets you choose. Or let them go on air by themselves, at most one change at a time.
 - **Nobody can talk the radio into anything else.** A request can only choose a genre, tempo, mood, instrument, kind of song and a few plain words to sing about. Anything you've ruled out stays out. Songs about people, adverts and orders are dropped. What a song is about is judged by an AI, so a rude one can slip through now and then: leave the switch for automatic requests off if that matters.
 - **Copy for Discord** gives another link, for the [Discord bot](../discord-bot/). Everyone on that server can pause, skip, go back and use the thumbs on your radio, until you stop. Only paste it there.
@@ -77,7 +79,7 @@ Whoever has the link hears the music and the RJs at the same moment as you, with
 
 Songs, thumbs and stations stay here. Sent to Google's Gemini: what you type, **the sound of your voice while you hold the button**, the station's settings, the names of your songs, the recent conversation and the summary of what you like. On the free tier, Google may use it to improve its products. To keep your voice here, put `LIVE=off` in `.env`, or set the RJ to writing or off: speech is then turned into text on this computer.
 
-While you're live, listeners' requests go to Gemini too, without anything about who sent them, and Cloudflare carries the sound.
+While you're live, listeners' requests go to Gemini too, without anything about who sent them, and so does what friends type or say to the RJ. All of them together share your free limit, and Cloudflare carries the sound.
 
 Apart from the listeners' page while you're live, the radio only answers to this computer. Keys stay in `.env` and never reach the browser. Old songs are deleted automatically; saved ones never are.
 

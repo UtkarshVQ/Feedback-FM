@@ -1,10 +1,12 @@
 """Going live: other people listen along through a link, and send in requests.
 
-There are two kinds. On a station, people listen and send requests, and the owner decides. Listening together is for friends: they also
-see what's coming, add songs from the owner's collection, take their own out again, and vote to skip.
+There are two kinds. On a station, people listen and send requests, and the owner decides. Listening together is for friends: they get the
+owner's own page, and what they press there happens on the owner's radio. If the owner would rather keep the controls, friends only see
+what's coming, add songs from the owner's collection, take their own out again, and vote to skip.
 
 They get a server of their own. It has the listeners' page, the sound that is on air, and a handful of messages they can send, each
-checked in `_do`. Nothing else that controls the radio exists there, so there is nothing to find. What they are told is picked field by field below.
+checked in `_do`. For friends who share the controls it also passes on what is listed in `SHARED`, and nothing else: see `_pass_on`.
+What anybody is told is picked field by field below.
 """
 
 import asyncio
@@ -18,22 +20,35 @@ from collections import OrderedDict, deque
 from contextlib import contextmanager
 from urllib.parse import urlparse
 
+import httpx
 import uvicorn
 from fastapi import FastAPI, HTTPException, Request, Response, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 
 from .audio import as_mp3
 from .callers import LONGEST, Ask, Callers, Wish, together
+from .ears import MAX_S
+from .ears import RATE as EAR_RATE
 from .genres import NEAREST
 from .places import WEB
 from .safety import problem
-from .station import Station
+from .station import FRIEND, Station
 from .tunnel import NoTunnel, Tunnel
 
-FILES = {"": "listen.html"} | {n: n for n in ("listen.js", "entrance.js", "listen.css", "style.css", "player.js", "echo.js", "colours.js", "words.js", "wave.js", "volume.js", "media.js", "fonts/anybody.woff2")}
+FILES = {"": "listen.html"} | {n: n for n in ("listen.js", "guest.js", "entrance.js", "listen.css", "style.css", "player.js", "echo.js", "colours.js", "words.js", "wave.js", "volume.js", "media.js", "fonts/anybody.woff2")}
+DESK_FILES = {n: n for n in ("app.js", "ask.js", "design.js", "drag.js", "live.js", "look.js", "ring.js", "stations.js", "talk.js")}  # the owner's page, for friends who share the controls
+# What friends can do on the owner's page. Not here, so only for the owner: deleting, renaming, forgetting, and going live itself
+SHARED = {"say", "listen", "hush", "talking", "pause", "resume", "next", "previous", "seek", "crossfade", "voice", "tune", "add", "design", "station", "rj", "hosts", "remove", "save", "like", "play", "queue", "queue/clear", "order", "alike"}
+SHARED_READS = re.compile(r"api/(kit|download)|assets/voice/[\w-]{1,80}")
+COSTLY = {"say", "listen", "add"}  # the AI answers these, and everybody shares its free limit
+BIGGEST, BIGGEST_SOUND = 20_000, MAX_S * EAR_RATE * 2 + 4096
+# What the others are told about, in words that follow a name
+DID = {"pause": "paused it for everyone", "resume": "pressed play", "next": "skipped to the next song", "previous": "went back", "seek": "moved within the song", "play": "put on a song", "remove": "took a song out",
+       "queue/clear": "cleared the added songs", "rj": "changed the RJ", "hosts": "changed the RJ"}
 MOST, MOST_PER_ADDRESS = 40, 8
 ASK_EVERY_S = 20
 MESSAGES = (10, 20)       # this many seconds, this many messages: more is no person typing
+PRESSES, ASKS, ASKS_IN_ALL, FILES_EACH = (10, 60), (30, 6), (60, 20), (60, 10)  # the same for the shared controls, for what the AI answers, and for downloads
 COLLECT_S = 20            # the first request waits this long for others to join it
 BETWEEN_S = 90            # and requests that go on air by themselves leave each other this much room
 COLLECT_FRIENDS_S, BETWEEN_FRIENDS_S = 5, 30
@@ -44,7 +59,13 @@ SMALLER = .5              # how far songs are squeezed for the trip: about 130 k
 SONG = ("id", "title", "url", "genre", "blend", "seconds", "gain", "bpm", "key", "vocals", "parts", "instruments", "lines", "lyrics")
 VOICE = ("id", "url", "seconds", "host", "text", "after", "quick")
 PASSED_ON = {"voice": VOICE, "speech": ("id", "host", "sound"), "speech_end": ("id",), "caption": ("id", "host", "text"), "hush": ()}
+TOLD_FRIENDS = PASSED_ON | {"listener": ("id", "text", "by"), "understood": ("id", "text", "changes", "notes", "arrives", "by"), "heard": ("id", "text", "changes", "notes", "arrives", "lines", "by"), "tuned": ("changes", "notes", "arrives", "by"),
+                            "saved": ("title",), "liked": ("title", "liked"), "renamed": ("title",), "ready": ("id", "title"), "rj": ("mode",), "did": ("by", "what")}
+DESK = ("time", "state", "crossfade_s", "live", "gemini", "awaited", "ready", "holding", "voices", "accents", "rj", "stations", "paused", "hosts", "saved", "making", "music_ready", "can_undo")
+DESK_SONG = (*SONG, "saved", "requested", "by", "liked", "band")
+WAITING_SONG = ("id", "title", "url", "genre", "seconds", "gain", "requested", "by")
 WORTH_A_LOOK = {"now", "next", "buffer", "paused", "resumed", "rj", "hosts", "settings", "renamed", "broadcast", "tuned", "liked"}
+WORTH_A_LOOK_TO_FRIENDS = WORTH_A_LOOK | {"making", "saved", "stations", "ready", "heard", "understood"}
 SAFE = {"Content-Security-Policy": "default-src 'self'; connect-src 'self'; img-src 'self' data:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
         "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer", "X-Robots-Tag": "noindex"}
 
@@ -53,11 +74,27 @@ def only(names: tuple[str, ...], thing: dict) -> dict:
     return {k: thing[k] for k in names if k in thing}
 
 
+def crowded(times: deque[float], limit: tuple[float, int]) -> bool:
+    """Count this one, unless there have been enough lately."""
+    now = time.monotonic()
+    while times and now - times[0] > limit[0]:
+        times.popleft()
+    if len(times) >= limit[1]:
+        return True
+    times.append(now)
+    return False
+
+
 class Person:
     def __init__(self, address: str):
         self.id, self.address, self.asked_at, self.messages, self.name = uuid.uuid4().hex, address, float("-inf"), deque(maxlen=MESSAGES[1]), ""
+        self.key, self.full = secrets.token_urlsafe(16), False  # for the shared controls: what they show with every press, and whether they have them
+        self.presses: dict[str, deque[float]] = {}
         self.remote = False  # knows the code that comes with the link for Discord
         self.news: asyncio.Queue = asyncio.Queue(maxsize=20)  # what only they are told
+
+    def too_many(self, what: str, limit: tuple[float, int]) -> bool:
+        return crowded(self.presses.setdefault(what, deque()), limit)
 
     def tell(self, **what) -> None:
         if not self.news.full():
@@ -82,12 +119,15 @@ class OwnServer(uvicorn.Server):
 
 
 class Broadcast:
-    def __init__(self, station: Station, tunnel: Tunnel | None = None):
+    def __init__(self, station: Station, tunnel: Tunnel | None = None, desk: FastAPI | None = None):
+        self.desk = desk  # the owner's own server, which carries out what friends press
+        self._costly: deque[float] = deque()
         self.station, self.tunnel = station, tunnel or Tunnel()
         self.callers = Callers(lambda: station.providers.language)
         self.state, self.address, self.trouble = "off", "", ""  # off, starting or live
         settings = station._remembered()
         self.kind = "together" if settings.get("live_kind") == "together" else "station"
+        self.share = bool(settings.get("share_controls", True))
         self._auto = {"station": bool(settings.get("auto_requests", False)), "together": bool(settings.get("auto_together", True))}  # friends don't need permission
         self._skips: tuple[str, set[str]] = ("", set())     # for which song, and who
         self.people: dict[str, Person] = {}
@@ -112,9 +152,25 @@ class Broadcast:
         self.station._remember(live_kind=kind)
         self._changed()
 
+    def set_share(self, on: bool) -> None:
+        self.share = on
+        self.station._remember(share_controls=on)
+        self._changed()
+
+    @property
+    def shared(self) -> bool:
+        """Whether friends have the controls right now."""
+        return self.share and self.kind == "together" and self.desk is not None
+
+    def did(self, what: str) -> None:
+        """Somebody pressed something that everybody hears: say who."""
+        if what in DID and self.shared and self.people:
+            friend = FRIEND.get()
+            self.station._publish("did", by=friend[1] if friend else "", what=DID[what])
+
     def public(self) -> dict:
         asks, all_of_it = self.callers.waiting, together(self.callers.waiting)
-        return {"state": self.state, "address": self.address, "remote": f"{self.address}/#remote={self._code}" if self.state == "live" else "", "trouble": self.trouble, "auto": self.auto, "kind": self.kind, "listeners": len(self.people), "names": [p.name for p in self.people.values()], "skips": self._votes(),
+        return {"state": self.state, "address": self.address, "remote": f"{self.address}/#remote={self._code}" if self.state == "live" else "", "trouble": self.trouble, "auto": self.auto, "kind": self.kind, "share": self.share, "listeners": len(self.people), "names": [p.name for p in self.people.values()], "skips": self._votes(),
                 "summary": all_of_it.summary() if all_of_it else "", "asks": [{"id": a.id, "text": a.text, "read_as": a.wish.words()} for a in asks]}
 
     def _changed(self) -> None:
@@ -221,17 +277,22 @@ class Broadcast:
 
     # ---- the listeners' side ----
 
-    def _song(self, track: dict) -> dict:
-        self._given.append(track["id"])
-        return only(SONG, track)
+    def _give(self, id_: str) -> None:
+        if id_ in self._given:
+            self._given.remove(id_)  # it counts from now again
+        self._given.append(id_)
+
+    def _song(self, track: dict, names: tuple[str, ...] = SONG) -> dict:
+        self._give(track["id"])
+        return only(names, track)
 
     def _bridge(self, join: dict | None) -> dict | None:
         if join:
-            self._given.append(join["id"])
+            self._give(join["id"])
         return join and only(("id", "url", "seconds"), join)
 
     def _voice(self, voice: dict) -> dict:
-        self._given.append(voice["id"])
+        self._give(voice["id"])
         return only(VOICE, voice)
 
     def _votes(self) -> dict:
@@ -245,7 +306,7 @@ class Broadcast:
             return {}
         waiting = [{"id": t.id, "title": t.title, "genre": t.played_as.genre, "seconds": t.analysis.end, "by": t.by[1] if t.by else "", "mine": bool(person and t.by and t.by[0] == person.id)} for t in self.station.queue]
         song, who = self._skips
-        return {"queue": waiting, "songs": [{"key": song_key(s.file), "title": s.title, "genre": s.genre} for s in self.station.library.everything], "names": [p.name for p in self.people.values()],
+        return {"shared": self.shared, "queue": waiting, "songs": [{"key": song_key(s.file), "title": s.title, "genre": s.genre} for s in self.station.library.everything], "names": [p.name for p in self.people.values()],
                 "you": person.name if person else "", "skips": {**self._votes(), "mine": bool(person and song == self.station.now.track.id and person.id in who)}}
 
     def snapshot(self, person: Person | None = None) -> dict:
@@ -254,19 +315,30 @@ class Broadcast:
         now, after = s["now"], s["next"]
         genres = {g for t in (now["track"], after and after["track"]) if t for g in (t["genre"], *t["blend"])}
         if soon:
-            self._given.append(soon.id)
+            self._give(soon.id)
         return {"kind": "snapshot", "time": s["time"], "paused": s["paused"], "rj": s["rj"], "hosts": [h["name"] for h in s["hosts"]], "listeners": len(self.people), "together": self.kind == "together", **self._shared(person),
                 **({"remote": {"liked": self.station.now.track.liked}} if person and person.remote else {}),
                 "now": {**only(("began", "in_at", "cue", "fade_s"), now), "track": self._song(now["track"]), "join": self._bridge(now["join"])},
                 "next": after and {**only(("change", "at"), after), "track": self._song(after["track"]), "join": self._bridge(after["join"]), "voices": [self._voice(v) for v in after["voices"]]},
                 "soon": soon and {"id": soon.id, "url": f"/audio/{soon.id}"}, "nearest": {g: NEAREST[g] for g in genres if g in NEAREST}}
 
-    def _event(self, event: dict) -> dict | None:
-        names = PASSED_ON.get(event["kind"])
+    def desk_snapshot(self, person: Person) -> dict:
+        """What the owner's page needs to work for a friend. The owner's taste, numbers and link for Discord stay out of it."""
+        s = self.station.snapshot()
+        now, after, queue = s["now"], s["next"], s["queue"]
+        if queue:
+            self._give(queue[0]["id"])
+        return {"kind": "snapshot", **only(DESK, s), "hello": [], "you": person.name, "key": person.key, "names": [p.name for p in self.people.values()],
+                "now": {**only(("began", "in_at", "cue", "fade_s"), now), "track": self._song(now["track"], DESK_SONG), "join": self._bridge(now["join"])},
+                "next": after and {**only(("change", "at"), after), "track": self._song(after["track"], DESK_SONG), "join": self._bridge(after["join"]), "voices": [self._voice(v) for v in after["voices"]]},
+                "queue": [only(WAITING_SONG, t) for t in queue]}
+
+    def _event(self, event: dict, full: bool = False) -> dict | None:
+        names = (TOLD_FRIENDS if full else PASSED_ON).get(event["kind"])
         if names is None:
             return None
         if event["kind"] == "voice":
-            self._given.append(event["id"])
+            self._give(event["id"])
         return {**only(("kind", "time"), event), **only(names, event)}
 
     async def _sound(self, id_: str) -> bytes | None:
@@ -382,19 +454,70 @@ class Broadcast:
         self._changed()
 
     async def _inform(self, person: Person, ws: WebSocket, events: asyncio.Queue) -> None:
-        await ws.send_json(self.snapshot(person))
+        look, worth = (self.desk_snapshot, WORTH_A_LOOK_TO_FRIENDS) if person.full else (self.snapshot, WORTH_A_LOOK)
+        await ws.send_json(look(person))
         while True:
             event = await events.get()
-            if passed := self._event(event):
+            if person.full and not self.shared:
+                await ws.send_json({"kind": "moved"})  # the owner has taken the controls back: there's another page for that
+                return
+            if passed := self._event(event, person.full):
                 await ws.send_json(passed)
-            elif event["kind"] in WORTH_A_LOOK and not any(e["kind"] in WORTH_A_LOOK for e in list(events._queue)):
-                await ws.send_json(self.snapshot(person))
+            if event["kind"] in worth and not any(e["kind"] in worth for e in list(events._queue)):
+                await ws.send_json(look(person))
             if not self.station.is_listening(events):
                 return  # fell too far behind: the page will reconnect
 
     async def _reply(self, person: Person, ws: WebSocket) -> None:
         while True:
             await ws.send_json(await person.news.get())
+
+    async def _pass_on(self, request: Request, what: str) -> Response:
+        """Something a friend pressed on the owner's page. Only what's in SHARED, and only from a page that is connected right now."""
+        def no(status: int, why: str) -> Response:
+            return JSONResponse({"detail": why}, status)
+        writes = request.method == "POST"
+        if not self.shared or not (what.removeprefix("api/") in SHARED if writes else SHARED_READS.fullmatch(what)):
+            return no(404, "not here")
+        if writes and urlparse(request.headers.get("origin") or "").netloc != request.headers.get("host"):
+            return no(403, "not allowed")
+        key = request.headers.get("x-guest") or request.query_params.get("guest") or ""
+        person = next((p for p in self.people.values() if p.full and secrets.compare_digest(p.key.encode(), key.encode())), None)
+        if person is None and (writes or what == "api/download"):
+            return no(401, "One moment, still connecting")
+        name = what.removeprefix("api/")
+        if person and person.too_many("all", PRESSES):
+            return no(429, "That was a lot at once. Give it a few seconds")
+        if name in COSTLY and (person.too_many("ai", ASKS) or crowded(self._costly, ASKS_IN_ALL)):
+            return no(429, "Let the RJ catch up first. Try again in half a minute")
+        if name == "download" and person.too_many("files", FILES_EACH):
+            return no(429, "That was a lot of downloads. Try again in a minute")
+        body, most = bytearray(), BIGGEST_SOUND if name == "listen" else BIGGEST
+        async for piece in request.stream():
+            body += piece
+            if len(body) > most:
+                return no(413, "That was too long")
+        if name == "design" and self._would_replace(bytes(body)):
+            return no(409, "There is a station by that name already, and only the host can change it. Give yours another name")
+        FRIEND.set((person.id, person.name) if person else None)
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=self.desk, raise_app_exceptions=False), base_url="http://127.0.0.1", timeout=None) as desk:
+            kind = {"Content-Type": "application/octet-stream" if name == "listen" else "application/json"} if writes else {}
+            r = await desk.request(request.method, f"/{what}", content=bytes(body), headers=kind, params={"title": request.query_params.get("title", "")[:200]} if name == "download" else None)
+        return Response(r.content, r.status_code, {k: r.headers[k] for k in ("content-type", "content-disposition") if k in r.headers})
+
+    def _would_replace(self, body: bytes) -> bool:
+        try:
+            want = json.loads(body)
+            return bool(want.get("save")) and self.station.stations.get(str(want.get("name"))) is not None
+        except (ValueError, AttributeError, RecursionError):
+            return False  # the owner's server says what's wrong with it
+
+    def _desk_page(self) -> str:
+        """The owner's page, marked as a friend's."""
+        page = (WEB / "index.html").read_text(encoding="utf-8")
+        head = (WEB / "listen.html").read_text(encoding="utf-8")
+        card = "".join(line + "\n" for line in head.splitlines() if 'property="og:' in line)
+        return re.sub(r"<title>[^<]*</title>", lambda _: f"<title>Feedback FM, together</title>\n{card}", page.replace('<body class="app"', '<body class="app friend"'), count=1)
 
     def _make_app(self) -> FastAPI:
         app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
@@ -414,6 +537,13 @@ class Broadcast:
 
         @app.websocket("/ws")
         async def ws(ws: WebSocket):
+            await connected(ws)
+
+        @app.websocket("/friends")
+        async def friends(ws: WebSocket):
+            await connected(ws, full=True)
+
+        async def connected(ws: WebSocket, full: bool = False) -> None:
             origin, address = ws.headers.get("origin"), ws.headers.get("cf-connecting-ip") or (ws.client.host if ws.client else "")
             if origin is None or urlparse(origin).netloc != ws.headers.get("host"):
                 await ws.close(1008)
@@ -423,7 +553,12 @@ class Broadcast:
                 await ws.send_json({"kind": "full"})
                 await ws.close(1013)
                 return
+            if full and not self.shared:
+                await ws.send_json({"kind": "moved"})
+                await ws.close(1000)
+                return
             person = Person(address)
+            person.full = full
             person.name = next(name for n in range(1, MOST + 2) if (name := f"Guest {n}") not in {p.name for p in self.people.values()})
             self.people[person.id] = person
             events = self.station.subscribe()
@@ -445,10 +580,22 @@ class Broadcast:
                 except (RuntimeError, WebSocketDisconnect):
                     pass  # they left first
 
+        @app.api_route("/api/{what:path}", methods=["GET", "POST"])
+        async def pressed(what: str, request: Request):
+            return await self._pass_on(request, f"api/{what}")
+
+        @app.get("/assets/voice/{voice}")
+        async def sample(voice: str, request: Request):
+            return await self._pass_on(request, f"assets/voice/{voice}")
+
         @app.get("/{name:path}")
         async def page(name: str):
-            if name not in FILES:
+            fresh = {"Cache-Control": "no-cache"}
+            if self.shared and name == "":
+                return HTMLResponse(self._desk_page(), headers=fresh)
+            files = FILES | DESK_FILES if self.shared else FILES
+            if name not in files:
                 raise HTTPException(404)
-            return FileResponse(WEB / FILES[name], headers={"Cache-Control": "no-cache"})
+            return FileResponse(WEB / files[name], headers=fresh)
 
         return app

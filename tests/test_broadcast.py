@@ -309,3 +309,119 @@ def test_the_remote_for_discord(tmp_path):
             await live.stop()
             assert live.public()["remote"] == ""
     asyncio.run(go())
+
+
+@contextlib.asynccontextmanager
+async def shared_radio(tmp_path):
+    """With the owner's own server behind it, as in real life."""
+    tunnel = Pretend()
+    app = create_app(Station(Providers(Faulty(MockMusic(), delay_s=60), MockLanguage(), MockSpeech()), folder=tmp_path), object(), tunnel)
+    async with app.router.lifespan_context(app):
+        live = app.state.broadcast
+        live.set_kind("together")
+        await live.go_live()
+        yield app, live, f"127.0.0.1:{tunnel.port}"
+
+
+def friend(host, address="1.1.1.1"):
+    return websockets.connect(f"ws://{host}/friends", origin=f"http://{host}", additional_headers={"CF-Connecting-IP": address}, max_size=None)
+
+
+def test_friends_get_the_owners_page(tmp_path):
+    async def go():
+        async with shared_radio(tmp_path) as (_, live, host), httpx.AsyncClient(base_url=f"http://{host}") as web:
+            page = await web.get("/")
+            assert 'class="app friend"' in page.text and "og:title" in page.text and "app.js" in page.text
+            assert "<script>" not in page.text  # the rules sent along with it don't allow any inside the page
+            for name in module.DESK_FILES:
+                assert (await web.get(f"/{name}")).status_code == 200, name
+            async with friend(host) as a, friend(host, "2.2.2.2") as b:
+                first, other = await until(a, "snapshot"), await until(b, "snapshot")
+                assert first["key"] != other["key"] and other["key"] not in json.dumps(first)
+                assert not {"taste", "metrics", "broadcast", "two_takes"} & set(first) and first["hello"] == []
+                assert not {"source", "other"} & set(first["now"]["track"]) and live._code not in json.dumps(first) and str(tmp_path) not in json.dumps(first)
+                assert (await web.get(first["now"]["track"]["url"])).headers["content-type"] == "audio/mpeg"
+
+                async def press(what, body=None, key=first["key"], origin=f"http://{host}"):
+                    return await web.post(f"/api/{what}", json=body or {}, headers={"X-Guest": key, "Origin": origin})
+                await a.send(json.dumps({"name": "Asha"}))
+                await until(a, "snapshot", you="Asha")
+                assert (await press("pause")).status_code == 200 and live.station.paused
+                assert (await until(b, "did"))["by"] == "Asha"
+                assert (await press("resume", key=other["key"])).status_code == 200 and not live.station.paused
+                title = next(s["title"] for s in first["saved"] if s["title"] != first["now"]["track"]["title"])
+                assert (await press("queue", {"title": title})).status_code == 200 and live.station.queue[0].by[1] == "Asha"
+                assert (await press("say", {"text": "slower please"})).status_code == 200
+                assert (await until(b, "heard"))["by"] == "Asha"
+                assert (await press("like", {"track_id": live.station.now.track.id, "liked": True})).status_code == 200
+                assert (await web.get("/api/kit")).status_code == 200
+                got = await web.get("/api/download", params={"title": title, "guest": first["key"]})
+                assert got.status_code == 200 and "attachment" in got.headers["content-disposition"]
+                assert (await press("tune", {"genre": "nothing like it"})).status_code == 422  # the owner's server checks as always
+
+                for key, origin, status in (("", f"http://{host}", 401), ("wrong", f"http://{host}", 401), (first["key"], "https://evil.example", 403), (first["key"], "", 403)):
+                    assert (await press("next", key=key, origin=origin)).status_code == status
+                assert (await web.get("/api/download", params={"title": title})).status_code == 401
+                assert (await press("say", {"text": "x" * 30_000})).status_code == 413
+                live.station._publish("problem", text="C:/private")
+                live.station._publish("listener", id="h", text="the owner types")
+                seen = await until(b, "listener")
+                assert seen["text"] == "the owner types" and "by" not in seen
+            assert (await press("next")).status_code == 401  # gone, and the key with them
+    asyncio.run(go())
+
+
+def test_what_stays_with_the_owner(tmp_path):
+    async def go():
+        async with shared_radio(tmp_path) as (app, live, host), httpx.AsyncClient(base_url=f"http://{host}") as web, friend(host) as a:
+            me = {"X-Guest": (await until(a, "snapshot"))["key"], "Origin": f"http://{host}"}
+            assert (await web.post("/api/design", json={"name": "Porch", "genre": "jazz", "bpm": 90, "key": "C major", "save": True}, headers=me)).status_code == 200
+            mine = live.station.stations.get("Porch")
+            assert (await web.post("/api/design", json={"name": "porch ", "genre": "metal", "bpm": 150, "key": "C major", "save": True}, headers=me)).status_code == 409
+            assert live.station.stations.get("Porch") == mine
+            owners = {r.path.removeprefix("/api/") for r in app.routes if "POST" in (getattr(r, "methods", None) or ()) and r.path.startswith("/api/")}
+            assert module.SHARED < owners
+            kept = owners - module.SHARED
+            assert {"unsave", "rename", "station/delete", "put-away", "taste/forget", "live", "calibrate", "requests/accept", "requests/auto"} <= kept
+            for what in kept:
+                assert (await web.post(f"/api/{what}", json={"on": False, "name": "Porch", "title": "x"}, headers=me)).status_code == 404, what
+            for path in ("api/state", "api/app", "api/pause", "api/kit/../state", "api/%2e%2e/state", "assets/voice/..%2f..%2f.env", "blind.html", ".env"):
+                assert (await web.get(f"/{path}", headers=me)).status_code in (404, 405), path
+            assert live.state == "live"
+    asyncio.run(go())
+
+
+def test_taking_the_controls_back(tmp_path):
+    async def go():
+        async with shared_radio(tmp_path) as (_, live, host), httpx.AsyncClient(base_url=f"http://{host}") as web, friend(host) as a, join(host) as plain:
+            me = {"X-Guest": (await until(a, "snapshot"))["key"], "Origin": f"http://{host}"}
+            assert (await until(plain, "snapshot"))["shared"]
+            live.set_share(False)
+            await until(a, "moved")
+            assert (await web.post("/api/next", json={}, headers=me)).status_code == 404 and (await web.get("/app.js")).status_code == 404
+            assert "listen.js" in (await web.get("/")).text
+            async with friend(host) as late:
+                await until(late, "moved")
+            live.set_share(True)
+            assert (await until(plain, "snapshot", shared=True))["shared"]
+            live.set_kind("station")
+            assert (await web.post("/api/next", json={}, headers=me)).status_code == 404 and "listen.js" in (await web.get("/")).text
+        assert Broadcast(live.station, Pretend()).share
+    asyncio.run(go())
+
+
+def test_friends_in_a_hurry(tmp_path, monkeypatch):
+    monkeypatch.setattr(module, "ASKS", (60, 2))
+    monkeypatch.setattr(module, "ASKS_IN_ALL", (60, 3))
+    monkeypatch.setattr(module, "PRESSES", (60, 6))
+
+    async def go():
+        async with shared_radio(tmp_path) as (_, _, host), httpx.AsyncClient(base_url=f"http://{host}") as web, friend(host) as a, friend(host, "2.2.2.2") as b:
+            keys = [(await until(x, "snapshot"))["key"] for x in (a, b)]
+
+            async def press(who, what, **body):
+                return (await web.post(f"/api/{what}", json=body, headers={"X-Guest": keys[who], "Origin": f"http://{host}"})).status_code
+            assert [await press(0, "say", text="hello") for _ in range(3)] == [200, 200, 429]
+            assert [await press(1, "say", text="hello") for _ in range(2)] == [200, 429]  # everybody shares the AI's free limit
+            assert [await press(0, "hush") for _ in range(4)] == [200, 200, 200, 429]
+    asyncio.run(go())

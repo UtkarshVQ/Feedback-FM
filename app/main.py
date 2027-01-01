@@ -25,7 +25,7 @@ from .models import MAX_BPM, MIN_BPM, Singer, StatePatch, StationState, StationT
 from .state import MAX_INSTRUMENTS, MAX_MOODS
 from .own import INSTRUMENTS_WE_CAN_ADD, STYLES
 from .places import ASSETS, WEB
-from .station import EVERYTHING, Station
+from .station import EVERYTHING, FRIEND, Station
 from .transitions import LONGEST_FADE_S
 from .tunnel import Tunnel
 
@@ -52,6 +52,7 @@ class Order(BaseModel):
 class GoLive(BaseModel):
     on: bool | None = None
     kind: Literal["station", "together"] | None = None
+    share: bool | None = None
 
 
 class Title(BaseModel):
@@ -169,7 +170,7 @@ def create_app(station: Station | None = None, ears: Ears | None = None, tunnel:
     async def lifespan(app: FastAPI):
         app.state.ears = ears or Ears()
         app.state.station = station or Station(config.load_providers(words=app.state.ears), state=EVERYTHING)
-        app.state.broadcast = Broadcast(app.state.station, tunnel)
+        app.state.broadcast = Broadcast(app.state.station, tunnel, desk=app)
         await app.state.station.start()
         get_ears_ready()
         yield
@@ -192,6 +193,8 @@ def create_app(station: Station | None = None, ears: Ears | None = None, tunnel:
         response = await call_next(request)
         if not request.url.path.startswith("/audio/"):
             response.headers.setdefault("Cache-Control", "no-cache")  # or browsers go on showing the page as it was before an update
+        if request.method == "POST" and response.status_code == 200:
+            app.state.broadcast.did(request.url.path.removeprefix("/api/"))
         return response
 
     def snapshot() -> dict:
@@ -381,7 +384,7 @@ def create_app(station: Station | None = None, ears: Ears | None = None, tunnel:
 
     @app.post("/api/queue")
     async def queue(song: QueueUp):
-        title = app.state.station.queue_up(song.title, song.first)
+        title = app.state.station.queue_up(song.title, song.first, by=FRIEND.get())
         if title is None:
             raise HTTPException(409, "that one is on already, or gone")
         return {"title": title}
@@ -435,6 +438,8 @@ def create_app(station: Station | None = None, ears: Ears | None = None, tunnel:
         """Let others listen through a link, or stop that."""
         if want.kind:
             app.state.broadcast.set_kind(want.kind)
+        if want.share is not None:
+            app.state.broadcast.set_share(want.share)
         if want.on is not None:
             await (app.state.broadcast.go_live() if want.on else app.state.broadcast.stop())
         if want.on and app.state.broadcast.trouble:
