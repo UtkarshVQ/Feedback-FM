@@ -64,7 +64,7 @@ class Room:
         self.asker: discord.Interaction | None = None
         self.last, self._pressed = "", (float("-inf"), "")
         self.alone_since: float | None = None
-        self.closed = False
+        self.closed = self.checked = False
         self._drawing = asyncio.Lock()
 
     @property
@@ -100,6 +100,12 @@ class Room:
             await asyncio.sleep(.1)
         if self.station.paused and self.station.remote:
             await self.station.control("resume")
+
+    def check(self) -> None:
+        """Once, a little after joining: what really goes out. When nobody hears it, the log says where to look."""
+        self.checked = True
+        link = getattr(self.voice, "_connection", None)
+        log.info("Sending sound: loudest %.2f, %s, encrypted for the call: %s", self.mixer.loudest, "paused" if self.station and self.station.paused else "playing", getattr(link, "can_encrypt", "unknown"))
 
     def _ended(self, error: Exception | None) -> None:
         if error:
@@ -347,6 +353,8 @@ class Bot(discord.Client):
     @tasks.loop(seconds=15)
     async def _look_around(self) -> None:
         for room in list(self.rooms.values()):
+            if room.voice and not room.checked and room.mixer.loudest:
+                room.check()
             if room.people or room.voice is None:
                 room.alone_since = None
             elif room.alone_since is None:

@@ -160,3 +160,13 @@ def test_a_song_is_never_endless_and_rubbish_is_refused():
     with pytest.raises((RuntimeError, ValueError)):
         decode(b"<html>not a song</html>")
     assert len(resample(np.zeros(0), 24000)) == 0
+
+
+def test_the_encryption_is_one_discord_py_can_work_with():
+    """Since davey 0.2 the keys have to be put in place by hand. A discord.py that doesn't do that is silent for everybody, without an error."""
+    import inspect
+
+    import davey
+    from discord import gateway, voice_state
+    by_hand = hasattr(davey.DaveSession, "prepare_transition")
+    assert not by_hand or "prepare_transition" in inspect.getsource(gateway) + inspect.getsource(voice_state)

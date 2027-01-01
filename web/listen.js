@@ -56,6 +56,8 @@ function follow() {
 
 const clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 function label(text, quiet) { $("count").lastChild.textContent = text; $("count").classList.toggle("quietly", !!quiet); }
+// Whoever stops it here should see that the others still hear it
+function state(live) { label(snap.paused ? "On a break" : !on && player.ctx ? "Stopped for you only. It plays on for the others" : live, snap.paused || !on && !!player.ctx); }
 async function drawSong() {
   const id = snap.now.track.id;
   if (on && !peaks) { const found = await player.peaks(id, 110).catch(() => null); if (snap.now.track.id === id) peaks = found; }
@@ -79,7 +81,7 @@ function show() {
     peaks = null;
     drawSong();
   }
-  label(snap.paused ? "On a break" : `Live · ${snap.listeners} listening`, snap.paused);
+  state(`Live · ${snap.listeners} listening`);
   const host = document.querySelector(".host");
   for (const mode of ["off", "muted"]) host.classList.toggle(`rj${mode}`, snap.rj === mode);
   if ($("faces").textContent !== snap.hosts.map(n => n[0]).join("")) $("faces").replaceChildren(...snap.hosts.map(n => Object.assign(document.createElement("span"), { className: `face ${n.toLowerCase()}`, textContent: n[0] })));
@@ -102,7 +104,7 @@ function showShared() {
   $("shared").hidden = $("tabs").hidden = $("skip").hidden = $("me").hidden = !together;
   if (!together) { openTab("air"); return; }
   $("count").title = `Here now: ${["the host", ...snap.names].join(", ")}`;
-  label(snap.paused ? "On a break" : `Together · ${snap.listeners + 1} here`, snap.paused);
+  state(`Together · ${snap.listeners + 1} here`);
   $("skip").disabled = snap.skips.mine || snap.paused;
   $("skip").lastChild.textContent = snap.skips.have ? `Skip: ${snap.skips.have} of ${snap.skips.need}` : "Vote to skip";
   const coming = [...(snap.next ? [{ ...snap.next.track, agreed: true }] : []), ...snap.queue], key = JSON.stringify(coming.map(q => [q.id, q.by, q.mine, q.agreed]));
@@ -154,7 +156,7 @@ $("play").onclick = async () => {
   on = !on;
   document.querySelector(".host").classList.remove("off");
   $("playicon").setAttribute("d", on ? STOP : PLAY);
-  $("play").ariaLabel = $("play").title = on ? "Stop" : "Listen";
+  $("play").ariaLabel = $("play").title = on ? "Stop, only for you" : "Listen";
   media.playing(on);
   if (on) {
     if (!player.ctx) await player.switchOn();

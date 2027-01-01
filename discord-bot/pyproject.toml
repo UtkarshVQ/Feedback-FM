@@ -7,6 +7,7 @@ license = "MIT"
 dependencies = [
     "aiohttp>=3.10",
     "discord.py[voice]>=2.7.1",
+    "davey>=0.1.7,<0.2",  # encrypts the voice. discord.py 2.7.1 can't work with 0.2: the bot joins and nobody hears it
     "numpy>=2",
     "soundfile>=0.13",
 ]
