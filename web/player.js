@@ -11,6 +11,8 @@ export class Player {
     this.ctx = null;
     this.audio = new Map();   // id -> promise of decoded audio
     this.voices = new Map();  // id -> song or join that is playing or waiting to
+    this.sounding = new Set(); // every one that has a sound, also those on their way out, so nothing can play on unnoticed
+    this.jumping = null;      // a jump that waits for its song to load
     this.skew = 0;            // station clock minus this browser's clock
     this.paused = false;
     this.lines = [];          // what the RJ still has to say
@@ -18,9 +20,15 @@ export class Player {
     this.silenced = new Set();
     this.speaking = null;
     this.onspeak = () => {};
+    this.onelsewhere = () => {};
+    // The same radio open in two tabs would be heard twice, a moment apart. The last one switched on plays
+    this.tabs = "BroadcastChannel" in globalThis ? new BroadcastChannel("feedback-fm") : null;
+    if (this.tabs) this.tabs.onmessage = () => this.onelsewhere();
   }
 
   switchOn() {
+    this.tabs?.postMessage("on");
+    if (this.ctx) return Promise.all([this.paused ? null : this.ctx.resume(), this.booth.resume()]);
     // Room to breathe, so the music doesn't stutter while the computer is busy making the next song
     this.ctx = new AudioContext({ sampleRate: 48000, latencyHint: .15 });
     this.duck = new GainNode(this.ctx, { gain: 1 });
@@ -117,7 +125,8 @@ export class Player {
     level.gain.setValueCurveAtTime(curve(true).map(x => x * gain), when, fadeIn);
     source.start(when, offset);
     const voice = { source, level, gain, when, offset, full: when + fadeIn };
-    source.onended = () => { level.disconnect(); if (this.voices.get(id) === voice) { this.voices.delete(id); } };
+    this.sounding.add(voice);
+    source.onended = () => { level.disconnect(); this.sounding.delete(voice); if (this.voices.get(id) === voice) this.voices.delete(id); };
     return voice;
   }
 
@@ -136,13 +145,19 @@ export class Player {
   }
 
   // Tune in to whatever is on now, part-way through if need be
-  async play({ track, began, in_at, join, fade_s }) {
-    if (this.voices.has(track.id)) return;
+  async play(now) {
     const jumps = this.jumps;
-    this.voices.set(track.id, {});
+    while (this.jumping) await this.jumping.catch(() => {});  // it is starting this song already
+    if (jumps === this.jumps) return this.#tuneIn(now);
+  }
+
+  async #tuneIn({ track, began, in_at, join, fade_s }) {
+    if (this.voices.has(track.id)) return;
+    const mine = {};  // the place kept for it. If that's gone, or somebody else's, it is no longer wanted
+    this.voices.set(track.id, mine);
     try {
       const [song, bridge] = await Promise.all([this.load(track), join && this.load(join).catch(() => null)]);
-      if (!this.voices.has(track.id) || jumps !== this.jumps) return;  // no longer wanted
+      if (this.voices.get(track.id) !== mine) return;
       let when = this.#at(began);
       if (bridge && when > this.ctx.currentTime + 0.3) {
         const v = this.#start(join.id, bridge, 1, when - bridge.duration, 0, JOIN_S);
@@ -150,11 +165,16 @@ export class Player {
       }
       const voice = this.#start(track.id, song, track.gain, when, in_at, bridge ? JOIN_S : fade_s);
       voice ? this.voices.set(track.id, voice) : this.voices.delete(track.id);
-    } catch (e) { this.voices.delete(track.id); throw e; }
+    } catch (e) { if (this.voices.get(track.id) === mine) this.voices.delete(track.id); throw e; }
   }
 
   // The listener skipped or moved within the song: everything else stops
   async jump(now) {
+    const going = this.jumping = this.#jumpTo(now);
+    try { return await going; } finally { if (this.jumping === going) this.jumping = null; }
+  }
+
+  async #jumpTo(now) {
     const mine = this.jumps = (this.jumps ?? 0) + 1;
     clearTimeout(this.linkTimer);
     this.lines = this.lines.filter(l => !l.link);
@@ -162,19 +182,19 @@ export class Player {
     await this.load(now.track).catch(() => {});  // the old song plays until the new one can
     if (mine !== this.jumps) return;
     const start = Math.max(this.#at(now.began), this.ctx.currentTime + 0.03);
-    for (const voice of this.voices.values()) if (voice.source) this.#end(voice, start, now.fade_s);
+    for (const voice of this.sounding) this.#end(voice, start, now.fade_s);
     this.voices.clear();
-    return this.play({ ...now, join: null });
+    return this.#tuneIn({ ...now, join: null });
   }
 
   // Leave `old` at exactly change.out_at, play the join, and carry on with the next song
   async change(old, { track, change, at, join, voices }) {
     if (this.voices.has(track.id)) return;
-    const jumps = this.jumps;
-    this.voices.set(track.id, {});
+    const mine = {};
+    this.voices.set(track.id, mine);
     try {
       const [song, bridge] = await Promise.all([this.load(track), join && this.load(join).catch(() => null)]);
-      if (!this.voices.has(track.id) || jumps !== this.jumps) return;  // no longer wanted
+      if (this.voices.get(track.id) !== mine) return;  // no longer wanted
       const playing = this.voices.get(old.id);
       let when = this.#at(at);
       if (playing?.source) {  // count from the song itself: far more exact than two computers' clocks
@@ -192,11 +212,12 @@ export class Player {
         if (playing?.source) this.#end(playing, when, change.fade_s);
         this.voices.set(track.id, this.#start(track.id, song, track.gain, when, change.in_at, change.fade_s) ?? {});
       }
-    } catch (e) { this.voices.delete(track.id); throw e; }
+    } catch (e) { if (this.voices.get(track.id) === mine) this.voices.delete(track.id); throw e; }
   }
 
   // After a lost connection: stop anything the station is no longer playing
   keepOnly(ids) {
+    if (this.jumping) return;  // the old song plays until the new one can, and the jump ends it
     for (const [id, voice] of this.voices) {
       if (ids.includes(id) || voice.leaving) continue;
       if (voice.source) this.#end(voice, 0, 0.5);
@@ -204,11 +225,19 @@ export class Player {
     }
   }
 
+  // Nothing at all, also of what was already agreed
+  stop() {
+    this.jumps = (this.jumps ?? 0) + 1;
+    this.jumping = null;
+    if (!this.ctx) return;
+    this.hush();
+    for (const voice of this.sounding) this.#end(voice, 0, .3);
+    this.voices.clear();
+  }
+
   // Off to another station: nothing of this one is wanted any more
   leave() {
-    this.jumps = (this.jumps ?? 0) + 1;
-    if (this.ctx) this.hush();
-    this.keepOnly([]);
+    this.stop();
     this.audio.clear();
     this.setPaused(false);
   }

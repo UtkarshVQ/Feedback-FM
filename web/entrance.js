@@ -4,7 +4,7 @@
 {
   const body = document.body, logo = document.querySelector("header h1"), born = performance.now();
   const PIECES = "body > header > :not(h1), #stage, .chat, main > .card, main > section[data-for] > :not(.doors, .steps), .doors > *, .steps > *, #player, #tabs";
-  const EASE = "cubic-bezier(.22, .9, .24, 1)", LEAST_MS = 650, LONGEST_MS = 6000, WIDE = 440;
+  const EASE = "cubic-bezier(.22, .9, .24, 1)", LEAST_MS = 650, LONGEST_MS = 6000, AGAIN_MS = 1200, WIDE = 440;
   const still = matchMedia("(prefers-reduced-motion: reduce)").matches, opening = location.hash === "#opening", first = !sessionStorage.entered;
   let middle = false, hold, turn = 0, calming = false;
 
@@ -73,7 +73,7 @@
   sessionStorage.entered = "yes";
   if (!still) {
     body.classList.add("loading");
-    hold = setTimeout(arrive, LONGEST_MS);
+    hold = setTimeout(arrive, first || opening ? LONGEST_MS : AGAIN_MS);  // loaded again there is no logo in the middle, only an empty page
     if (first || opening) {
       move(true, undefined, false);
       if (!opening) logo.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 400 });

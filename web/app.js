@@ -3,6 +3,7 @@ import * as aside from "./aside.js";
 import { nameOf, tint, wear } from "./colours.js";
 import * as design from "./design.js";
 import { dragging as sorting, grip, sortable } from "./drag.js";
+import { flowing, setFlowing } from "./flow.js";
 import * as guest from "./guest.js";
 import * as live from "./live.js";
 import * as echo from "./echo.js";
@@ -32,8 +33,8 @@ function connect() {
 
 const events = {
   snapshot: e => { snap = e; if (friend) guest.show(e); follow(); show(); inApp.finally(entrance.arrive); },
-  voice: e => { if (!e.quick) answered(); player.say(e); },
-  speech: e => { answered(); player.speech(e); },
+  voice: e => { if (!e.quick) answered(); if (on) player.say(e); },
+  speech: e => { answered(); if (on) player.speech(e); },
   speech_end: e => player.speechEnd(e.id),
   caption: e => spoken(e),
   hush: () => { player.hush(); if (waiting) player.setThinking(answersAloud()); },
@@ -72,7 +73,7 @@ function follow() {
   const plan = next ? `${next.track.id} ${now.cue}` : "";
   if (next && agreed !== plan) {
     agreed = plan;
-    ready.then(() => player.change(now.track, next)).catch(problem);
+    ready.then(() => cue === now.cue && player.change(now.track, next)).catch(problem);  // unless they have skipped since
   }
   ready.then(drawSong).catch(problem);
   const upcoming = snap.queue[0];
@@ -87,6 +88,19 @@ function problem(e) { toast(e.message); agreed = ""; }
 const clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 const make = (tag, props = {}, ...children) => { const e = Object.assign(document.createElement(tag), props); e.append(...children); return e; };
 const drawn = {};
+const calm = matchMedia("(prefers-reduced-motion: reduce)");
+const EASE = "cubic-bezier(.22, .9, .24, 1)";
+// A new song's name comes in from the side the music is going to
+const rollIn = (...parts) => calm.matches || parts.forEach((e, i) => e.animate([{ opacity: 0, translate: "14px 0" }, { opacity: 1, translate: "0 0" }], { duration: 420, delay: i * 70, easing: EASE, fill: "backwards" }));
+// Songs that move up or down in the list glide to their new place
+const places = () => new Map([...$("queue").children].filter(li => li.dataset.key).map(li => [li.dataset.key, li.offsetTop]));
+function glide(before) {
+  if (calm.matches) return;
+  for (const li of $("queue").children) {
+    const moved = (before.get(li.dataset.key) ?? li.offsetTop) - li.offsetTop;
+    if (moved) li.animate([{ translate: `0 ${moved}px` }, { translate: "0 0" }], { duration: 420, easing: EASE });
+  }
+}
 // Redraw a part only when what it shows has changed, so nothing moves under the pointer
 function redraw(id, key, build) {
   key = JSON.stringify(key);
@@ -102,6 +116,7 @@ const CROSS = "M6.4 5 5 6.4 10.6 12 5 17.6 6.4 19 12 13.4 17.6 19 19 17.6 13.4 1
 function show() {
   const t = snap.now.track, s = snap.state;
   if (drawn.title !== t.id) {
+    if (drawn.title) rollIn($("title"), $("about"));
     drawn.title = t.id;
     $("title").textContent = t.title;
     document.title = `${t.title} · Feedback FM`;
@@ -219,7 +234,7 @@ function sample(id) { demo.src = `/assets/voice/${id}`; demo.volume = volume(); 
 const known = new Set();  // songs already on the list, so only new ones slide in
 function showQueue() {
   if (sorting()) return;  // not under their finger
-  const coming = [...(snap.next ? [{ ...snap.next.track, agreed: true }] : []), ...snap.queue];
+  const before = places(), coming = [...(snap.next ? [{ ...snap.next.track, agreed: true }] : []), ...snap.queue];
   redraw("queue", [coming.map(q => [q.id, q.title, q.requested, q.by, q.agreed]), snap.making], () => {
     const rows = coming.map(q => row(q, make("li", { className: known.has(q.id) ? "" : "fresh" }, ...(q.agreed ? [] : [grip(q.title)]), q.agreed ? tint(make("i", { className: "swatch" }), q.genre) : cover(q),
       make("p", {}, q.title, make("br"), make("small", { textContent: `${clock(q.seconds)} · ${q.agreed ? "Up next" : !q.requested ? nameOf(q.genre) : signature(q.by) ? `Added by ${q.by || "the host"}` : "You added this"}` })),
@@ -228,6 +243,7 @@ function showQueue() {
     if (snap.making) rows.push(make("li", { className: "making" }, make("i", { className: "swatch" }), make("p", {}, snap.making, make("br"), make("small", { textContent: "Being made" }))));
     return rows.length ? rows : [make("li", { className: "making dim" }, make("p", { textContent: "Writing the next one" }))];
   });
+  glide(before);
   $("clearqueue").hidden = !snap.queue.some(q => q.requested) || document.body.classList.contains("demo");
   $("savedcount").textContent = snap.saved.length || "";
   const find = $("findsaved").value.trim().toLowerCase(), kept = snap.saved.filter(x => !find || `${x.title} ${nameOf(x.genre)}`.toLowerCase().includes(find));
@@ -246,7 +262,7 @@ function showQueue() {
 }
 
 $("findsaved").oninput = showQueue;
-const row = (q, li) => { if (!q.agreed) li.dataset.id = q.id; return li; };
+const row = (q, li) => { li.dataset.key = q.id; if (!q.agreed) li.dataset.id = q.id; return li; };
 const add = (title, first = false) => post("/api/queue", { title, first }).then(() => toast(first ? `${title} plays next` : `${title} is in the queue`), oops);
 sortable($("queue"), async (ids, focus) => {
   if (ids) await post("/api/order", { ids }).catch(oops);
@@ -431,10 +447,14 @@ addEventListener("blur", () => stopTalking());
 
 // ---- the buttons ----
 
+const offHere = () => { player.stop(); player.setVolume(0); on = false; showPlay(); };
+player.onelsewhere = () => { if (on) { offHere(); toast("Playing in your other tab now"); } };
+
 // Browsers only allow sound after a click, so the first press of any of these switches the radio on
 async function switchOn() {
   if (on) return false;
   on = true;
+  agreed = "";
   document.querySelector(".host").classList.remove("off");
   await player.switchOn();
   player.setVolume(volume());
@@ -475,6 +495,9 @@ function dress(look = localStorage.look ?? "dark") {
 daylight.onchange = () => dress();
 document.querySelectorAll("button[data-look]").forEach(b => { b.onclick = () => dress(b.dataset.look); });
 dress();
+
+$("flowing").checked = flowing();
+$("flowing").onchange = e => setFlowing(e.target.checked);
 
 $("begin").onclick = e => { e.stopPropagation(); $("play").click(); };
 echo.start(player);
@@ -527,7 +550,7 @@ document.querySelectorAll("[data-rj]").forEach(b => { b.onclick = () => post("/a
 document.querySelectorAll("button[data-host]").forEach(b => { b.onclick = () => post("/api/hosts", { names: b.dataset.host === "both" ? ["rakim", "luna"] : [b.dataset.host] }).catch(oops); });
 
 // In the app there is a way back to its first page. The station waits, unless people are listening along
-if (friend) guest.setUp({ send: what => { if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(what)); }, quiet: () => { player.setVolume(0); on = false; showPlay(); player.keepOnly([]); } });
+if (friend) guest.setUp({ send: what => { if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(what)); }, quiet: offHere });
 const inApp = friend ? Promise.resolve() : fetch("/api/app").then(r => r.ok ? r.json() : {}).then(({ home }) => {
   if (!home) return;
   $("home").hidden = false;

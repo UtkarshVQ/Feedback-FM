@@ -70,7 +70,7 @@ function follow() {
   if (!jumped) player.keepOnly(ids);
   player.setPaused(snap.paused);
   const ready = jumped ? player.jump(now) : player.play(now), plan = next ? `${next.track.id} ${now.cue}` : "";
-  if (next && agreed !== plan) { agreed = plan; ready.then(() => player.change(now.track, next)).catch(() => { agreed = ""; }); }
+  if (next && agreed !== plan) { agreed = plan; ready.then(() => cue === now.cue && player.change(now.track, next)).catch(() => { agreed = ""; }); }
   ready.then(drawSong).catch(() => {});
   if (soon) player.load(soon).catch(() => {});  // a head start: their connection may be slow
   player.forgetExcept([...ids, soon?.id]);
@@ -182,14 +182,15 @@ $("play").onclick = async () => {
   $("play").ariaLabel = $("play").title = on ? "Stop, only for you" : "Listen";
   media.playing(on);
   if (on) {
-    if (!player.ctx) await player.switchOn();
+    await player.switchOn();
     player.setVolume(volume());
     agreed = "";
     follow();
-  } else { player.hush(); player.setVolume(0); player.keepOnly([]); }
+  } else { player.stop(); player.setVolume(0); }
   if (snap) show();
   turning = false;
 };
+player.onelsewhere = () => on && $("play").click();
 $("begin").onclick = e => { e.stopPropagation(); $("play").click(); };
 media.setUp({ play: () => on || $("play").click(), pause: () => on && $("play").click(), stop: () => on && $("play").click() });
 setUpVolume(v => { if (on) player.setVolume(v); });

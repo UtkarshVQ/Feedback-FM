@@ -179,6 +179,7 @@
   <h3>Settings</h3>
   <h4 class="first">Look</h4>
   <div class="switch" role="radiogroup" aria-label="Look"><button role="radio" data-look="dark">Dark</button><button role="radio" data-look="light">Light</button><button role="radio" data-look="auto" title="The same as this device">Auto</button></div>
+  <label class="check"><input id="flowing" type="checkbox"> Moving background</label>
   <div id="levelslot"></div>
   <button id="howtoo" popovertarget="guide">How this works</button>
   <div id="insides" class="hostonly">
@@ -230,6 +231,7 @@
 
 <dialog id="naming" aria-labelledby="namehead"><form method="dialog"><h3 id="namehead">What should we call you?</h3><p class="dim">The others see this next to what you do.</p><input id="name" maxlength="20" autocomplete="nickname" aria-label="Your name"><p id="nameno" class="dim" role="status"></p><footer><button value="no" type="button" id="later">Not now</button><button class="primary">That's me</button></footer></form></dialog>
 <div id="toast" role="status"></div>
+<script type="module" src="flow.js"></script>
 <script type="module" src="app.js"></script>
 </body>
 </html>
