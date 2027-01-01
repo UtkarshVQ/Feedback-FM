@@ -13,3 +13,4 @@ directory/site/
 directory/owner.key
 .wrangler/
 node_modules/
+installers/
