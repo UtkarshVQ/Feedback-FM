@@ -20,7 +20,7 @@ MOST_BYTES, MOST_MESSAGE = 60_000_000, 2_000_000
 ID = re.compile(r"[\w.-]{1,120}")
 AGREE_S = 1.5      # further than this from the station, and the music moves to where it should be
 PATIENCE_S = 180   # for a station that went quiet
-ANSWER_S = 20
+ANSWER_S, REPLY_S = 20, 60  # the RJ thinks first, and may have somebody else to answer
 LATER = ("coming", "playing", "no", "name")  # what became of a request, some time after it was sent
 
 
@@ -36,6 +36,14 @@ def number(raw: object, least: float, most: float) -> float:
     if isinstance(raw, bool) or not isinstance(raw, (int, float)) or not math.isfinite(raw):
         raise ValueError("not a number")
     return min(most, max(least, float(raw)))
+
+
+def reply(m: dict) -> dict:
+    """What the RJ said, what changed, and when it will be heard."""
+    lines = [(text(x.get("host"), 30), text(x.get("text"), 500)) for x in (m.get("lines") or [])[:4] if isinstance(x, dict)]
+    arrives = m["arrives"] if isinstance(m.get("arrives"), dict) else {}
+    return {"lines": [x for x in lines if x[1]], "changes": [c for x in (m.get("changes") or [])[:8] if (c := text(x, 150))], "notes": [c for x in (m.get("notes") or [])[:4] if (c := text(x, 200))],
+            "when": "" if not arrives else "from the next song" if arrives.get("after_this") is True else f"in about {round(number(arrives.get('in_s') or 0, 0, 3600))}s"}
 
 
 def name(raw: object) -> str:
@@ -68,6 +76,7 @@ class Station:
     def __init__(self, address: str, mixer: Mixer, code: str = ""):
         self.address, self.mixer, self._code = address, mixer, code
         self.remote = False              # the host let us use the controls
+        self.talks = False               # and talk to the RJ. Radios from before 1.3 only take requests
         self.liked: bool | None = None   # the thumb this song has
         self.song: Song | None = None
         self.coming: Song | None = None
@@ -180,7 +189,7 @@ class Station:
                 self._streams.clear()
                 self.mixer.hush()
             elif kind == "ask":
-                self._told({"state": text(m.get("state"), 20), "words": text(m.get("words")), "seconds": m.get("seconds") if isinstance(m.get("seconds"), int) else 0})
+                self._told({"state": text(m.get("state"), 20), "words": text(m.get("words")), "seconds": m.get("seconds") if isinstance(m.get("seconds"), int) else 0, **(reply(m) if m.get("state") == "said" else {})})
             elif kind == "full":
                 raise NotThere("That station has a full house. Try again later.")
             return True
@@ -201,7 +210,7 @@ class Station:
         remote = m.get("remote") if isinstance(m.get("remote"), dict) else None
         liked = remote["liked"] if remote and isinstance(remote.get("liked"), bool) else None
         before = (self.song and self.song.id, self.coming and self.coming.id, self.paused, self.remote, self.liked)
-        self.remote, self.liked = remote is not None, liked
+        self.remote, self.liked, self.talks = remote is not None, liked, bool(remote and remote.get("talk") is True)
         self.song, self.coming, self.paused, self._frozen = song, coming, bool(m["paused"]), number(m["time"], 0, 1e11)
         self.hosts = [text(h, 30) for h in m.get("hosts") or []][:2] if m.get("rj") != "off" else []
         self.listeners, self.together = int(number(m.get("listeners", 0), 0, 999)), m.get("together") is True
@@ -357,7 +366,7 @@ class Station:
         else:
             self.on_news(news)
 
-    async def _send(self, what: dict) -> dict:
+    async def _send(self, what: dict, patience: float = ANSWER_S) -> dict:
         """Send it, and wait for what the station has to say about it."""
         async with self._asking:
             if self._ws is None or self._ws.closed:
@@ -365,7 +374,7 @@ class Station:
             self._answer = asyncio.get_running_loop().create_future()
             try:
                 await self._ws.send_str(json.dumps(what))
-                return await asyncio.wait_for(self._answer, ANSWER_S)
+                return await asyncio.wait_for(self._answer, patience)
             except (TimeoutError, aiohttp.ClientError, OSError):
                 raise NotThere("The station didn't answer. Try again in a bit.") from None
             finally:
@@ -373,6 +382,10 @@ class Station:
 
     async def ask(self, wish: str) -> dict:
         return await self._send({"ask": wish[:140]})
+
+    async def say(self, words: str, by: str) -> dict:
+        """To the RJ, as if it were typed on the host's own page."""
+        return await self._send({"say": words[:500], "by": by[:40]}, REPLY_S)
 
     async def add(self, key: str) -> dict:
         return await self._send({"add": key})

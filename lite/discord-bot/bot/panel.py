@@ -56,14 +56,14 @@ def card(station: Station, at: float | None = None, held: bool = False, last: st
         e.add_field(name="On air", value=plain(" and ".join(station.hosts)))
     if station.paused:
         e.add_field(name="Why it's quiet", value="The host's radio is paused, and that pauses it here too." + (" Press play to go on." if station.remote else ""), inline=False)
-    e.set_footer(text=last or "Ask for something with Request, or /request")
+    e.set_footer(text=last or ("Talk to the RJ with the button, or /request" if station.talks else "Ask for something with Request, or /request"))
     return e
 
 
 class Panel(discord.ui.View):
     """The buttons. They keep their names, so the ones under an old message still work after the bot was away."""
 
-    def __init__(self, press, icons: dict[str, discord.Emoji], paused: bool = False, liked: bool | None = None):
+    def __init__(self, press, icons: dict[str, discord.Emoji], paused: bool = False, liked: bool | None = None, talks: bool = False):
         super().__init__(timeout=None)
         grey, S = discord.ButtonStyle.secondary, discord.ButtonStyle
 
@@ -80,16 +80,19 @@ class Panel(discord.ui.View):
         add("stop", icon="fm_stop")
         add("dislike", S.danger if liked is False else grey, 1, "fm_dislike")
         add("like", S.success if liked else grey, 1, "fm_like")
-        add("request", row=1, label="Request")
+        add("request", row=1, label="Talk to the RJ" if talks else "Request")
         add("lyrics", row=1, label="Lyrics")
 
 
-class Ask(discord.ui.Modal, title="Ask the station for something"):
-    what = discord.ui.TextInput(label="What would you like to hear?", placeholder="jazz, slower, more sax, a song about the sea", min_length=2, max_length=140)
+class Ask(discord.ui.Modal):
+    """With the host's link for Discord it's the same box as on their page. With an ordinary one, a request for the host to pick from."""
 
-    def __init__(self, send):
-        super().__init__()
+    def __init__(self, send, talks: bool = False):
+        super().__init__(title="Talk to the RJ" if talks else "Ask the station for something")
         self._send = send
+        self.what = discord.ui.TextInput(label="Ask for anything" if talks else "What would you like to hear?", min_length=2, max_length=500 if talks else 140, style=discord.TextStyle.paragraph if talks else discord.TextStyle.short,
+                                         placeholder="Slower, more sax, English lyrics from now on, a song about my cat" if talks else "jazz, slower, more sax, a song about the sea")
+        self.add_item(self.what)
 
     async def on_submit(self, i: discord.Interaction) -> None:
         await self._send(i, str(self.what))

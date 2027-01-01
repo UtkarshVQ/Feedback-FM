@@ -32,7 +32,7 @@ from typing import Literal
 
 import soundfile as sf
 
-from . import blend, config, hosts
+from . import blend, config, hosts, languages
 from .analysis import LyricLine, SongAnalysis, analyse, lost_words
 from .arrange import allowed, arrange, names_in, settle_genre, vary
 from .artists import without_artists
@@ -240,7 +240,7 @@ class Metrics:
 
 def sound_of(state: StationState) -> tuple:
     """Two stations with the same sound can share songs. Topics are not part of it."""
-    return (state.genre, state.bpm, state.key, state.moods, state.instruments, state.exclusions, state.station_type, state.clean_mode, state.sound, state.lead, state.singer, state.blend, state.balance)
+    return (state.genre, state.bpm, state.key, state.moods, state.instruments, state.exclusions, state.station_type, state.clean_mode, state.sound, state.lead, state.singer, state.blend, state.balance, state.language if state.has_vocals else "")
 
 
 def _manner(state: StationState) -> tuple[bool, bool]:
@@ -546,13 +546,21 @@ class Station:
     async def _keep_promise(self, a: Answer, heard_at: float) -> None:
         """Now and then the live voice says it will change something and forgets to. Work out what it meant, and do it."""
         said = " ".join(x.text for x in a.lines)
-        if a.acted or a.changes or not a.text or not promised(said):
+        if a.acted or a.changes or not a.text:
+            return
+        language = languages.asked_for(a.text, self.state.language)
+        if language is not None and language != self.state.language:
+            return self._put_right(a, Interpretation(patch=StatePatch(language=language)), heard_at)
+        if not promised(said):
             return
         try:
             meaning = await self.providers.language.interpret(f"{a.text}\n(You have already answered them: {json.dumps(said)}. Fill in the changes that answer promised.)", self.state, self.context())
         except ProviderError as e:
             return self._failed("language", e)
         meaning.action, meaning.replies = None, []  # only the sound: nothing sudden after the fact
+        self._put_right(a, meaning, heard_at)
+
+    def _put_right(self, a: Answer, meaning: Interpretation, heard_at: float) -> None:
         a.changes, a.notes, _ = self._act_on(meaning, a.text)
         if a.changes:
             a.arrives = self._arrival()
@@ -640,6 +648,8 @@ class Station:
             spoken, certain = self._do(meaning.action, meaning.target)
             if meaning.replies and certain:  # the AI already has something better to say
                 spoken = None
+        if meaning.patch.language is None and not meaning.action:  # the AI says "English, got it" and now and then leaves the form empty
+            meaning.patch.language = languages.asked_for(text, before.language)
         new, changes = apply_patch(self.state, self._safe(meaning, notes))
         if meaning.action == "station" and new != before:
             self._switch_to(new, remember=False)  # tuning in was one step already
@@ -684,7 +694,7 @@ class Station:
             meaning.patch.genre = None
         if meaning.source == "rules" and not re.search(r"(?i)energetic|more energy", text):  # "the same energy" isn't a wish for more of it
             meaning.patch.add_moods = [m for m in meaning.patch.add_moods if m != "energetic"]
-        self._switch_to(track.played_as.model_copy(update={"revision": old.revision + 1, "topics": old.topics, "lyric_style": old.lyric_style, "clean_mode": old.clean_mode, "name": "",
+        self._switch_to(track.played_as.model_copy(update={"revision": old.revision + 1, "topics": old.topics, "lyric_style": old.lyric_style, "language": old.language, "clean_mode": old.clean_mode, "name": "",
                                                            "exclusions": tuple(dict.fromkeys([*old.exclusions, *track.played_as.exclusions]))}))
         self._same = (track.played_as, track.arrangement) if track.arrangement else None
         return title
@@ -716,7 +726,7 @@ class Station:
         return StationState(revision=self.state.revision + 1, genre=genre if genre and fine(genre) else self.state.genre, bpm=want.bpm, key=want.key,
                             moods=tidied(want.moods, MAX_MOODS), instruments=instruments, exclusions=banned, station_type=want.station_type,
                             topics=tidied(want.topics, MAX_TOPICS, 80), clean_mode=clean, sound=sound if fine(sound) else "",
-                            lyric_style=tidied(want.lyric_style, MAX_LYRIC_STYLE, 80), lead=want.lead if want.lead in instruments else "", singer=want.singer,
+                            lyric_style=tidied(want.lyric_style, MAX_LYRIC_STYLE, 80), language=languages.named(want.language), lead=want.lead if want.lead in instruments else "", singer=want.singer,
                             blend=want.blend if want.blend == blend.genres(dict(want.blend)) and len(want.blend) > 1 and want.blend[0][0] == genre else (),
                             balance=want.balance if want.balance == blend.instruments(dict(want.balance)) and {i for i, _ in want.balance} <= set(instruments) else (),
                             name=name if fine(name) else ""), notes
@@ -815,7 +825,7 @@ class Station:
         if action == "more_like_this":
             liked = self.now.track.played_as
             self._switch_to(liked.model_copy(update={"revision": self.state.revision + 1, "topics": self.state.topics,
-                                                     "clean_mode": self.state.clean_mode, "lyric_style": self.state.lyric_style}))
+                                                     "clean_mode": self.state.clean_mode, "lyric_style": self.state.lyric_style, "language": self.state.language}))
             self._hold = HOLD_AFTER_LIKE
             self._stay_close()
             self.leave_now = False
@@ -1480,6 +1490,8 @@ class Station:
             problem = e
         if self.providers.language.name != "rules":
             self._failed("language", problem)
+        if state.language and self.providers.language.name != "rules":  # everything in stock is in English
+            return None
         spare = None if state.topics else self.book.spare(*_manner(state))
         try:
             while not spare:
@@ -1500,7 +1512,7 @@ class Station:
 
     async def _write_spare(self) -> None:
         """One each time, so that the songs themselves always come first."""
-        state = settle_genre(self.state, self.taste, self.rng, self._recent_genres).model_copy(update={"topics": (), "lyric_style": (), "clean_mode": True})
+        state = settle_genre(self.state, self.taste, self.rng, self._recent_genres).model_copy(update={"topics": (), "lyric_style": (), "language": "", "clean_mode": True})
         try:
             words = await self.providers.language.write_lyrics(state, config.SONG_S[1], self.rng.randrange(2**31), tuple(self.book.titles()))
             self.book.put_by(words, *_manner(state))

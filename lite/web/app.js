@@ -1,4 +1,5 @@
 import * as ask from "./ask.js";
+import * as aside from "./aside.js";
 import { nameOf, tint, wear } from "./colours.js";
 import * as design from "./design.js";
 import { dragging as sorting, grip, sortable } from "./drag.js";
@@ -34,18 +35,17 @@ const events = {
   voice: e => { if (!e.quick) answered(); player.say(e); },
   speech: e => { answered(); player.speech(e); },
   speech_end: e => player.speechEnd(e.id),
-  caption: e => { captions.set(e.id, e.text); if (player.speaking?.id === e.id || !on) speaking(e.host, e.text); },
+  caption: e => spoken(e),
   hush: () => { player.hush(); if (waiting) player.setThinking(answersAloud()); },
   paused: () => player.setPaused(true),
   resumed: () => player.setPaused(false),
   listener: e => entry(e),
   understood: e => entry(e),
   tuned: e => entry({ id: e.time, text: "", ...e }),
-  heard: e => { answered(); entry(e); if (!on) speaking(e.lines.at(-1)?.host, said(e.lines)); },
+  heard: e => { answered(); entry(e); },
   saved: e => toast(`Saved ${e.title}`),
   liked: e => { if (e.liked !== null) toast(e.liked ? `Noted. More like ${e.title} will turn up` : `Noted. Less like ${e.title} from now on`); },
   renamed: e => toast(`Renamed to ${e.title}`),
-  ready: e => { if (snap?.rj !== "off" && !player.speaking) speaking(snap.hosts[0].name, `${e.title} is ready. It's on after this one, or press play if you can't wait.`); },
   rj: e => { if (e.mode !== "on") player.hush(); },
   did: e => { if (e.by !== me()) toast(`${e.by || "The host"} ${e.what}`); },
   // For friends only
@@ -195,7 +195,6 @@ function showHosts() {
   $("cast").classList.toggle("quietly", snap.rj !== "on");
   $("rjnote").textContent = { on: "Talks between songs and answers out loud.", muted: "Answers in writing. Nobody talks over the music.", off: "Nobody answers. Ask for something and the station just changes." }[snap.rj] + (snap.gemini === false ? ` ${NO_KEY}` : "");
   redraw("faces", names, () => names.map(n => make("span", { className: `face ${n.toLowerCase()}`, textContent: n[0] })));
-  if (!player.speaking) $("who").textContent = names.join(" and ");
   const chosen = names.length > 1 ? "both" : names[0].toLowerCase();
   document.querySelectorAll("button[data-host]").forEach(b => { b.ariaChecked = b.dataset.host === chosen; });
   $("whotitle").hidden = document.querySelector("#hosts .switch[aria-label=\"Who's on air\"]").hidden = snap.rj === "off";
@@ -287,6 +286,7 @@ function showStation(s) {
   if (s.instruments.length) list.push(`Playing: ${s.instruments.join(", ")}`);
   if (s.lead) list.push(`In front: ${s.lead}`);
   if (s.singer !== "any" && s.station_type !== "instrumental") list.push(`Sung by ${{ woman: "a woman", man: "a man", duet: "a man and a woman", choir: "a choir", rap: "a rapper" }[s.singer]}`);
+  if (s.language && s.station_type !== "instrumental") list.push(`Sung in ${s.language}`);
   if (s.sound) list.push(s.sound);
   if (s.lyric_style.length) list.push(`Lyrics: ${s.lyric_style.join(", ")}`);
   if (s.exclusions.length) list.push(`Never: ${s.exclusions.join(", ")}`);
@@ -317,14 +317,16 @@ setInterval(() => {
 
 // ---- the conversation ----
 
-const captions = new Map(), entries = new Map();
+const entries = new Map();
 let due = null;  // when the last change asked for should be heard
-const said = lines => lines.length > 1 ? lines.map(l => `${l.host}: ${l.text}`).join("\n") : lines[0]?.text ?? "";
-function speaking(host, text) { if (host) $("who").textContent = host; if (text) $("rj").textContent = text; }
+// An answer belongs in the conversation, so it isn't shown a second time below it
+const inTalk = line => line.live ? entries.has(line.id.split("_")[0]) : [...entries.values()].slice(-3).some(e => e.lines?.some(l => l.host === line.host && l.text.includes(line.text)));
 player.onspeak = line => {
   document.querySelector(".host").classList.toggle("live", !!line);
   document.querySelectorAll(".face").forEach(f => f.classList.toggle("speaking", f.classList.contains(line?.host.toLowerCase())));
-  if (line) speaking(line.host, line.live ? captions.get(line.id) : line.text);
+  if (!line) aside.fade();
+  else if (inTalk(line)) aside.hide();
+  else aside.show(line.host, line.text);
 };
 
 // Whoever is speaking has a ring that moves with their voice
@@ -349,13 +351,25 @@ function entry({ id, text, lines = [], changes = [], notes = [], arrives, by = "
   }
   e.text = text || e.text;
   e.answered ||= !!lines.length;
+  if (lines.length) e.lines = lines;
   if (arrives) due = { at: Date.now() / 1000 + arrives.in_s, after: arrives.after_this };
   const whole = changes.find(c => c.startsWith("station: "));  // a station of their own: they know what is in it
   const chips = [...(whole ? [whole] : changes).map(c => make("span", { textContent: c })), ...notes.filter(n => !lines.some(l => l.text.includes(n))).map(n => make("span", { className: "no", textContent: n }))];
   if (arrives) chips.push(make("span", { className: "when", textContent: arrives.after_this ? "from the next song" : arrives.another_first ? `one song first, then this (about ${arrives.in_s}s)` : `in about ${arrives.in_s}s` }));
   e.li.classList.toggle("theirs", !!whose);
   e.li.replaceChildren(...(e.text ? [make("p", { className: "you" }, ...(whose ? [make("b", { textContent: whose })] : []), e.text)] : [make("p", { className: "dim", textContent: `${whose || "You"} changed the station` })]),
-    ...lines.map(l => make("p", { className: "line" }, make("b", { textContent: l.host }), l.text)), ...(chips.length ? [make("div", { className: "took" }, ...chips)] : []));
+    ...(e.lines ? e.lines.map(bubble) : [...e.live?.values() ?? []].map(l => l.p)), ...(chips.length ? [make("div", { className: "took" }, ...chips)] : []));
+  $("talk").scrollTop = $("talk").scrollHeight;
+}
+const bubble = l => make("p", { className: "line" }, make("b", { textContent: l.host }), l.text);
+// The live voice's words, as they come. The id is that of the message it answers, and whose turn it is
+function spoken({ id, host, text }) {
+  const e = entries.get(id.split("_")[0]);
+  if (!e || e.lines) return;
+  const now = bubble({ host, text }), last = (e.live ??= new Map()).get(id);
+  if (last?.p.isConnected) last.p.replaceWith(now);
+  else { const before = [...e.li.querySelectorAll(".line")].at(-1) ?? e.li.firstChild; before ? before.after(now) : e.li.append(now); }
+  e.live.set(id, { host, text, p: now });
   $("talk").scrollTop = $("talk").scrollHeight;
 }
 
