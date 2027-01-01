@@ -25,7 +25,7 @@ ANSWERS = {
     "waiting": "Sent: **{words}**. I'll tell you if it gets picked.", "coming": "Picked: **{words}**. It comes on in a song or two.", "playing": "That's what's on already: **{words}**.",
     "no": "Not this time: **{words}**. Try another one.", "unclear": "That didn't sound like a music request. Try a genre, a mood, an instrument or something to sing about.",
     "wait": "One at a time for the whole server. You can send another in {seconds}s.", "full": "There are enough requests waiting already. Try again in a bit.", "added": "**{words}** is in the queue.",
-    "there": "**{words}** is in the queue already.", "on": "**{words}** is on right now.", "plenty": "This server can have {words} songs waiting. Let one play first."}
+    "there": "**{words}** is in the queue already.", "on": "**{words}** is on right now.", "busy": "Let the RJ catch up first. Try again in half a minute.", "trouble": "That went wrong at the station. Try again in a moment.", "plenty": "This server can have {words} songs waiting. Let one play first."}
 DID = {"next": "Skipped by", "previous": "Put back on by", "pause": "Paused by", "resume": "Started again by", "like": "Liked by", "dislike": "Not for", "unlike": "Thumb taken back by"}
 NO_REMOTE = "That changes the host's radio, so it needs their link for Discord: in Feedback FM, **Go live**, then **Copy for Discord**. Paste that one after /play."
 NOTHING = "Nothing is playing. Start with /play and a station's link."
@@ -39,6 +39,15 @@ class Sorry(app_commands.AppCommandError):
 
 def answer(news: dict) -> str:
     return ANSWERS.get(news["state"], "Done.").format(words=plain(news["words"]) or "that", seconds=news["seconds"])
+
+
+def told(who: str, words: str, news: dict) -> str:
+    """A message to the RJ and what came of it, for everybody in the channel to read."""
+    out = [f"**{plain(who[:40])}:** {plain(words)}", *(f"**{plain(host or 'RJ')}:** {plain(line)}" for host, line in news["lines"])]
+    small = [*news["changes"], *([news["when"]] if news["changes"] and news["when"] else [])] + [n for n in news["notes"] if not any(n in line for _, line in news["lines"])]
+    if small or not news["lines"]:
+        out.append(f"-# {plain(' · '.join(small) or 'Nothing changed.')}")
+    return "\n".join(out)[:1950]
 
 
 class Sound(discord.AudioSource):
@@ -64,7 +73,7 @@ class Room:
         self.asker: discord.Interaction | None = None
         self.last, self._pressed = "", (float("-inf"), "")
         self.alone_since: float | None = None
-        self.closed = False
+        self.closed = self.checked = False
         self._drawing = asyncio.Lock()
 
     @property
@@ -101,6 +110,12 @@ class Room:
         if self.station.paused and self.station.remote:
             await self.station.control("resume")
 
+    def check(self) -> None:
+        """Once, a little after joining: what really goes out. When nobody hears it, the log says where to look."""
+        self.checked = True
+        link = getattr(self.voice, "_connection", None)
+        log.info("Sending sound: loudest %.2f, %s, encrypted for the call: %s", self.mixer.loudest, "paused" if self.station and self.station.paused else "playing", getattr(link, "can_encrypt", "unknown"))
+
     def _ended(self, error: Exception | None) -> None:
         if error:
             log.warning("The sound stopped: %s", error)
@@ -111,7 +126,7 @@ class Room:
 
     def look(self) -> dict:
         s = self.station
-        return {"embed": card(s, self.mixer.heard(s.song.id), self.mixer.held, self.last), "view": Panel(self.bot.press, self.bot.icons, s.paused or self.mixer.held, s.liked)}
+        return {"embed": card(s, self.mixer.heard(s.song.id), self.mixer.held, self.last), "view": Panel(self.bot.press, self.bot.icons, s.paused or self.mixer.held, s.liked, s.talks)}
 
     async def show_in(self, i: discord.Interaction) -> None:
         """A new panel as the answer to somebody's command. The old one goes, so there is only ever one."""
@@ -172,6 +187,10 @@ class Room:
 
     async def request(self, i: discord.Interaction, wish: str) -> None:
         await i.response.defer(thinking=True)
+        if self.station.talks:
+            news = await self.station.say(wish, i.user.display_name)
+            await i.followup.send(told(i.user.display_name, wish, news) if news["state"] == "said" else answer(news))
+            return
         news = await self.station.ask(wish)
         if news["state"] == "waiting":
             self.asker = i
@@ -293,8 +312,7 @@ class Bot(discord.Client):
             if what == "lyrics":
                 await i.response.send_message(embed=lyrics_of(room), ephemeral=True)
             elif what == "request":
-                self.inside(i)
-                await i.response.send_modal(Ask(self.wish))
+                await i.response.send_modal(Ask(self.wish, self.inside(i).station.talks))
             elif what == "stop":
                 await self.send_away(i)
             else:
@@ -347,6 +365,8 @@ class Bot(discord.Client):
     @tasks.loop(seconds=15)
     async def _look_around(self) -> None:
         for room in list(self.rooms.values()):
+            if room.voice and not room.checked and room.mixer.loudest:
+                room.check()
             if room.people or room.voice is None:
                 room.alone_since = None
             elif room.alone_since is None:
@@ -447,9 +467,9 @@ def add_commands(bot: Bot) -> None:
     async def lyrics(i: discord.Interaction):
         await i.response.send_message(embed=lyrics_of(playing(i)), ephemeral=True)
 
-    @tree.command(description="Ask the station for something")
-    @app_commands.describe(what="jazz, slower, more sax, a song about the sea")
-    async def request(i: discord.Interaction, what: app_commands.Range[str, 2, 140]):
+    @tree.command(description="Talk to the RJ: ask for songs, or change how the station sounds")
+    @app_commands.describe(what="jazz, slower, English lyrics from now on, a song about the sea")
+    async def request(i: discord.Interaction, what: app_commands.Range[str, 2, 500]):
         await bot.inside(i).request(i, what)
 
     @tree.command(description="What's coming up")

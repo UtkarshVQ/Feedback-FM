@@ -36,7 +36,7 @@ from .safety import problem
 from .station import FRIEND, Station
 from .tunnel import NoTunnel, Tunnel
 
-FILES = {"": "listen.html"} | {n: n for n in ("listen.js", "guest.js", "entrance.js", "listen.css", "style.css", "player.js", "echo.js", "colours.js", "words.js", "wave.js", "volume.js", "media.js", "fonts/anybody.woff2")}
+FILES = {"": "listen.html"} | {n: n for n in ("listen.js", "aside.js", "guest.js", "entrance.js", "listen.css", "style.css", "player.js", "echo.js", "colours.js", "words.js", "wave.js", "volume.js", "media.js", "fonts/anybody.woff2")}
 DESK_FILES = {n: n for n in ("app.js", "ask.js", "design.js", "drag.js", "live.js", "look.js", "ring.js", "stations.js", "talk.js")}  # the owner's page, for friends who share the controls
 # What friends can do on the owner's page. Not here, so only for the owner: deleting, renaming, forgetting, and going live itself
 SHARED = {"say", "listen", "hush", "talking", "pause", "resume", "next", "previous", "seek", "crossfade", "voice", "tune", "add", "design", "station", "rj", "hosts", "remove", "save", "like", "play", "queue", "queue/clear", "order", "alike"}
@@ -57,6 +57,7 @@ SONGS_EACH, SONGS_IN_ALL = 5, 30  # that guests can have waiting
 NAME_LETTERS = 20
 STATION_LETTERS, ABOUT_LETTERS = 40, 120
 SAY_SO_S, SAY_BYE_S = 60, 4  # a public station tells the list this often that it's still there
+LONGEST_TALK = 500
 CONTROLS = ("pause", "resume", "next", "previous", "like", "dislike", "unlike")  # for whoever has the remote
 SMALLER = .5              # how far songs are squeezed for the trip: about 130 kbit/s
 SONG = ("id", "title", "url", "genre", "blend", "seconds", "gain", "bpm", "key", "vocals", "parts", "instruments", "lines", "lyrics")
@@ -132,6 +133,7 @@ class Broadcast:
     def __init__(self, station: Station, tunnel: Tunnel | None = None, desk: FastAPI | None = None):
         self.desk = desk  # the owner's own server, which carries out what friends press
         self._costly: deque[float] = deque()
+        self._talks: set[asyncio.Task] = set()
         self.station, self.tunnel = station, tunnel or Tunnel()
         self.callers = Callers(lambda: station.providers.language)
         self.state, self.address, self.trouble = "off", "", ""  # off, starting or live
@@ -400,7 +402,7 @@ class Broadcast:
         if soon:
             self._give(soon.id)
         return {"kind": "snapshot", "time": s["time"], "paused": s["paused"], "rj": s["rj"], "hosts": [h["name"] for h in s["hosts"]], "listeners": len(self.people), "together": self.kind == "together", **self._shared(person),
-                **({"remote": {"liked": self.station.now.track.liked}} if person and person.remote else {}),
+                **({"remote": {"liked": self.station.now.track.liked, "talk": True}} if person and person.remote else {}),
                 "now": {**only(("began", "in_at", "cue", "fade_s"), now), "track": self._song(now["track"]), "join": self._bridge(now["join"])},
                 "next": after and {**only(("change", "at"), after), "track": self._song(after["track"]), "join": self._bridge(after["join"]), "voices": [self._voice(v) for v in after["voices"]]},
                 "soon": soon and {"id": soon.id, "url": f"/audio/{soon.id}"}, "nearest": {g: NEAREST[g] for g in genres if g in NEAREST}}
@@ -482,8 +484,27 @@ class Broadcast:
             elif "control" in said:
                 if person.remote:
                     self._control(said["control"], said.get("song"))
+            elif "say" in said:
+                if person.remote:
+                    talk = asyncio.create_task(self._talk(person, said["say"], said.get("by")))
+                    self._talks.add(talk)
+                    talk.add_done_callback(self._talks.discard)
             elif self.kind == "together":
                 self._do(person, said)
+
+    async def _talk(self, person: Person, text: object, by: object) -> None:
+        """Somebody on Discord talks to the RJ, as the host does on the page: with the link that hands out the controls, whatever they say counts."""
+        if not isinstance(text, str) or not text.strip() or len(text) > LONGEST_TALK:
+            return person.tell(state="unclear")
+        if person.too_many("ai", ASKS) or crowded(self._costly, ASKS_IN_ALL):
+            return person.tell(state="busy")
+        FRIEND.set((person.id, tidy_name(by) or "Discord"))
+        try:
+            said = await self.station.say(text.strip())
+        except Exception:  # they're waiting for an answer, so there has to be one
+            person.tell(state="trouble")
+            raise
+        person.tell(state="said", lines=only(("lines",), said).get("lines") or [], changes=said.get("changes") or [], notes=said.get("notes") or [], arrives=said.get("arrives"))
 
     def _control(self, what: object, song: object) -> None:
         """The buttons on Discord. They name the song they were pressed for, so two people skipping at once skip one song."""

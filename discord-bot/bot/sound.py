@@ -139,6 +139,7 @@ class Mixer:
         self._thinking = 0
         self._duck = self._up = self._limit = 1.
         self._last_volume = volume
+        self.loudest = 0.  # of everything sent so far, for the log
         self._lock = threading.Lock()
 
     # ---- the music ----
@@ -273,4 +274,5 @@ class Mixer:
             limit = limit if limit < self._limit else _towards(self._limit, limit, .2)
             out *= np.interp(np.arange(FRAME), (0, 96), (self._limit, limit))[:, None]
             self._limit = limit
+            self.loudest = max(self.loudest, min(top, 1))
         return (np.clip(out, -1, 1) * 32767).astype("<i2").tobytes()

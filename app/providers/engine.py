@@ -14,7 +14,7 @@ from pathlib import Path
 import httpx
 import soundfile as sf
 
-from .. import timing, unmix
+from .. import languages, timing, unmix
 from ..models import GeneratedSong, SongRequest
 from ..prompts import style_prompt, with_solo
 from .base import NotReady, ProviderError
@@ -56,7 +56,7 @@ class Engine:
         """What to make, in the engine's own words."""
         state, star = request.state, request.state.lead or (request.arrangement.star if request.arrangement else "")
         sung = state.has_vocals and request.lyrics
-        out = {"caption": style_prompt(state, request.arrangement), "lyrics": with_solo(request.lyrics.text, star) if sung else "[Instrumental]", "vocal_language": "en",
+        out = {"caption": style_prompt(state, request.arrangement), "lyrics": with_solo(request.lyrics.text, star) if sung else "[Instrumental]", "vocal_language": languages.code(state.language),
                "duration": request.seconds, "bpm": state.bpm, "keyscale": state.key, "timesignature": "4", "seed": request.seed, "output_format": "wav16"}
         for name, usual in (QUICK if self.speed == "quick" else CAREFUL).items():
             value = os.getenv(f"ENGINE_{name.upper()}", "").strip()

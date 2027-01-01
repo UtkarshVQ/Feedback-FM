@@ -281,7 +281,7 @@ def test_the_remote_for_discord(tmp_path):
             await bot.send(json.dumps({"code": code}))
             while "remote" not in (m := await until(bot, "snapshot")):
                 pass
-            assert m["remote"] == {"liked": None}
+            assert m["remote"] == {"liked": None, "talk": True}
 
             async def press(what, song=first):
                 await bot.send(json.dumps({"control": what, "song": song}))
@@ -304,6 +304,19 @@ def test_the_remote_for_discord(tmp_path):
             assert second != first
             await press("previous", second)
             assert station.now.track.id == first
+            await guest.send(json.dumps({"say": "play some jazz", "by": "Ann"}))
+            await asyncio.sleep(.2)
+            assert station.state.genre != "jazz"  # the code is for the bot
+            heard = station.subscribe()
+            await bot.send(json.dumps({"say": "play some jazz", "by": "Ann"}))
+            while (m := await until(bot, "ask"))["state"] != "said":
+                pass
+            assert station.state.genre == "jazz" and m["lines"] and m["changes"] and m["arrives"]
+            while (e := heard.get_nowait())["kind"] != "heard":
+                pass
+            assert e["by"] == "Ann" and e["text"] == "play some jazz"  # the host sees who said it
+            await bot.send(json.dumps({"say": "x" * 501}))
+            assert (await until(bot, "ask"))["state"] == "unclear"
             await press("dislike")
             assert station.now.track.id != first and "remote" not in await until(guest, "snapshot")
             await live.stop()

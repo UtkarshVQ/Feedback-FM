@@ -2,7 +2,7 @@
 
 import re
 
-from . import blend
+from . import blend, languages
 from .artists import without_artists
 from .genres import ALWAYS_AROUND, FOR_YOU, GENRES, INSTRUMENTS, OPPOSITES, family
 from .models import USUAL_BPM, USUAL_KEY, StatePatch, StationState
@@ -39,6 +39,8 @@ def apply_patch(state: StationState, patch: StatePatch) -> tuple[StationState, l
         elif genre == FOR_YOU:  # every song brings its own
             new["bpm"], new["key"], new["moods"], new["instruments"] = USUAL_BPM, USUAL_KEY, (), ()
         new["sound"], new["lead"], new["singer"], new["name"] = "", "", "any", ""  # described the old one
+        if state.genre not in dict(mix):  # Hindi for the desi hip-hop isn't Hindi for the synthwave after it
+            new["language"] = ""
         if not patch.blend:
             new["balance"] = ()
         elif new["balance"]:  # moving between genres keeps the instruments chosen on the mixer
@@ -88,7 +90,13 @@ def apply_patch(state: StationState, patch: StatePatch) -> tuple[StationState, l
     if patch.sound is not None:
         new["sound"] = without_artists(patch.sound)[:160]
     new["sound"] = without_banned(new["sound"], new["exclusions"])
-    new["lyric_style"] = _merge(new["lyric_style"], patch.add_lyric_style, [], MAX_LYRIC_STYLE)
+    wishes = [(w, languages.only_a_language(w)) for w in patch.add_lyric_style]
+    told = [patch.language] if patch.language is not None else [x for _, x in wishes if x is not None]
+    if told:
+        new["language"] = told[-1]
+    less = [x.lower().strip() for x in patch.remove_lyric_style if x.strip()]
+    gone = [w for w in new["lyric_style"] if any(x in ("all", "everything") or x in w.lower() or w.lower() in x for x in less)]
+    new["lyric_style"] = _merge(new["lyric_style"], [w for w, x in wishes if x is None], gone, MAX_LYRIC_STYLE)
     if patch.station_type:
         new["station_type"] = patch.station_type
     gone = [t for t in state.topics if any(x.lower() in (t.lower(), "all") for x in patch.remove_topics)]
@@ -128,6 +136,8 @@ def describe(old: StationState, new: StationState) -> list[str]:
         parts = [f"+{x}" for x in after if x not in before] + [f"−{x}" for x in before if x not in after]
         if parts:
             out.append(f"{label}: {', '.join(parts)}")
+    if new.language != old.language:
+        out.append(f"sung in: {old.language or 'English'} → {new.language or 'English'}")
     if new.balance and new.balance != old.balance:
         out.append(f"band: {blend.shares(new.balance)}")
     if new.lead != old.lead and (new.lead or new.genre == old.genre):

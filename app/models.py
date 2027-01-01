@@ -5,7 +5,9 @@ from enum import Enum
 from pathlib import Path
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+from . import languages
 
 MIN_BPM, MAX_BPM = 50, 200
 USUAL_BPM, USUAL_KEY = 116, "C major"
@@ -44,11 +46,23 @@ class StationState(BaseModel):
     clean_mode: bool = False
     sound: str = ""                    # what the listener described beyond a genre: "filtered disco loops"
     lyric_style: tuple[str, ...] = ()  # wishes about the writing: "more intricate rhymes"
+    language: str = ""                 # what it is sung in. Empty is English: see languages.py
     lead: str = ""                     # the instrument that plays the tune, if one should stand out
     singer: Singer = "any"             # "any" is whoever usually sings in this genre
     blend: tuple[tuple[str, float], ...] = ()    # shares of a mix of genres, largest first. `genre` is the largest. See blend.py
     balance: tuple[tuple[str, float], ...] = ()  # the same for the instruments at the front of the band
     name: str = ""                     # if it is one of the listener's own stations
+
+    @model_validator(mode="before")
+    @classmethod
+    def _language(cls, v):
+        """It used to be a wish about the writing, which nothing could take back. Stations and songs saved then are put right here."""
+        wishes = v.get("lyric_style") if isinstance(v, dict) else None
+        if isinstance(wishes, (list, tuple)):
+            found = [languages.only_a_language(w) if isinstance(w, str) else None for w in wishes]
+            if any(x is not None for x in found):
+                v = {**v, "lyric_style": tuple(w for w, x in zip(wishes, found) if x is None), "language": v.get("language") or next(x for x in reversed(found) if x is not None)}
+        return v
 
     @field_validator("bpm")
     @classmethod
@@ -87,10 +101,18 @@ class StatePatch(BaseModel):
     clean_mode: bool | None = None
     sound: str | None = None
     add_lyric_style: list[str] = []
+    remove_lyric_style: list[str] = []
+    language: str | None = Field(None, description="what the songs are sung in. Empty is English")
     lead: str | None = Field(None, description="the instrument in front, or 'none'")
     singer: Singer | None = None
     blend: dict[str, float] | None = Field(None, description="shares of several genres, from the page's mixer")
     balance: dict[str, float] | None = Field(None, description="shares of several instruments. Empty for no preference")
+
+
+    @field_validator("language")
+    @classmethod
+    def _named(cls, v):
+        return v if v is None else languages.named(v)
 
 
 Action = Literal["undo", "more_like_this", "keep_vibe", "skip", "previous", "pause", "resume", "save", "play", "remove", "host", "station", "rj", "dislike"]

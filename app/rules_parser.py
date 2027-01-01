@@ -7,6 +7,7 @@ finds a contradiction or nothing it knows, it says so instead of guessing.
 
 import re
 
+from . import languages
 from .artists import find_artist
 from .genres import ALWAYS_AROUND, FOR_YOU, GENRES, INSTRUMENTS, MOODS, OPPOSITES
 from .models import Context, Interpretation, StatePatch, StationState, StationType, normalise_key
@@ -182,8 +183,14 @@ def parse(text: str, state: StationState, context: Context | None = None) -> Int
         return found
     if refusal := problem(text, state.clean_mode):
         return Interpretation(patch=StatePatch(), notes=[refusal])
+    language = languages.asked_for(tidy, state.language)
+    if language is not None:
+        tidy = languages.without(tidy)
     text, wish = _lyric_wish(tidy)
-    result = _parse_sound(text, state) if text.strip(" .,!?") or not wish else Interpretation(patch=StatePatch())
+    result = _parse_sound(text, state) if text.strip(" .,!?") or not wish and language is None else Interpretation(patch=StatePatch())
+    if language is not None:
+        result.patch.language = language
+        result.notes = [n for n in result.notes if n != UNSURE]
     if wish:
         result.patch.add_lyric_style = [wish]
         result.notes = [n for n in result.notes if n != UNSURE] + ["I'll pass that on to the songwriter. It needs Gemini switched on: my saved songs are already written."]

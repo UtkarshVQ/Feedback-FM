@@ -11,12 +11,13 @@ import os
 import random
 import re
 import time
+from collections import Counter
 from typing import get_args
 
 import httpx
 from pydantic import ValidationError
 
-from .. import lyrics
+from .. import languages, lyrics
 from ..artists import find_artist, without_artists
 from ..blend import genre_of, in_words
 from ..genres import GENRES, INSTRUMENTS, MOODS, PUT_AWAY
@@ -38,7 +39,7 @@ LINES = {"type": "array", "items": {"type": "object", "properties": {"host": TEX
 CHANGES = {
     "genre": TEXT, "bpm": {"type": "integer"}, "tempo_factor": {"type": "number"}, "key": TEXT, "add_moods": WORDS, "remove_moods": WORDS,
     "add_instruments": WORDS, "remove_instruments": WORDS, "exclude": WORDS, "station_type": {"type": "string", "enum": [t.value for t in StationType]},
-    "add_topics": WORDS, "remove_topics": WORDS, "clean_mode": FLAG, "sound": TEXT, "add_lyric_style": WORDS,
+    "add_topics": WORDS, "remove_topics": WORDS, "clean_mode": FLAG, "sound": TEXT, "add_lyric_style": WORDS, "remove_lyric_style": WORDS, "language": TEXT,
     "like_song": TEXT, "lead": TEXT, "singer": {"type": "string", "enum": list(get_args(Singer))}}
 ACTIONS = ["undo", "more_like_this", "keep_vibe", "skip", "previous", "pause", "resume", "save", "play", "remove", "host", "station", "rj", "dislike"]
 MESSAGE = {"type": "object", "required": ["wishes", "reply"], "properties": {
@@ -56,7 +57,7 @@ DESCRIBE = """You know every genre of music. Describe how a typical radio song i
 - moods: one or two of: {moods}.
 - band: the two to five players that make it recognisable, the most typical first, always with whoever keeps time if there is a beat. instrument: one of: {instruments}. how: two to four vivid words for how it is played in this genre, like "crunchy overdriven guitars".
 - sound: the production and the groove in five to twelve words, without naming instruments: "slow jam, tight dry pocket groove".
-- voice: who usually sings it and how, in under ten words. The words of the songs are English.
+- voice: who usually sings it and how, in under ten words.
 Never name an artist, a band or a song."""
 
 SORT = """A radio station gets requests from strangers. You fill in a form saying what one of them would like to hear. That is all you do.
@@ -95,7 +96,7 @@ You also decide what changes. {fields}
 - reply: what the RJ says back. Say in passing what is about to change, in words a person would use, never settings or numbers off a form. Never say you'll do something you left out of the fields. If you offered something and they say yes ("go for it"), fill in the fields for what you offered."""
 
 FIELDS = """Only fill in what the listener asked for and leave everything else out.
-The station has: genre, bpm (50-200), key, moods, instruments, exclusions, lead, singer, topics, sound, lyric_style, station_type (vocal = normal songs, unhinged = comedy songs, instrumental = nobody sings).
+The station has: genre, bpm (50-200), key, moods, instruments, exclusions, lead, singer, topics, sound, language, lyric_style, station_type (vocal = normal songs, unhinged = comedy songs, instrumental = nobody sings).
 - genre: one of these if it fits: {genres}. Otherwise a short name of a real genre. "for you" is a bit of everything, chosen by what they have liked: for "surprise me", "anything", "whatever I like".
 - like_song: a title from the known songs that the next ones should sound like: "songs like Dead Battery", "same vibe as Slow Week", "these are nothing like Slow Week". It sets genre, tempo, key, moods and instruments by itself, so leave those out unless they ask for a difference. Never use more_like_this for a song that isn't playing. "Play X and more like it" is action play, target X and like_song X.
 - "keep it slow" or "tempo at 75" is about bpm, even in passing. A bit faster is tempo_factor 1.07, faster 1.15, much faster 1.3; slower is the reverse. Use bpm OR tempo_factor.
@@ -108,7 +109,8 @@ The station has: genre, bpm (50-200), key, moods, instruments, exclusions, lead,
 - lead: the one instrument that should stand out or play the tune ("a sax solo", "guitar up front"). "none" takes it back.
 - singer: only if they say who should sing. "any" takes it back.
 - moods: such as {moods}.
-- topics: what songs should be about, in a few words. remove_topics takes them away again ("all" for every one). lyric_style: wishes about the writing, such as "intricate internal rhymes".
+- topics: what songs should be about, in a few words. remove_topics takes them away again ("all" for every one). lyric_style: wishes about the writing, such as "intricate internal rhymes". remove_lyric_style takes them away again ("all" for every one).
+- language: what the songs are sung in: "Hindi", "Spanish". It stays until it is changed, so "back to English", "no more Hindi" and "stop the Hindi lyrics" are all language: English. Never put a language in lyric_style.
 - Refuse topics that are hateful, sexual about minors, or that mock a real private person: leave the topic out and say no in your own way.
 - action: undo (the last change to the sound: "put it back how it was"), skip (next song now), previous (the last song again, or this one from the top), pause ("stop", "hold on"), resume, save (keep the song that's playing), dislike (they can't stand the song that's playing: "I hate this one"), more_like_this (only the song that's playing now), keep_vibe, play (target = a title from the known songs, even if they only say part of it), remove (target = a waiting title), host (target = rakim, luna or both), station (target = one of the listener's own stations, when they ask for it by name), rj (target = off to be rid of the hosts, muted for writing only, on to have them back). A song that isn't in the known songs can't be played: say so and offer to make something like it.
 - An action and changes can go together: "more of this but slower".
@@ -125,6 +127,16 @@ SONGWRITER = """You write songs for the radio. Original, singable, and written b
 - Never use the name of a real person, band, brand or song, and don't quote or closely echo existing lyrics.
 - band: how it is played, under 25 words, for the music model: "smoky tenor sax riff, glassy FM bells, round sine bass, brushed drums, tape-warm". Every instrument the station asks for is in it, in whichever kind suits this song: a synth can be any synth there is. Up to two more may join if they make the mix better. Vivid and concrete. Combinations nobody expects are welcome if they work together.
 - Format: section tags on their own lines, a blank line between sections, only sung words elsewhere: {tags}"""
+
+IN_LANGUAGE = """
+Every sung line and the title are in {language}, {script}.
+- Think of the song in {language} from the start, the way people who grew up with it talk and joke now. Never write it in English and translate. Each line is a whole, natural sentence that follows from the last, not a row of images. English words are fine where speakers really use them. Whoever sings stays the same person from start to finish, in every verb ending too.
+- The language says nothing about who is singing or how they live. They could be anybody: a student, a surgeon, a gamer, somebody rich, somebody in love. Never reach for poverty, drains, sewage, broken roads and walls, dust, rubbish, hungry dogs or empty lanes to make it sound like a place. That is a stereotype, and an insult.
+- Darkness, silence, old things, wet grass and tears are worn out too.
+- The section tags stay in English."""
+
+RAPPED = """
+It is rapped: a voice with character, and something to say. Wit, confidence, punchlines, a story, real feeling. Rhymes inside the lines as well as at the end, and lines that sit easily on the beat. Hardship is only one subject among a hundred: leave it alone unless the listener asks for it."""
 
 COMEDY = """
 This is the comedy station. The song is sung completely straight, as if it were heartbreak or war, about something small and stupid.
@@ -267,8 +279,9 @@ class Gemini:
         tags = f"{verse} [Chorus] [Chorus] [Outro]" if short else f"{verse} [Chorus] {verse.replace('1', '2')} [Chorus] [Bridge] [Chorus] [Outro]"
         size = ("One verse of 4 lines and a chorus of 4, repeated. About 12 sung lines in all." if short else
                 "Verses of 8 rapped lines, choruses of 4. About 30 lines in all." if rapped else "Verses of 4 to 6 lines, choruses of 4, a bridge of 2 or 3. About 24 to 28 lines in all.")
+        wide = (rapped or bool(state.language)) and not comedy
         ask = [f"Write a {in_words(state)} song{', one style that truly mixes the two, not first one and then the other' if state.blend else ''}. Mood: {', '.join(state.moods)}. {size}",
-               f"It is about: {topic}" if topic else f"Choose your own subject. To push you somewhere new: {rng.choice(PEOPLE)}, {rng.choice(STARTS)}, {rng.choice(TURNS)}. Use one, two or all of them, or what they lead you to."]
+               f"It is about: {topic}" if topic else f"Choose your own subject. To push you somewhere new: {rng.choice(SUBJECTS_WIDE)}, {rng.choice(ANGLES)}. Use it, or what it leads you to." if wide else f"Choose your own subject. To push you somewhere new: {rng.choice(PEOPLE)}, {rng.choice(STARTS)}, {rng.choice(TURNS)}. Use one, two or all of them, or what they lead you to."]
         if state.lyric_style:
             ask.append(f"The listener wants: {'; '.join(state.lyric_style)}.")
         if state.sound:
@@ -291,7 +304,12 @@ class Gemini:
             ask.append("Keep it clean: no swearing, drink, drugs or sex.")
         if avoid:
             ask.append(f"These songs exist already. Write one with another title, another subject, other images and other words: {', '.join(avoid)}.")
-        system = SONGWRITER.format(tags=tags) + (COMEDY if comedy else "")
+            if often := _worn(avoid):
+                ask.append(f"Far too many of them used these words, so leave them out altogether: {', '.join(often)}.")
+        system = SONGWRITER.format(tags=tags) + (COMEDY if comedy else RAPPED if rapped else "")
+        if state.language:
+            script = "in Latin letters, spelled the way people text it" if state.language in languages.TEXTED else "in its usual script"
+            system += IN_LANGUAGE.format(language=state.language, script=script)
         why, wrong = "", []
         for _ in range(2):  # one chance to fix what's wrong
             try:
@@ -338,6 +356,22 @@ class Gemini:
             faults.append("it names a real person")
         return faults
 
+
+def _worn(titles) -> list[str]:
+    """Words that keep turning up in the titles of the last songs."""
+    count = Counter(w for t in titles for w in {w.lower() for w in re.findall(r"[^\W\d_]{4,}", t)})
+    return [w for w, n in count.most_common(8) if n >= 3]
+
+
+# For rap, and for songs in other languages: wide open subjects, where the kitchen-sink ones above come out as misery
+SUBJECTS_WIDE = ["being better at this than anyone in the room", "people who doubted you asking for tickets", "a crew that came up together", "the first big money and what you did with it", "a crush who out-talks you",
+                 "a night drive with the whole car singing", "jokes at a rival's expense, no names", "falling for someone at a wedding", "winning an argument three days too late", "your mother hearing your song on the radio",
+                 "a city you love at its loudest", "the friend who always says five minutes", "working while everybody sleeps, and loving it", "a match that went to the last ball", "dressing up for no reason",
+                 "saying no to easy money", "flirting over text and overthinking it", "a party that shouldn't have worked", "moving abroad and bringing everything with you", "being the calm one",
+                 "a gaming session that got out of hand", "an ex who still watches your stories", "wordplay for the sheer fun of it", "fear of wasting your twenties", "growing up and turning into your father",
+                 "the best meal of your life", "a promise to your younger self", "the day it finally worked", "dancing badly on purpose", "a long-distance call that lasts till morning",
+                 "fame, and who you'd still answer the phone to", "a holiday with the wrong people that became the right ones", "trusting your own taste", "a big family all talking at once", "beating your own record"]
+ANGLES = ["as a boast", "as a love letter", "as a joke that turns honest", "full of swagger", "with a grin", "with real tenderness", "as a story with a twist", "as a pep talk", "as a toast", "as a playful argument", "as a victory lap", "as a confession", "looking ahead, not back"]
 
 STARTS = ["a lift home in somebody else's car", "the last night in a flat", "a phone left on a train", "a wedding you were late for", "a shop that is closing down",
           "learning to swim as an adult", "a neighbour's piano", "a shift that never ends", "a dog that likes your ex better", "packing for the wrong weather",
@@ -437,7 +471,7 @@ def _voice(context: Context, length: str) -> str:
 
 
 def _situation(state: StationState, context: Context) -> str:
-    now = state.model_dump(mode="json", exclude={"revision"}, exclude_defaults=False)
+    now = state.model_dump(mode="json", exclude={"revision"}, exclude_defaults=False) | {"language": state.language or "English"}
     return "\n".join([f"The station: {json.dumps(now, ensure_ascii=False)}", f"Playing: {context.playing}{' (paused)' if context.paused else ''}",
                       f"Waiting: {'; '.join(context.queue) or 'nothing yet'}", f"Known songs: {'; '.join(context.songs[:60])}",
                       f"The listener's own stations: {'; '.join(context.stations) or 'none'}",
