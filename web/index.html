@@ -4,15 +4,20 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Feedback FM</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><defs><linearGradient id='g'><stop stop-color='%23a24bff'/><stop offset='1' stop-color='%23ff4f8b'/></linearGradient></defs><rect width='32' height='32' rx='8' fill='%23090614'/><path d='M6 14.5v3M11 10v12M16 5.5v21M21 10v12M26 14.5v3' fill='none' stroke='url(%23g)' stroke-width='3' stroke-linecap='round'/></svg>">
-<script>{ const l = localStorage.look ?? "dark"; document.documentElement.dataset.look = l === "auto" ? matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark" : l }</script>
+<script src="look.js"></script>
 <link rel="stylesheet" href="style.css">
 
 <body class="app" data-tab="air">
 <header>
   <button id="home" class="round" aria-label="The app's first page" title="Join a friend, or change the app's settings" hidden><svg viewBox="0 0 24 24"><path class="line" d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/></svg></button>
   <h1 aria-label="Feedback FM"><svg viewBox="55 0 2052 226" aria-hidden="true"><defs><linearGradient id="neon" gradientUnits="userSpaceOnUse" x1="60" y1="0" x2="2100" y2="0"><stop/><stop offset="1"/></linearGradient></defs><path class="tail" d="M70 112v0M100 110v5M129 104v17M172 90v45M196 92v40M220 78v67M240 64v95M261 51v122M286 34v156M316 70v84M340 90v45M356 81v62M380 70v83M1466 105v14M1490 96v33M1520 80v63M1544 72v81M1902 48v129M1926 63v98M1960 92v39M1986 85v54M2006 98v29M2029 102v21M2048 110v4M2070 112v0M2093 113v0"/><path d="M409 42v162M428 29v176M448 21v25M448 99v22M466 13v33M466 99v22M486 13v33M485 99v22M531 29v164M550 28v180M568 20v26M568 98v20M568 174v30M586 23v22M586 98v20M588 174v27M604 28v16M602 99v18M605 173v23M646 28v169M664 26v179M684 18v28M684 98v21M684 174v30M704 19v27M703 99v19M704 174v31M720 99v18M722 27v19M722 174v23M763 20v182M785 12v200M805 16v32M805 173v37M826 29v35M826 155v39M847 41v140M868 66v89M910 21v181M929 13v199M947 22v24M947 98v20M946 174v32M966 29v23M965 95v25M966 170v29M982 39v152M999 52v40M1001 123v57M1036 66v129M1056 41v160M1071 27v33M1076 114v21M1086 12v34M1096 113v22M1102 27v32M1116 41v162M1138 67v130M1175 51v121M1197 26v175M1218 16v34M1218 174v35M1239 20v31M1239 175v28M1260 29v39M1260 158v37M1297 20v181M1317 29v176M1336 71v75M1357 50v46M1357 120v48M1376 23v52M1376 137v60M1398 18v33M1398 162v37M1587 29v172M1610 16v195M1630 15v30M1630 98v23M1650 98v23M1650 27v18M1669 28v16M1670 98v22M1722 30v173M1742 16v193M1766 42v81M1786 71v65M1807 44v64M1831 15v196M1854 32v167"/></svg></h1>
+  <button id="leave" class="pill" hidden>Leave</button>
+  <button id="openapp" class="pill" hidden title="If you have Feedback FM on this computer">Open in the app</button>
+  <button id="me" class="pill" hidden title="Change your name"><span></span></button>
+  <span id="here" class="pill" hidden><i class="dot"></i><span></span></span>
   <button id="cast" class="pill" popovertarget="hosts" title="Choose who is on air, how they sound, or nobody at all"><i class="dot"></i><span id="onair">Connecting</span></button>
   <button id="live" class="pill" popovertarget="broadcast" hidden><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="2.4"/><path class="line" d="M8 16a5.600 5.600 0 0 1 0-8M16 8a5.600 5.600 0 0 1 0 8M5 19a10 10 0 0 1 0-14M19 5a10 10 0 0 1 0 14"/></svg><span id="livelabel">Go live</span><b id="waiting"></b></button>
+  <button id="how" class="round" popovertarget="guide" aria-label="How this works" title="How this works"><svg viewBox="0 0 24 24"><path class="line" d="M9 9.200a3 3 0 1 1 4.400 2.700c-1 .600-1.400 1.100-1.400 2.300M12 17.800v0"/></svg></button>
   <button id="gear" class="round" popovertarget="settings" aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24"><path class="line" d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle class="line" cx="15" cy="7" r="2"/><circle class="line" cx="9" cy="17" r="2"/></svg></button>
 </header>
 <script src="entrance.js"></script>
@@ -40,8 +45,8 @@
     <input id="text" maxlength="500" placeholder="Slower, more sax, a song about my cat" aria-label="Message to the RJ" autocomplete="off">
     <button class="primary">Send</button>
   </form>
-  <div class="under"><div id="quick" class="chips"><button data-say="more like this">More like this</button><button data-say="keep this vibe" id="keep">Keep this sound</button><button data-say="undo" id="undo">Undo last change</button>
-    <button data-say="a bit slower">Slower</button><button data-say="a bit faster">Faster</button></div><span id="status" role="status"></span></div>
+  <div class="under"><div id="quick" class="chips"><button data-say="more like this">More like this</button><button data-say="keep this vibe" id="keep" title="Stay with the sound of this song">Keep this sound</button><button data-say="a bit slower">Slower</button><button data-say="a bit faster">Faster</button>
+    <button data-say="undo" id="undo" title="Take back the last change">Undo</button></div><span id="status" role="status"></span></div>
   </div>
 </section>
 
@@ -54,7 +59,7 @@
   <div id="choices" class="chips" role="group" aria-label="What goes in the mix"></div>
   <div id="lock" hidden><button id="tunein" class="primary">Tune in</button><button id="putback" class="quiet">Put it back</button></div>
   <div class="own"><button id="newstation"><svg viewBox="0 0 24 24"><path class="line" d="M12 5v14M5 12h14"/></svg>Save this mix</button><button id="openpresets" popovertarget="presets" aria-haspopup="true"><span>Presets</span><svg viewBox="0 0 24 24"><path class="line" d="M7 14l5-5 5 5"/></svg></button></div>
-  <div id="edited" hidden><span class="dim">Changed since you saved it.</span> <button id="keepedits">Save changes</button></div>
+  <div id="edited" class="hostonly" hidden><span class="dim">Changed since you saved it.</span> <button id="keepedits">Save changes</button></div>
 </section>
 
 <section class="card station" data-panel="station">
@@ -72,7 +77,9 @@
 <section class="card upnext" data-panel="queue">
   <div class="cardtop"><h3>Coming up</h3><button id="clearqueue" class="quiet" hidden title="Take out the songs that were added. The station's own stay">Clear added</button></div>
   <ul id="queue" class="songs"></ul>
-  <details><summary>Saved songs <span id="savedcount"></span></summary><ul id="saved" class="songs"></ul></details>
+  <details id="collection"><summary>Saved songs <span id="savedcount"></span></summary>
+    <input id="findsaved" type="search" maxlength="60" placeholder="Find a song" aria-label="Find a saved song" autocomplete="off">
+    <ul id="saved" class="songs"></ul></details>
 </section>
 
 </main>
@@ -115,8 +122,8 @@
   <button role="menuitem" id="menuqueue">Add to queue</button>
   <button role="menuitem" id="menualike">Make more like this</button>
   <a role="menuitem" id="menudownload" download>Download</a>
-  <button role="menuitem" id="menurename">Rename</button>
-  <button role="menuitem" id="menudelete">Delete</button>
+  <button role="menuitem" id="menurename" class="hostonly">Rename</button>
+  <button role="menuitem" id="menudelete" class="hostonly">Delete</button>
 </div>
 
 <div id="hosts" popover>
@@ -132,7 +139,8 @@
   <h3>Go live</h3>
   <div class="switch" role="radiogroup" aria-label="What kind"><button role="radio" data-livekind="station">Station</button><button role="radio" data-livekind="together">Listen together</button></div>
   <p id="kindabout" class="dim"></p>
-  <p id="liveabout" class="dim">You get a link, and it works for anyone who has it until you stop or close the radio. On Windows it opens in the app too, if they have it. They hear the music and the RJ, including the RJ's answers to you. They never get your voice, what you type or the controls.</p>
+  <label id="sharing" class="check"><input id="share" type="checkbox"> Friends can use all the controls</label>
+  <p id="liveabout" class="dim">You get a link, and it works for anyone who has it until you stop or close the radio. On Windows it opens in the app too, if they have it. They hear the music and the RJ, including the RJ's answers to you.</p>
   <div id="invite"><input id="link" readonly aria-label="The link to share"><button id="copylink" class="primary">Copy</button></div>
   <div id="discord"><button id="copyremote">Copy for Discord</button><p class="dim">For the Discord bot. Everyone on that server gets pause, skip, back and the thumbs, which teach your radio too. Don't share this one anywhere else.</p></div>
   <p id="livenow" role="status"></p>
@@ -147,19 +155,31 @@
   </div>
 </div>
 
+<div id="guide" popover>
+  <h3>How this works</h3>
+  <p class="friendonly">This is your friend's radio, and you share the controls. What you press happens for everybody, and they see that it was you. Only the volume is your own.</p>
+  <ol>
+    <li><b>Ask for anything</b><span>Type it, or hold the microphone and say it. "Slower", "more sax", "a song about my cat". The change comes in a song or two.</span></li>
+    <li><b>Mix it yourself</b><span>Pick up to five genres, pull the sliders, and press <i>Tune in</i>. <i>Presets</i> has mixes that are ready to go.</span></li>
+    <li><b>Say what it's about</b><span>Songs, comedy or no singing at all, and the things they sing about.</span></li>
+    <li><b>Keep the good ones</b><span>The heart saves a song. The thumbs teach the radio what to play more of, or less.</span></li>
+  </ol>
+  <details id="keys"><summary>Keyboard</summary><dl>
+    <dt>Hold space</dt><dd>Talk to the RJ</dd><dt>/</dt><dd>Type to the RJ</dd><dt>K</dt><dd>Play or pause</dd><dt>N, P</dt><dd>Next or previous song</dd><dt>← →</dt><dd>Back or on 10 seconds</dd>
+    <dt>L</dt><dd>I like this</dd><dt>S</dt><dd>Save song</dd><dt>M</dt><dd>Mute</dd><dt>?</dt><dd>This list</dd></dl></details>
+</div>
+
 <div id="settings" popover>
   <h3>Settings</h3>
   <h4 class="first">Look</h4>
   <div class="switch" role="radiogroup" aria-label="Look"><button role="radio" data-look="dark">Dark</button><button role="radio" data-look="light">Light</button><button role="radio" data-look="auto" title="The same as this device">Auto</button></div>
   <div id="levelslot"></div>
-  <div id="insides">
+  <button id="howtoo" popovertarget="guide">How this works</button>
+  <div id="insides" class="hostonly">
     <h4>What it has learnt about you</h4>
     <p id="taste"></p>
     <button id="forget">Forget all of it</button>
     <details><summary>Calibration</summary><label class="check"><input id="twotakes" type="checkbox"> Make two takes of a song when there is time, and ask me which is better</label><div id="versions"></div></details>
-    <details id="keys"><summary>Keyboard</summary><dl>
-      <dt>Hold space</dt><dd>Talk to the RJ</dd><dt>/</dt><dd>Type to the RJ</dd><dt>K</dt><dd>Play or pause</dd><dt>N, P</dt><dd>Next or previous song</dd><dt>← →</dt><dd>Back or on 10 seconds</dd>
-      <dt>L</dt><dd>I like this</dd><dt>S</dt><dd>Save song</dd><dt>M</dt><dd>Mute</dd><dt>?</dt><dd>This list</dd></dl></details>
     <details><summary>Under the hood</summary><p id="livenote" class="dim"></p><dl id="numbers"></dl></details>
   </div>
 </div>
@@ -197,10 +217,11 @@
       <label class="field">Sound, in your own words<input id="dsound" maxlength="160" placeholder="Dusty, late-night, played in a small room" autocomplete="off"></label>
     </section>
   </div>
-  <footer><button type="button" id="ddelete" class="quiet" hidden>Delete station</button><span></span><button type="button" id="dplay">Just play</button><button type="button" id="dsave" class="primary">Save and play</button></footer>
+  <footer><button type="button" id="ddelete" class="quiet hostonly" hidden>Delete station</button><span></span><button type="button" id="dplay">Just play</button><button type="button" id="dsave" class="primary">Save and play</button></footer>
 </form>
 </dialog>
 
+<dialog id="naming" aria-labelledby="namehead"><form method="dialog"><h3 id="namehead">What should we call you?</h3><p class="dim">The others see this next to what you do.</p><input id="name" maxlength="20" autocomplete="nickname" aria-label="Your name"><p id="nameno" class="dim" role="status"></p><footer><button value="no" type="button" id="later">Not now</button><button class="primary">That's me</button></footer></form></dialog>
 <div id="toast" role="status"></div>
 <script type="module" src="app.js"></script>
 </body>

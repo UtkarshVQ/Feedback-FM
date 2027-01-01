@@ -24,6 +24,7 @@ import re
 import time
 import uuid
 from collections import deque
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from functools import partial
 from pathlib import Path
@@ -56,6 +57,9 @@ from .providers.voices import plain
 from .taste import Taste, tempo
 from .titles import match_title, only_compared, song_to_match, song_to_play
 from .transitions import FADE_S, LONGEST_FADE_S, Transition, last_exit, plan_fade, plan_talk
+
+FRIEND: ContextVar[tuple[str, str] | None] = ContextVar("friend", default=None)  # who is asking, as (id, name), when it isn't the owner
+SIGNED = {"listener", "understood", "heard", "tuned"}  # what everybody sees in the conversation, with a name
 
 LEAD_S = 4.0            # players get this much notice of the next song, to load it
 TICK_S = 0.2
@@ -1726,6 +1730,8 @@ class Station:
 
     def _publish(self, kind: str, **data) -> None:
         event = {"kind": kind, "time": self.clock.wall(self.clock.now()), "paused": self.paused, **data}
+        if kind in SIGNED and (friend := FRIEND.get()):
+            event["by"] = friend[1]
         for q in list(self._listeners):
             if q.full():
                 self._listeners.discard(q)  # a player that stopped reading: it will reconnect

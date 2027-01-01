@@ -176,7 +176,7 @@ function drawChoices(names, ink) {
       const known = ours.includes(n) || names.includes(n), shaky = kit?.hit_or_miss?.includes(n);
       const b = make("button", { textContent: adding === n ? `Adding ${text(n)}` : text(n), className: shaky ? "shaky" : known ? "" : "new", title: shaky ? `${nameOf(n)}: the band often leaves this one out` : known ? nameOf(n) : `Add ${nameOf(n)}`, disabled: adding === n, onclick: () => known ? toggle(n) : add(n) });
       if (!mine.includes(n)) return b;
-      return make("span", { className: "added" }, b, make("button", { textContent: "×", className: "away", ariaLabel: `Take ${nameOf(n)} off the mixer`, title: "Take it off the mixer", onclick: () => putAway(n) }));
+      return make("span", { className: "added" }, b, make("button", { textContent: "×", className: "away hostonly", ariaLabel: `Take ${nameOf(n)} off the mixer`, title: "Take it off the mixer", onclick: () => putAway(n) }));
     }));
   }
   [...$("choices").children].forEach((e, i) => {

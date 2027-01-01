@@ -2,6 +2,7 @@ import * as ask from "./ask.js";
 import { nameOf, tint, wear } from "./colours.js";
 import * as design from "./design.js";
 import { dragging as sorting, grip, sortable } from "./drag.js";
+import * as guest from "./guest.js";
 import * as live from "./live.js";
 import * as echo from "./echo.js";
 import * as media from "./media.js";
@@ -14,20 +15,22 @@ import * as words from "./words.js";
 
 const $ = id => document.getElementById(id);
 const player = new Player(), talk = new Talk();
-let snap = null, on = false, greeted = false, holding = false, waiting = false, agreed = "", cue = null, dragging = false, retry = 1000;
+const { friend } = guest;
+let ws, snap = null, on = false, greeted = false, holding = false, waiting = false, agreed = "", cue = null, dragging = false, retry = 1000;
 const small = matchMedia("(max-width: 899px)");
 window.radio = player;  // handy in the browser's console
 
 // ---- the station's side ----
 
 function connect() {
-  const ws = new WebSocket(`ws://${location.host}/ws`);
+  ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/${friend ? "friends" : "ws"}`);
+  guest.reconnected();
   ws.onmessage = e => { retry = 1000; handle(JSON.parse(e.data)); };
   ws.onclose = () => { $("status").textContent = "Lost the station. Trying again..."; setTimeout(connect, retry); retry = Math.min(retry * 2, 10000); };
 }
 
 const events = {
-  snapshot: e => { snap = e; follow(); show(); inApp.finally(entrance.arrive); },
+  snapshot: e => { snap = e; if (friend) guest.show(e); follow(); show(); inApp.finally(entrance.arrive); },
   voice: e => { if (!e.quick) answered(); player.say(e); },
   speech: e => { answered(); player.speech(e); },
   speech_end: e => player.speechEnd(e.id),
@@ -44,9 +47,16 @@ const events = {
   renamed: e => toast(`Renamed to ${e.title}`),
   ready: e => { if (snap?.rj !== "off" && !player.speaking) speaking(snap.hosts[0].name, `${e.title} is ready. It's on after this one, or press play if you can't wait.`); },
   rj: e => { if (e.mode !== "on") player.hush(); },
+  did: e => { if (e.by !== me()) toast(`${e.by || "The host"} ${e.what}`); },
+  // For friends only
+  ask: e => { if (e.state === "name") guest.nameTaken(); },
+  moved: () => location.reload(),
+  full: () => { $("status").textContent = "Full house. Try again later."; ws.onclose = null; },
 };
+const me = () => friend ? snap?.you : "";
+const signature = by => by === me() ? "" : by || "The host";  // whose it was, if it wasn't theirs
 function handle(e) {
-  player.setSkew(e.time);
+  if (e.time) player.setSkew(e.time);
   events[e.kind]?.(e);
 }
 
@@ -85,6 +95,8 @@ function redraw(id, key, build) {
   $(id).replaceChildren(...build());
 }
 const iconButton = (label, path, action, also = "") => make("button", { className: `round ${also}`, title: label, onclick: action, ariaLabel: label, innerHTML: `<svg viewBox="0 0 24 24"><path d="${path}"/></svg>` });
+// A song's cover, which plays it
+const cover = ({ title, genre }) => tint(make("button", { className: "swatch", title: `Play ${title} now`, ariaLabel: `Play ${title} now`, innerHTML: `<svg viewBox="0 0 24 24"><path d="${PLAY}"/></svg>`, onclick: () => { switchOn(); post("/api/play", { title }).catch(oops); } }), genre);
 const CROSS = "M6.4 5 5 6.4 10.6 12 5 17.6 6.4 19 12 13.4 17.6 19 19 17.6 13.4 12 19 6.4 17.6 5 12 10.600z", PLAY = "M7 4v16l13-8z", PLUS = "M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z", DOTS = "M12 4a2 2 0 1 1 0 4 2 2 0 0 1 0-4zM12 10a2 2 0 1 1 0 4 2 2 0 0 1 0-4zM12 16a2 2 0 1 1 0 4 2 2 0 0 1 0-4z", PAUSE = "M6 4h4.500v16H6zM13.5 4H18v16h-4.500z";
 
 function show() {
@@ -112,7 +124,7 @@ function show() {
   $("title").textContent = t.title;
   $("save").classList.toggle("on", t.saved);
   $("save").lastChild.textContent = t.saved ? "Saved" : "Save song";
-  $("save").ariaLabel = $("save").title = t.saved ? "Saved: rename, download or delete it" : "Save song";
+  $("save").ariaLabel = $("save").title = t.saved ? friend ? "Saved" : "Saved: rename, download or delete it" : "Save song";
   $("ready").hidden = !snap.ready || !on;
   if (snap.ready) $("ready").children[1].textContent = `${snap.ready.title} is ready`;
   $("twotakes").checked = !!snap.two_takes;
@@ -123,9 +135,11 @@ function show() {
   showQueue();
   showStation(s);
   live.show(snap.broadcast);
+  showCompany();
   $("undo").disabled = !snap.can_undo;
   $("keep").classList.toggle("on", snap.holding);
   showStatus();
+  if (friend) return;
   const m = snap.metrics;
   $("livenote").textContent = snap.live ? "The RJs are speaking live." : snap.gemini === false ? NO_KEY : "The live voice isn't available right now, so the RJs are using the voices on this computer.";
   redraw("numbers", m, () => Object.entries({
@@ -136,6 +150,14 @@ function show() {
   $("taste").textContent = !ratings ? "Nothing yet. Use the thumbs next to the play button, and songs lean your way." :
     [likes.length && `Likes ${likes.join(", ")}.`, dislikes.length && `Doesn't like ${dislikes.join(", ")}.`].filter(Boolean).join(" ") || `${ratings} ${ratings === 1 ? "thumb" : "thumbs"} so far, and no clear pattern yet.`;
   $("forget").hidden = !ratings;
+}
+// Who else is here, when everybody shares the controls
+function showCompany() {
+  const others = friend ? ["the host", ...snap.names.filter(n => n !== snap.you)] : [];
+  $("here").hidden = !friend;
+  $("here").lastChild.textContent = `${others.length + 1} here`;
+  $("here").title = `Here with you: ${others.join(", ")}`;
+  document.body.classList.toggle("company", friend || !!snap.broadcast?.listeners && snap.broadcast.kind === "together" && snap.broadcast.share);
 }
 const NO_KEY = "There is no Gemini key, so the RJ understands simple requests only and there are few lyrics. Add a free one to the .env file, and start the radio again.";
 const secs = v => v == null ? "not known yet" : `${v}s`;
@@ -200,18 +222,18 @@ function showQueue() {
   if (sorting()) return;  // not under their finger
   const coming = [...(snap.next ? [{ ...snap.next.track, agreed: true }] : []), ...snap.queue];
   redraw("queue", [coming.map(q => [q.id, q.title, q.requested, q.by, q.agreed]), snap.making], () => {
-    const rows = coming.map(q => row(q, make("li", { className: known.has(q.id) ? "" : "fresh" }, ...(q.agreed ? [] : [grip(q.title)]), tint(make("i", { className: "swatch" }), q.genre),
-      make("p", {}, q.title, make("br"), make("small", { textContent: `${clock(q.seconds)} · ${q.agreed ? "Up next" : q.by ? `Added by ${q.by}` : q.requested ? "You added this" : q.genre}` })),
-      ...(q.agreed ? [] : [iconButton(`Play ${q.title} now`, PLAY, () => { switchOn(); post("/api/play", { title: q.title }).catch(oops); }),
-                           iconButton(`Remove ${q.title}`, CROSS, () => post("/api/remove", { track_id: q.id }).catch(oops))]))));
+    const rows = coming.map(q => row(q, make("li", { className: known.has(q.id) ? "" : "fresh" }, ...(q.agreed ? [] : [grip(q.title)]), q.agreed ? tint(make("i", { className: "swatch" }), q.genre) : cover(q),
+      make("p", {}, q.title, make("br"), make("small", { textContent: `${clock(q.seconds)} · ${q.agreed ? "Up next" : !q.requested ? nameOf(q.genre) : signature(q.by) ? `Added by ${q.by || "the host"}` : "You added this"}` })),
+      ...(q.agreed ? [] : [iconButton(`Remove ${q.title}`, CROSS, () => post("/api/remove", { track_id: q.id }).catch(oops))]))));
     coming.forEach(q => known.add(q.id));
     if (snap.making) rows.push(make("li", { className: "making" }, make("i", { className: "swatch" }), make("p", {}, snap.making, make("br"), make("small", { textContent: "Being made" }))));
     return rows.length ? rows : [make("li", { className: "making dim" }, make("p", { textContent: "Writing the next one" }))];
   });
   $("clearqueue").hidden = !snap.queue.some(q => q.requested) || document.body.classList.contains("demo");
   $("savedcount").textContent = snap.saved.length || "";
-  redraw("saved", snap.saved.map(x => [x.title, x.kept]), () => snap.saved.map(x => make("li", {}, tint(make("i", { className: "swatch" }), x.genre), make("p", {}, x.title, make("br"), make("small", { textContent: x.genre })),
-    iconButton(`Play ${x.title} now`, PLAY, () => { switchOn(); post("/api/play", { title: x.title }).catch(oops); }),
+  const find = $("findsaved").value.trim().toLowerCase(), kept = snap.saved.filter(x => !find || `${x.title} ${nameOf(x.genre)}`.toLowerCase().includes(find));
+  $("findsaved").hidden = snap.saved.length < 8;
+  redraw("saved", [find, kept.map(x => [x.title, x.kept])], () => !kept.length ? [make("li", {}, make("p", { className: "dim", textContent: find ? "Nothing by that name. Ask the RJ for it instead" : "Press the heart to keep a song" }))] : kept.map(x => make("li", {}, cover(x), make("p", {}, x.title, make("br"), make("small", { textContent: nameOf(x.genre) })),
     iconButton(`Add ${x.title} to the queue`, PLUS, () => add(x.title), "add-song"),
     iconButton(`More for ${x.title}`, DOTS, e => songMenu(e.currentTarget, x)))));
   const pair = snap.queue.find(q => q.other);
@@ -224,6 +246,7 @@ function showQueue() {
     }))]);
 }
 
+$("findsaved").oninput = showQueue;
 const row = (q, li) => { if (!q.agreed) li.dataset.id = q.id; return li; };
 const add = (title, first = false) => post("/api/queue", { title, first }).then(() => toast(first ? `${title} plays next` : `${title} is in the queue`), oops);
 sortable($("queue"), async (ids, focus) => {
@@ -242,7 +265,7 @@ function songMenu(button, { title, kept }) {
   $("menuqueue").onclick = done(() => add(title));
   $("menunext").onclick = done(() => add(title, true));
   $("menualike").onclick = done(() => post("/api/alike", { title }).then(() => toast(`The next songs take after ${title}`), oops));
-  $("menudownload").href = `/api/download?title=${encodeURIComponent(title)}`;
+  $("menudownload").href = guest.signed(`/api/download?title=${encodeURIComponent(title)}`);
   $("menudownload").download = `${title.replace(/[<>:"/\\|?*]/g, " ").replace(/\s+/g, " ").trim()}.mp3`;
   $("menudownload").onclick = () => { menu.hidePopover(); toast("Getting the file ready"); };
   $("menurename").onclick = done(async () => { const name = await ask.name("A new name for this song", title, "Rename"); if (name && name !== title) post("/api/rename", { title, new: name }).catch(oops); });
@@ -315,7 +338,8 @@ let swing = 0;
   requestAnimationFrame(sway);
 })();
 
-function entry({ id, text, lines = [], changes = [], notes = [], arrives }) {
+function entry({ id, text, lines = [], changes = [], notes = [], arrives, by = "" }) {
+  const whose = document.body.classList.contains("company") || by ? signature(by) : "";
   let e = entries.get(id);
   if (!e) {  // if the live voice gave up halfway, the same message comes again by another route
     e = [...entries.values()].find(x => text && x.text === text && !x.answered) ?? { li: make("li") };
@@ -329,7 +353,8 @@ function entry({ id, text, lines = [], changes = [], notes = [], arrives }) {
   const whole = changes.find(c => c.startsWith("station: "));  // a station of their own: they know what is in it
   const chips = [...(whole ? [whole] : changes).map(c => make("span", { textContent: c })), ...notes.filter(n => !lines.some(l => l.text.includes(n))).map(n => make("span", { className: "no", textContent: n }))];
   if (arrives) chips.push(make("span", { className: "when", textContent: arrives.after_this ? "from the next song" : arrives.another_first ? `one song first, then this (about ${arrives.in_s}s)` : `in about ${arrives.in_s}s` }));
-  e.li.replaceChildren(...(e.text ? [make("p", { className: "you", textContent: e.text })] : [make("p", { className: "dim", textContent: "You changed the station" })]),
+  e.li.classList.toggle("theirs", !!whose);
+  e.li.replaceChildren(...(e.text ? [make("p", { className: "you" }, ...(whose ? [make("b", { textContent: whose })] : []), e.text)] : [make("p", { className: "dim", textContent: `${whose || "You"} changed the station` })]),
     ...lines.map(l => make("p", { className: "line" }, make("b", { textContent: l.host }), l.text)), ...(chips.length ? [make("div", { className: "took" }, ...chips)] : []));
   $("talk").scrollTop = $("talk").scrollHeight;
 }
@@ -339,7 +364,7 @@ function toast(text) { $("toast").textContent = text; $("toast").classList.add("
 const oops = e => { answered(); toast(e.message); };
 
 async function post(url, body) {
-  const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body ?? {}) });
+  const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json", ...guest.pass() }, body: JSON.stringify(body ?? {}) });
   if (!r.ok) throw new Error([(await r.json().catch(() => ({}))).detail].find(d => typeof d === "string") ?? "That didn't work");
   return r.json();
 }
@@ -378,7 +403,7 @@ async function stopTalking(tooQuick = false) {
   try {
     const sound = await talk.stop();
     if (!sound) throw new Error("Hold it down while you talk");
-    const r = await fetch("/api/listen", { method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: sound.buffer });
+    const r = await fetch("/api/listen", { method: "POST", headers: { "Content-Type": "application/octet-stream", ...guest.pass() }, body: sound.buffer });
     if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail ?? "That didn't work");
   } catch (e) { oops(e); }
 }
@@ -405,7 +430,7 @@ async function switchOn() {
 $("play").onclick = async () => {
   const first = await switchOn();
   if (snap?.paused) post("/api/resume").catch(oops);
-  else if (!first) post("/api/pause").then(() => snap?.broadcast?.listeners && toast("Paused for everyone listening, Discord too. To silence only this computer, use the speaker icon"), oops);
+  else if (!first) post("/api/pause").then(() => friend ? toast("Paused for everybody. To silence only this device, use the speaker icon") : snap?.broadcast?.listeners && toast("Paused for everyone listening, Discord too. To silence only this computer, use the speaker icon"), oops);
 };
 document.querySelectorAll("[data-like]").forEach(b => { b.onclick = () => {
   const yes = b.dataset.like === "yes", { id, liked } = snap.now.track;
@@ -416,7 +441,7 @@ $("forget").onclick = async () => await ask.sure("Forget everything the thumbs h
 // ---- the shape of the page ----
 
 // On a phone the page is one screen with three tabs, and the less used sliders move into the settings
-function fit() { (small.matches ? $("levelslot") : $("player")).append($("levels")); }
+function fit() { $("collection").open = !small.matches; (small.matches ? $("levelslot") : $("player")).append($("levels")); }
 small.onchange = fit;
 fit();
 function openTab(name) {
@@ -470,7 +495,7 @@ const KEYS = {
   k: () => $("play").click(), n: () => $("skip").click(), p: () => $("previous").click(), m: () => $("mute").click(),
   l: () => document.querySelector("[data-like=yes]").click(), s: () => snap.now.track.saved || $("save").click(),
   arrowleft: () => on && seekTo(+$("seek").value - 10), arrowright: () => on && seekTo(+$("seek").value + 10),
-  "/": () => { if (small.matches) openTab("air"); $("text").focus(); }, "?": () => { $("keys").open = true; $("settings").showPopover(); },
+  "/": () => { if (small.matches) openTab("air"); $("text").focus(); }, "?": () => { $("keys").open = true; $("guide").showPopover(); },
 };
 addEventListener("keydown", e => {
   const act = KEYS[e.key.toLowerCase()];
@@ -488,7 +513,8 @@ document.querySelectorAll("[data-rj]").forEach(b => { b.onclick = () => post("/a
 document.querySelectorAll("button[data-host]").forEach(b => { b.onclick = () => post("/api/hosts", { names: b.dataset.host === "both" ? ["rakim", "luna"] : [b.dataset.host] }).catch(oops); });
 
 // In the app there is a way back to its first page. The station waits, unless people are listening along
-const inApp = fetch("/api/app").then(r => r.ok ? r.json() : {}).then(({ home }) => {
+if (friend) guest.setUp({ send: what => { if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(what)); }, quiet: () => { player.setVolume(0); on = false; showPlay(); player.keepOnly([]); } });
+const inApp = friend ? Promise.resolve() : fetch("/api/app").then(r => r.ok ? r.json() : {}).then(({ home }) => {
   if (!home) return;
   $("home").hidden = false;
   $("home").onclick = async () => { if (snap && !snap.paused && !snap.broadcast?.listeners) await post("/api/pause").catch(() => {}); location.href = home; };
