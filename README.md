@@ -9,6 +9,7 @@ A nonstop radio station that writes and plays its own songs, with a host you can
 - **It learns.** Use the thumbs and it leans towards what you like, without you having to describe it.
 - **A mixer instead of a list**: put any five genres or instruments together, add your own from about 1,300 more, and save the mixes you like.
 - **Go live**: share a link, and others listen along in the app or a browser, send in requests, or queue songs together with you.
+- **Public stations**: put yours on the list, and turn the dial through everybody else's.
 - **On Discord**: a [bot](discord-bot/) plays a live station in a voice channel, with buttons to pause, skip and rate the songs.
 
 ## Which one?
@@ -64,7 +65,7 @@ Your songs, settings and downloads are in `%LOCALAPPDATA%\FeedbackFM`. Uninstall
 
 **Go live**, at the top, gives you a link after up to a minute. Choose what it is first, or switch while you're live:
 
-- **Station**: people listen and send in requests, and you decide.
+- **Station**: people listen and send in requests, and you decide. It can also go [on the public list](#public-stations).
 - **Listen together**: for friends. They get the same page as you, and what they press happens on your radio: play and pause, skip, the mixer, the queue, saving songs, and talking to the RJ. Everybody sees who did what, and everybody sees the conversation with the RJ, your side of it too. Deleting, renaming, forgetting what the radio has learnt, and going live itself stay with you. So only give this link to people you'd hand the remote to.
 
   Would you rather keep the controls? Switch off **Friends can use all the controls**, also while you're live. They then see what's coming up, add your saved songs to the queue, and vote to skip, which takes more than half of them. Their requests go on air without asking you, unless you switch that off.
@@ -84,11 +85,25 @@ Whoever has the link hears the music and the RJs at the same moment as you, with
 
 The music model treats instruments as suggestions, so each song is built around one of the unusual ones on your list, which opens the song and plays a solo. They take turns. The radio listens to the result, and if the instrument is missing it makes the song once more. Put one **in front** to have it in every song. Names are loose: "synth" is any kind of synth, and you can type one that isn't listed. Some rarely come through: see [the measurements](docs/PLAN.md#instruments).
 
+### Public stations
+
+**Turn the dial**, on the app's first page, goes through the stations that other people have put on the public list, like channels on a radio. Use the arrows, the arrow keys, a swipe, or click a station on the dial. Choose a genre, or describe a mood: "rainy late night drive". In the app, Gemini looks for it with your own key. Without one, and on the website, the words are compared with the genres, moods and names.
+
+To put yours on it, choose **Station** under **Go live**, tick **Put it on the public list** and give it a name. It is off unless you want it.
+
+- **Strangers see** its name and the line under it, the genres and moods, the song, the RJs and how many people listen. They can listen and send requests, and nothing else.
+- **Copy its public address** gives a link that stays the same every time you go live, unlike the ordinary one.
+- A link that has been on the list can't be turned into **Listen together** until you stop and go live again, so no stranger ever gets your controls.
+- It leaves the list when you stop. Your PC makes the music and sends it to every listener, up to 40.
+- **Report** is next to the station you're listening to. Three people reporting one hide it until somebody has looked at it.
+
 ## What leaves your computer
 
 Songs, thumbs and stations stay here. Sent to Google's Gemini: what you type, **the sound of your voice while you hold the button**, the station's settings, the names of your songs, the recent conversation and the summary of what you like. On the free tier, Google may use it to improve its products. To keep your voice here, put `LIVE=off` in `.env`, or set the RJ to writing or off: speech is then turned into text on this computer.
 
 While you're live, listeners' requests go to Gemini too, without anything about who sent them, and so does what friends type or say to the RJ. All of them together share your free limit, and Cloudflare carries the sound.
+
+While your station is on the public list, the list (a small program on Cloudflare) knows its link and what is shown there. It tells people apart by a scrambled form of their internet address, to count reports and to keep out stations that were removed. Searching by mood in the app sends Gemini your words and what the list shows.
 
 Apart from the listeners' page while you're live, the radio only answers to this computer. Keys stay in `.env` and never reach the browser. Old songs are deleted automatically; saved ones never are.
 
@@ -139,7 +154,7 @@ browser  <──>  app/main.py  ──>  app/station.py ──> Gemini: understa
 
 `station.py` keeps three songs ready and owns the clock. A request changes the station's settings, drops the songs that no longer fit and makes a new one. `arrange.py` decides how the band plays each song and `prompts.py` puts that into words for the music model. Whenever something fails, something simpler takes over: rules for Gemini, local voices for the live one, saved songs for new ones. [docs/PLAN.md](docs/PLAN.md) has every decision and why.
 
-`broadcast.py` is the listeners' own server, `callers.py` reads their requests and `tunnel.py` gets the link.
+`broadcast.py` is the listeners' own server, `directory.py` talks to the public list, `callers.py` reads their requests and `tunnel.py` gets the link.
 
 `desktop/` is the app around it: `app.py` opens the window and starts the radio as a program of its own, `desk.py` is the first page's little server, `setup.py` does the downloads (pinned in `assets/downloads.json`), and `links.py` decides which links may open.
 
@@ -151,6 +166,7 @@ browser  <──>  app/main.py  ──>  app/station.py ──> Gemini: understa
 | `music_server/` | runs ACE-Step in its own process, and listens to what it made |
 | `web/` | the page |
 | `desktop/` | the app: its window, first page and installer |
+| `directory/` | the list of public stations, and its website: runs on Cloudflare's free plan |
 | `discord-bot/` | plays a live station in a Discord voice channel: a small program of its own |
 | `lite/` | Feedback FM Lite, complete in itself: its own code, tests and README |
 | `assets/` | songs and voices that come with the radio |

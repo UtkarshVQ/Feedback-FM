@@ -425,3 +425,113 @@ def test_friends_in_a_hurry(tmp_path, monkeypatch):
             assert [await press(1, "say", text="hello") for _ in range(2)] == [200, 429]  # everybody shares the AI's free limit
             assert [await press(0, "hush") for _ in range(4)] == [200, 200, 200, 429]
     asyncio.run(go())
+
+
+# ---- the public list ----
+
+def listed_by(monkeypatch, answer=None):
+    """A pretend list, and what it was told."""
+    told = []
+
+    async def here(station, limit_s=15):
+        told.append(station)
+        return answer or {"listed": True}
+
+    async def address():
+        return "https://list.example.workers.dev"
+    monkeypatch.setattr(module.directory, "here", here)
+    monkeypatch.setattr(module.directory, "address", address)
+    return told
+
+
+async def soon(true):
+    for _ in range(200):
+        if true():
+            return
+        await asyncio.sleep(.02)
+    raise AssertionError("it never happened")
+
+
+def test_only_who_wants_to_is_on_the_public_list(tmp_path, monkeypatch):
+    told = listed_by(monkeypatch)
+
+    async def go():
+        async with radio(tmp_path) as (live, host), httpx.AsyncClient(base_url=f"http://{host}") as web:
+            assert live.kind == "station" and (await web.get("/card")).json() == {"listed": False}
+            await asyncio.sleep(.1)
+            assert not told and not live.public()["list_link"]
+            assert await refused(join(host, origin="https://elsewhere.example"))
+            for wrong in ({"on": True}, {"name": "fuck this"}):
+                with pytest.raises(ValueError):
+                    live.set_listing(**wrong)
+            live.set_listing(True, "  Night \u202e\n Bus  ", "Slow songs")
+            await soon(lambda: live.listing == "on")
+            card = (await web.get("/card")).json()
+            assert set(card) == {"listed", "id", "name", "about", "genres", "moods", "title", "song", "hosts", "singing", "clean", "paused", "listeners"}
+            assert card["name"] == "Night Bus" and card["title"] == live.station.now.track.title and live.public()["list_link"].endswith("#" + card["id"])
+            song = await web.get(f"/audio/{card['song']}")
+            assert song.status_code == 200 and song.headers["access-control-allow-origin"] == "*"
+            async with join(host, origin="https://elsewhere.example") as ws:  # the list's page
+                await until(ws, "snapshot")
+                await ws.send(json.dumps({"code": live._code}))
+                await ws.send(json.dumps({"control": "pause", "song": live.station.now.track.id}))
+                await ws.send(json.dumps({"ask": "jazz"}))
+                await until(ws, "ask", state="waiting")
+                assert not live.station.paused  # asking is all they can do
+            live.set_listing(False)
+            assert (await web.get("/card")).json() == {"listed": False}
+            await soon(lambda: live.listing == "")
+            assert await refused(join(host, origin="https://elsewhere.example"))
+    asyncio.run(go())
+
+
+def test_a_link_strangers_know_never_gets_the_controls(tmp_path, monkeypatch):
+    listed_by(monkeypatch)
+
+    async def go():
+        async with radio(tmp_path) as (live, host):
+            live.set_listing(True, "Night Bus")
+            await soon(lambda: live.listing == "on")
+            with pytest.raises(ValueError, match="strangers"):
+                live.set_kind("together")
+            live.set_listing(False)
+            with pytest.raises(ValueError, match="strangers"):
+                live.set_kind("together")  # they still know it
+            await live.stop()
+            live.set_kind("together")
+            live.set_listing(True)
+            await live.go_live()
+            await asyncio.sleep(.1)
+            assert live.card() == {"listed": False} and not live.listing
+    asyncio.run(go())
+
+
+def test_going_off_the_air_takes_it_off_the_list(tmp_path, monkeypatch):
+    told = listed_by(monkeypatch)
+
+    async def go():
+        async with radio(tmp_path) as (live, host):
+            live.set_listing(True, "Night Bus")
+            await soon(lambda: live.listing == "on")
+            before, cards = len(told), []
+
+            async def bye(station, limit_s=15):
+                cards.append(live.card())
+                return {"listed": False}
+            monkeypatch.setattr(module.directory, "here", bye)
+            first = live._id()
+            await live.stop()
+            assert before and cards == [{"listed": False}] and live.public()["listing"] == ""
+            assert live._id() == first
+    asyncio.run(go())
+
+
+def test_the_list_says_no(tmp_path, monkeypatch):
+    listed_by(monkeypatch, {"listed": False, "why": "This station was taken off the list"})
+
+    async def go():
+        async with radio(tmp_path) as (live, host):
+            live.set_listing(True, "Night Bus")
+            await soon(lambda: "taken off" in live.listing)
+            assert live.public()["list_link"] == ""
+    asyncio.run(go())

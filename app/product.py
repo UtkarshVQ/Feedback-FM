@@ -6,7 +6,7 @@ from pathlib import Path
 
 from .places import DATA, HOME, ROOT
 
-NAME, VERSION = "Feedback FM", "1.1.1"
+NAME, VERSION = "Feedback FM", "1.2.0"
 PORT, MUSIC_PORT = 8000, 8001                      # started from the project
 APP_PORTS = {"desk": 47610, "radio": 47611, "music": 47612}  # started as an app
 CARD_MB, CARD_WORDS = 7500, "an NVIDIA graphics card with 8GB of memory"

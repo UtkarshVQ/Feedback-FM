@@ -53,6 +53,9 @@ class GoLive(BaseModel):
     on: bool | None = None
     kind: Literal["station", "together"] | None = None
     share: bool | None = None
+    listed: bool | None = None
+    name: str | None = Field(None, max_length=80)
+    about: str | None = Field(None, max_length=240)
 
 
 class Title(BaseModel):
@@ -436,8 +439,13 @@ def create_app(station: Station | None = None, ears: Ears | None = None, tunnel:
     @app.post("/api/live")
     async def go_live(want: GoLive):
         """Let others listen through a link, or stop that."""
-        if want.kind:
-            app.state.broadcast.set_kind(want.kind)
+        try:
+            if want.kind:
+                app.state.broadcast.set_kind(want.kind)
+            if (want.listed, want.name, want.about) != (None, None, None):
+                app.state.broadcast.set_listing(want.listed, want.name, want.about)
+        except ValueError as e:
+            raise HTTPException(409, str(e)) from e
         if want.share is not None:
             app.state.broadcast.set_share(want.share)
         if want.on is not None:

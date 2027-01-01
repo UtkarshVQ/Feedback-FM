@@ -140,6 +140,12 @@
   <div class="switch" role="radiogroup" aria-label="What kind"><button role="radio" data-livekind="station">Station</button><button role="radio" data-livekind="together">Listen together</button></div>
   <p id="kindabout" class="dim"></p>
   <label id="sharing" class="check"><input id="share" type="checkbox"> Friends can use all the controls</label>
+  <div id="listing">
+    <label class="check"><input id="listed" type="checkbox"> Put it on the public list</label>
+    <form id="naming-station"><input id="stationname" maxlength="40" placeholder="Your station's name" aria-label="Your station's name" autocomplete="off"><input id="stationabout" maxlength="120" placeholder="A line about it, if you like" aria-label="A line about it" autocomplete="off"><button id="keepname">Keep</button></form>
+    <p id="listnow" class="dim" role="status"></p>
+    <button id="copypublic" hidden>Copy its public address</button>
+  </div>
   <p id="liveabout" class="dim">You get a link, and it works for anyone who has it until you stop or close the radio. On Windows it opens in the app too, if they have it. They hear the music and the RJ, including the RJ's answers to you.</p>
   <div id="invite"><input id="link" readonly aria-label="The link to share"><button id="copylink" class="primary">Copy</button></div>
   <div id="discord"><button id="copyremote">Copy for Discord</button><p class="dim">For the Discord bot. Everyone on that server gets pause, skip, back and the thumbs, which teach your radio too. Don't share this one anywhere else.</p></div>

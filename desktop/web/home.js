@@ -137,6 +137,7 @@ async function bring() {
 $("go").onclick = () => now.radio.state === "on" ? location.href = now.radio.url : now.setup.complete ? start() : open("setup");
 $("stop").onclick = () => { $("stop").disabled = true; post("/api/stop").catch(oops).finally(() => { $("stop").disabled = false; refresh(); }); };
 $("join").onsubmit = e => { e.preventDefault(); const link = $("link").value.trim(); if (link) join(link); };
+$("tuneabout").onclick = () => { leaving = true; location.href = "/shared/tuner.html"; };
 $("back").onclick = () => open("home");
 $("gear").onclick = () => open("settings");
 $("discord").onclick = async () => { await refreshBot(); open("discord"); };
