@@ -31,6 +31,7 @@ app = [
     "pyinstaller>=6.22",
     "aiohttp>=3.10",
     "discord.py[voice]>=2.7.1",
+    "davey>=0.1.7,<0.2",  # encrypts the voice. discord.py 2.7.1 can't work with 0.2: the bot joins and nobody hears it
 ]
 
 [tool.uv]
