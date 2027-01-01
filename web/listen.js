@@ -38,14 +38,21 @@ export function tuneTo(address) {
   captions.clear();
   aside.hide();
   $("answer").textContent = "";
-  label("Tuning in", true);
+  label(address ? "Tuning in" : "Off air", true);
+  $("title").textContent = address ? "Tuning in" : "Nothing playing";
+  $("covertitle").textContent = $("about").textContent = "";
+  $("at").textContent = $("length").textContent = "0:00";
+  $("wave").getContext("2d").clearRect(0, 0, $("wave").width, $("wave").height);
+  $("players").replaceChildren();
+  $("expand").hidden = true;
+  echo.waiting(address ? "search" : "off");
   if (address) connect();
 }
 
 const events = {
   snapshot: e => { if (surfing && e.together) { gone = true; ws.close(); return tuner.lost(); }
     if (e.shared) return location.reload();  // the host shares the controls now: there's another page for that
-    snap = e; Object.assign(nearest, e.nearest); follow(); show(); entrance.arrive(); tuner.heard(); },
+    snap = e; echo.waiting(""); Object.assign(nearest, e.nearest); follow(); show(); entrance.arrive(); tuner.heard(); },
   voice: e => { if (on) player.say(e); else aside.read(e.host, e.text); },
   speech: e => { if (on) player.speech(e); },
   speech_end: e => player.speechEnd(e.id),

@@ -65,6 +65,9 @@ def test_buttons(client):
     title = client.post("/api/save", json={"track_id": state()["now"]["track"]["id"]}).json()["title"]
     assert {"title": title, "kept": True}.items() <= state()["saved"][0].items()
     assert client.post("/api/unsave", json={"title": title}).status_code == 200 and client.post("/api/unsave", json={"title": title}).status_code == 404
+    on = state()["now"]["track"]  # taken off the saved songs, it isn't saved any more, still plays, and can be kept after all
+    assert not on["saved"] and client.get(on["url"]).status_code == 200
+    assert client.post("/api/save", json={"track_id": on["id"]}).status_code == 200 and state()["now"]["track"]["saved"]
     assert client.post("/api/hosts", json={"names": ["luna"], "styles": {"luna": "dry"}}).status_code == 200
     assert [(h["name"], h["style"]) for h in state()["hosts"]] == [("Luna", "dry")]
     assert client.post("/api/hosts", json={"names": ["bob"]}).status_code == 422

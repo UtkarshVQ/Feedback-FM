@@ -8,9 +8,12 @@ import { blend, css } from "./colours.js";
 const NS = "http://www.w3.org/2000/svg", R = 100, RIM = 13, THIN = .015, CLOSEST = .05;
 const ROUGH = 58, BANDS = 5;  // how torn the ink's edges are at rest, and in how many steps its sides bend
 // How fast each part of a stretch comes after: its edges at the rim, the same edges at its tip, and how deep it goes. Pull and drag, per second
-const PULLS = { from: [190, 21], to: [190, 21], tipFrom: [42, 8.5], tipTo: [42, 8.5], deep: [60, 11] };
+// What goes in or comes out takes its time, and the rim opens or closes with it
+const UNHURRIED = .3;
+const PULLS = { rimFrom: [190, 27], rimTo: [190, 27], from: [190, 21], to: [190, 21], tipFrom: [42, 8.5], tipTo: [42, 8.5], deep: [60, 11] };
 const still = matchMedia("(prefers-reduced-motion: reduce)");
 const make = (tag, props = {}, ...children) => { const e = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(props)) e.setAttribute(k, v); e.append(...children); return e; };
+const spread = (from, to) => ({ from, to, tipFrom: from, tipTo: to, rimFrom: from, rimTo: to });
 const point = (part, r) => { const a = part * 2 * Math.PI - Math.PI / 2; return [Math.cos(a) * r, Math.sin(a) * r]; };
 let made = 0;
 
@@ -53,7 +56,7 @@ export class Ring {
     this.svg.onpointerup = this.svg.onpointercancel = () => { this.held = undefined; this.svg.classList.remove("pulling"); this.notches.querySelector(".held")?.classList.remove("held"); };
   }
 
-  // [{hue, level}], levels from 0 to 100. `empty` is what no mix at all means
+  // [{name, hue, level}], levels from 0 to 100. `empty` is what no mix at all means
   show(mix, empty) {
     const n = mix.length, whole = mix.reduce((s, m) => s + m.level, 0) || 1, wide = mix.map(m => Math.max(THIN, m.level / whole)), sum = wide.reduce((a, b) => a + b, 0);
     if (n !== this.mix.length) this.turn = 0;
@@ -62,42 +65,68 @@ export class Ring {
     this.starts = [];
     this.word.textContent = n ? "" : empty;
     this.svg.classList.toggle("still", n < 2);
-    const rim = [], turns = [], goals = new Map();
+    const goals = new Map();
     let from = this.turn;
-    mix.forEach(({ hue, level }, i) => {
-      const part = this.parts[i], to = from + part, style = `--ink: ${hue}`;
-      const arc = (r, a, b) => n === 1 ? `M0 ${-r}A${r} ${r} 0 1 1 -.01 ${-r}` : `M${point(a, r)}A${r} ${r} 0 ${b - a > .5 ? 1 : 0} 1 ${point(b, r)}`;
-      const deep = 10 + .62 * (n === 1 ? 80 : level), gap = n > 1 ? Math.min(.006, part / 4) : 0;
-      goals.set(goals.has(hue) ? `${hue} ${i}` : hue, { hue, from, to, tipFrom: from, tipTo: to, deep });
-      rim.push(make("path", { d: arc(R - RIM / 2, from + gap, to - gap), "stroke-width": RIM, style }));
-      if (n > 1) turns.push(`rotate(${from * 360})`);
+    mix.forEach(({ name, hue, level }, i) => {
+      const to = from + this.parts[i];
+      goals.set(name ?? `${hue} ${i}`, { hue, ...spread(from, to), deep: 10 + .62 * (n === 1 ? 80 : level) });
       this.starts.push(from);
       from = to;
     });
+    const turns = n > 1 ? n : 0;
+    if (this.notches.children.length !== turns) this.notches.replaceChildren(...Array.from({ length: turns }, () => make("g", {}, make("circle", { cy: RIM / 2 - R, r: 12 }), ...["cut", "line"].map(c => make("path", { class: c, d: `M0 ${-R}V${RIM - R}` })))));  // the circle is only there to be easy to grab
     this.#pour(goals);
-    this.rim.replaceChildren(...rim);
-    if (this.notches.children.length !== turns.length) this.notches.replaceChildren(...turns.map(() => make("g", {}, make("circle", { cy: RIM / 2 - R, r: 12 }), ...["cut", "line"].map(c => make("path", { class: c, d: `M0 ${-R}V${RIM - R}` })))));  // the circle is only there to be easy to grab
-    turns.forEach((t, k) => this.notches.children[k].setAttribute("transform", t));  // the one being held has to stay the same element
     this.svg.style.color = css(blend(mix.map(m => [m.hue, m.level])), .64, .15);
     this.heart.style.opacity = Math.min(.9, (n === 1 ? 80 : whole / (n || 1)) / 70);
   }
 
-  // Where the ink is going. What's new runs in from the rim
+  // Where the ink is going. What's new opens up between its neighbours and runs in from the rim; what's taken out runs back and they close over it
   #pour(goals) {
-    const flows = new Map();
+    const word = JSON.stringify([...goals]);
+    if (word === this.poured) return;  // the same mix again: let it flow
+    this.poured = word;
+    const flows = new Map(), there = new Map([...this.flows].filter(([, f]) => !f.leaving)), changed = [...goals.keys()].join("|") !== [...there.keys()].join("|");
+    let before = null;
     for (const [key, goal] of goals) {
       let f = this.flows.get(key);
-      if (!f) f = { is: { ...goal, deep: 0 }, speed: Object.fromEntries(Object.keys(PULLS).map(k => [k, 0])), path: make("path", { style: `--ink: ${goal.hue}` }) };
+      if (!f) {
+        const at = before ? before.is.to : goal.from, rim = before ? before.is.rimTo : goal.from;
+        f = { is: { ...spread(at, at), rimFrom: rim, rimTo: rim, deep: 0 }, speed: Object.fromEntries(Object.keys(PULLS).map(k => [k, 0])), path: make("path"), rim: make("path", { "stroke-width": RIM }) };
+      }
+      f.leaving = false;
+      for (const p of [f.path, f.rim]) p.style.setProperty("--ink", goal.hue);
       const round = Math.round((f.is.from + f.is.to - goal.from - goal.to) / 2);  // the short way round
-      f.goal = { ...goal, from: goal.from + round, to: goal.to + round, tipFrom: goal.tipFrom + round, tipTo: goal.tipTo + round };
+      f.goal = { ...goal, ...spread(goal.from + round, goal.to + round) };
+      if (!changed) for (const k of ["rimFrom", "rimTo"]) { f.is[k] = f.goal[k]; f.speed[k] = 0; }  // under somebody's hand
+      flows.set(key, f);
+      before = f;
+    }
+    let edge = goals.size ? [...goals.values()][0].from : this.turn;
+    for (const [key, f] of this.flows) {
+      if (goals.has(key)) { edge = goals.get(key).to; continue; }
+      const round = Math.round(f.is.from - edge);
+      f.goal = { ...f.goal, ...spread(edge + round, edge + round), deep: 0 };
+      f.leaving = true;
       flows.set(key, f);
     }
-    if ([...flows.keys()].join() !== [...this.flows.keys()].join()) this.ink.replaceChildren(...[...flows.values()].map(f => f.path));
+    if (changed) this.pace = UNHURRIED; else this.pace = Math.max(this.pace ?? 1, [...flows.values()].some(f => f.leaving) ? 0 : 1);
     this.flows = flows;
+    this.#line();
     if (still.matches || !this.svg.getClientRects().length) {  // nobody sees it move
-      for (const f of flows.values()) { Object.assign(f.is, f.goal); for (const k in PULLS) f.speed[k] = 0; }
-      this.#paint(0);
+      this.#settle();
     } else if (!this.frame) { this.last = performance.now(); this.frame = requestAnimationFrame(t => this.#flow(t)); }
+  }
+
+  // The ones that are drawn, in order
+  #line() {
+    this.ink.replaceChildren(...[...this.flows.values()].map(f => f.path));
+    this.rim.replaceChildren(...[...this.flows.values()].map(f => f.rim));
+  }
+  #settle() {
+    for (const [key, f] of [...this.flows]) { if (f.leaving) this.flows.delete(key); Object.assign(f.is, f.goal); for (const k in PULLS) f.speed[k] = 0; }
+    this.pace = 1;
+    this.#line();
+    this.#paint(0);
   }
 
   // One frame of it. It stops by itself once everything has settled, so a disc nobody touches costs nothing
@@ -106,19 +135,23 @@ export class Ring {
     let moving = 0;
     this.last = t;
     for (const { is, goal, speed } of this.flows.values()) for (const k in PULLS) {
-      const [pull, drag] = PULLS[k], size = k === "deep" ? 60 : 1;
+      const pull = PULLS[k][0] * this.pace, drag = PULLS[k][1] * Math.sqrt(this.pace), size = k === "deep" ? 60 : 1;
       for (let s = 0; s < steps; s++) { speed[k] += ((goal[k] - is[k]) * pull - speed[k] * drag) * dt; is[k] += speed[k] * dt; }
       moving = Math.max(moving, Math.abs(speed[k]) / size, Math.abs(goal[k] - is[k]) / size * 4);
     }
     const done = steps && moving < .004;
-    if (done) for (const f of this.flows.values()) { Object.assign(f.is, f.goal); for (const k in PULLS) f.speed[k] = 0; }
-    this.#paint(done ? 0 : moving);
+    if (done) this.#settle(); else this.#paint(moving);
     this.frame = done || !this.svg.isConnected ? 0 : requestAnimationFrame(t => this.#flow(t));
   }
 
   // Each stretch starts outside the rim, so its rough edge doesn't show there, and its sides bend towards where its tip has got to
   #paint(moving) {
-    for (const { is, path } of this.flows.values()) {
+    const alone = this.flows.size === 1, r = R - RIM / 2;
+    let notch = 0;
+    for (const { is, path, rim, leaving } of this.flows.values()) {
+      const wide = Math.min(1, Math.max(0, is.rimTo - is.rimFrom)), gap = alone ? 0 : Math.min(.006, wide / 4), a = is.rimFrom + gap, b = is.rimFrom + wide - gap;
+      rim.setAttribute("d", wide < .001 ? "" : b - a > .998 ? `M0 ${-r}A${r} ${r} 0 1 1 -.01 ${-r}` : `M${point(a, r)}A${r} ${r} 0 ${b - a > .5 ? 1 : 0} 1 ${point(b, r)}`);
+      if (!leaving) this.notches.children[notch++]?.setAttribute("transform", `rotate(${is.rimFrom * 360})`);  // the one being held has to stay the same element
       const out = R + 30, tip = R - Math.max(0, is.deep), dots = [];
       const side = (a, b, k) => { const x = k / BANDS; return point(a + (b - a) * x ** 1.6, out + (tip - out) * x); };
       const sweep = (a, b, r) => { const n = Math.max(2, Math.ceil(Math.abs(b - a) * 60)); for (let k = 0; k <= n; k++) dots.push(point(a + (b - a) * k / n, r)); };

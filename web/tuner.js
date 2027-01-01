@@ -2,13 +2,15 @@
 // The app and the website both use this page. In the app, its own little server fetches the list and can ask Gemini for a mood.
 
 import { huesOf, nameOf, tint } from "./colours.js";
+import * as echo from "./echo.js";
 import { listening, openTab, player, tuner, tuneTo } from "./listen.js";
 import * as media from "./media.js";
 
 const $ = id => document.getElementById(id);
 const make = (tag, props = {}, ...children) => { const e = Object.assign(document.createElement(tag), props); e.append(...children); return e; };
 const inApp = location.hostname === "127.0.0.1" && location.pathname.startsWith("/shared/"), LIST = inApp ? "/api/explore" : "/api/stations", REPORT = inApp ? "/api/explore/report" : "/api/report";
-const LOW = 87.5, HIGH = 108, LOOK_S = 45, SETTLED_MS = 5000;
+const LOW = 87.5, HIGH = 108, LOOK_S = 45, SETTLED_MS = 5000, SEARCH_MS = 1800;
+let state = "search", trouble = "";  // search, none or list: what there is to say while no station is picked
 let all = [], picked = null, genre = "", wish = "", order = null, ai = false, surfed = false, dead = new Map(), settle, drawn = "";
 
 let timer;
@@ -55,13 +57,29 @@ $("wish").oninput = () => { if (!$("wish").value) { wish = ""; order = null; sho
 
 // ---- what's on the air ----
 
+// With no station there is no music, and the stage says so
+function showNothing() {
+  const none = !picked, looking = state === "search";
+  document.body.classList.toggle("nothing", none);
+  $("nothing").hidden = !none;
+  $("play").disabled = none;
+  $("refresh").disabled = looking;
+  $("refresh").classList.toggle("looking", looking);
+  if (!none) return;
+  echo.waiting(looking ? "search" : "off");
+  $("nothinghead").textContent = looking ? "Looking for stations" : state === "list" ? "Between stations" : "No stations found";
+  $("nothingwhy").textContent = looking ? "Listening up and down the dial" : state === "list" ? "Pick one from the list, or turn the dial." : trouble || "Nobody is on the air right now. Stations come and go, and new ones show up here by themselves.";
+  $("again").hidden = looking || state === "list";
+}
+
 const song = s => s.paused ? "On a break" : s.title;
 function show() {
+  showNothing();
   const list = visible(), genres = [...new Map(all.flatMap(s => s.genres).map(g => [g, all.filter(s => s.genres.includes(g)).length]))].sort((a, b) => b[1] - a[1]).slice(0, 14).map(([g]) => g);
-  const key = JSON.stringify([list.map(s => [s.id, s.name, s.about, song(s), s.listeners, s.genres, s.frequency]), all.map(s => s.id), genres, genre, wish, picked?.id]);
+  const key = JSON.stringify([list.map(s => [s.id, s.name, s.about, song(s), s.listeners, s.genres, s.frequency]), all.map(s => s.id), genres, genre, wish, picked?.id, state]);
   if (key === drawn) return;
   drawn = key;
-  $("found").textContent = !all.length ? "Nobody is on the air right now. Stations come and go, so look again later." : order ? order.length ? `For “${wish}”` : `Nothing like “${wish}” is on right now.` : "";
+  $("found").textContent = !all.length ? state === "search" ? "Looking" : "No stations found." : order ? order.length ? `For “${wish}”` : `Nothing like “${wish}” is on right now.` : "";
   $("genres").replaceChildren(...(all.length > 1 ? genres.map(g => tint(make("button", { type: "button", className: "chip", textContent: nameOf(g), ariaPressed: String(g === genre), onclick: () => { genre = genre === g ? "" : g; show(); } }), g)) : []));
   $("list").replaceChildren(...list.map(s => {
     const on = s.id === picked?.id, [row] = [make("li", { className: on ? "on" : "" }, make("button", { type: "button", className: "row", ariaCurrent: on ? "true" : null, onclick: () => { pick(s); openTab("air"); } },
@@ -81,17 +99,23 @@ function show() {
     $("needle").style.left = `calc(14px + (100% - 28px) * ${(picked.frequency - LOW) / (HIGH - LOW)})`;
     $("frequency").textContent = picked.frequency.toFixed(1);
     $("tunedto").textContent = picked.name;
-  } else { $("frequency").textContent = "--.-"; $("tunedto").textContent = all.length ? "Between stations" : "Nobody is on the air"; }
+  } else { $("frequency").textContent = "--.-"; $("tunedto").textContent = all.length ? "Between stations" : state === "search" ? "Looking for stations" : "No stations found"; }
 }
 
 const fine = s => s && typeof s.id === "string" && typeof s.name === "string" && Number.isFinite(s.frequency) && /^https:\/\/[a-z0-9-]+\.trycloudflare\.com$/.test(s.address);
-async function look() {
+async function look(asked = false) {
   let got;
+  if (asked) {
+    state = "search";
+    show();
+    entrance.arrive();
+  }
   try {
-    const r = await fetch(LIST);
+    const [r] = await Promise.all([fetch(LIST), asked && new Promise(r => setTimeout(r, SEARCH_MS))]);  // long enough to see that it looked
     got = await r.json();
     if (!r.ok) throw new Error(typeof got.detail === "string" ? got.detail : "");
-  } catch (e) { if (!all.length) { $("tunedto").textContent = "No list"; $("found").textContent = `${e.message && inApp ? e.message : "The list of stations can't be reached right now"}. It looks again by itself.`; entrance.arrive(); } return; }
+  } catch (e) { trouble = `${e.message && inApp ? e.message : "The list of stations can't be reached right now"}. It looks again by itself.`; state = all.length ? "list" : "none"; show(); return; }
+  trouble = "";
   ai = !!got.ai;
   all = got.stations.filter(fine).map(s => ({ about: "", title: "", song: "", listeners: 0, ...s, genres: s.genres ?? [], moods: s.moods ?? [], hosts: s.hosts ?? [] })).filter(s => !(dead.get(s.address) > Date.now())).sort((a, b) => a.frequency - b.frequency);
   const again = picked && all.find(s => s.id === picked.id), moved = again && again.address !== picked.address;
@@ -101,8 +125,8 @@ async function look() {
     const wanted = location.hash.slice(1) || localStorage.station;
     pick(all.find(s => s.id === wanted) ?? [...all].sort((a, b) => b.listeners - a.listeners)[0]);
   }
+  state = all.length ? "list" : "none";
   show();
-  entrance.arrive();
 }
 
 // ---- from one to the next ----
@@ -165,6 +189,7 @@ tuner.lost = () => {
   all = all.filter(s => s.address !== old.address);
   toast(`${old.name} went off the air`);
   picked = null;
+  state = all.length ? "list" : "none";
   if (next && next.id !== old.id) pick(next); else { tuneTo(""); static_(false); show(); }
 };
 tuner.full = () => { static_(false); toast(`${picked.name} has a full house. Try another one`); };
@@ -174,7 +199,7 @@ $("after").onclick = () => go(1);
 addEventListener("keydown", e => {
   if (e.ctrlKey || e.altKey || e.metaKey || e.target.closest?.("input, textarea, dialog")) return;
   const step = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
-  if (step) { e.preventDefault(); go(step); } else if (e.key === "k") $("play").click();
+  if (step) { e.preventDefault(); go(step); } else if (e.key === "k") $("play").click(); else if (e.key === "r") look(true);
 });
 media.setUp({ nexttrack: () => go(1), previoustrack: () => go(-1) });
 
@@ -194,7 +219,16 @@ $("doubt").onclose = () => { if ($("doubt").returnValue === "yes") post(REPORT, 
 $("ticks").replaceChildren(...Array.from({ length: 21 }, (_, i) => { const t = make("i", { textContent: (88 + i) % 4 ? "" : 88 + i }); t.style.left = `${(88 + i - LOW) / (HIGH - LOW) * 100}%`; return t; }));
 $("leave").hidden = !inApp;
 $("getapp").hidden = inApp;
+$("refresh").onclick = $("again").onclick = e => { e.stopPropagation(); look(true); };
+$("nothing").onclick = e => e.stopPropagation();
+if (inApp) {  // the way back: its button, the logo or Escape
+  const home = () => { location.href = "/"; }, logo = document.querySelector("header h1");
+  logo.classList.add("way");
+  logo.title = "Back to the app's first page";
+  logo.onclick = $("leave").onclick = home;
+  addEventListener("keydown", e => { if (e.key === "Escape" && !document.body.classList.contains("reading") && !document.querySelector("dialog[open]") && !e.target.closest?.("input")) home(); }, true);
+}
 openTab("air");
-look();
+look(true);
 if (inApp) post("/api/explore/quiet", {}).catch(() => {});  // the radio in this app stops for it, unless somebody listens to that
 setInterval(() => { if (!document.hidden || listening()) look(); }, LOOK_S * 1000);
