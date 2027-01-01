@@ -254,19 +254,19 @@ class Station:
         change = then if coming and agreed != self._agreed else None
         if change:
             self._agreed = agreed
-        self._job(self._carry_out(song, plan, None if jumped else join, jumped, coming, change))
+        self._job(self._carry_out(cue, song, plan, None if jumped else join, jumped, coming, change))
         for id_ in filter(None, (soon, *ids)):
             self._load(id_)  # a head start
         for id_ in [i for i in self._loaded if i not in (*ids, soon) and i not in self.mixer.voices]:
             self._loaded.pop(id_)
 
-    async def _carry_out(self, song: Song, plan: dict, join: str | None, jumped: bool, coming: Song | None, change: dict | None) -> None:
+    async def _carry_out(self, cue, song: Song, plan: dict, join: str | None, jumped: bool, coming: Song | None, change: dict | None) -> None:
         try:
             if jumped:
                 await self._jump(song, plan)
             else:
                 await self._play(song, plan, join)
-            if change:
+            if change and cue == self._cue:  # unless somebody has skipped since
                 await self._change(song, coming, change)
         except (aiohttp.ClientError, OSError, TimeoutError, ValueError, RuntimeError) as e:  # soundfile's errors are RuntimeErrors
             print(f"A song couldn't be loaded: {type(e).__name__}", flush=True)
