@@ -1,4 +1,4 @@
-// The page for people who listen along through the link. It plays what the station plays, and can send a request. There is nothing else it could do.
+// The page for people who listen along through the link, and the one for tuning through the public stations (tuner.js, which says where to listen). It plays what the station plays, and can send a request. There is nothing else it could do.
 
 import { nameOf, nearest, tint, wear } from "./colours.js";
 import * as echo from "./echo.js";
@@ -10,26 +10,46 @@ import { drawWave } from "./wave.js";
 import * as words from "./words.js";
 
 const $ = id => document.getElementById(id);
-const player = new Player(), captions = new Map();
+export const player = new Player();
+const captions = new Map();
 const PLAY = "M7 4v16l13-8z", STOP = "M6 6h12v12H6z";
+const surfing = document.body.classList.contains("dialing"), HERE = location.origin;
+let base = HERE, tries = 0;
+export const tuner = { heard: () => {}, lost: () => {}, full: () => {} };  // what tuner.js wants to know
+export const listening = () => on;
 let ws, snap = null, on = false, turning = false, cue = null, agreed = "", peaks = null, shown = "", retry = 1500, gone = false;
 
 function connect() {
-  ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws`);
-  ws.onmessage = e => { retry = 1500; const m = JSON.parse(e.data); if (m.time) player.setSkew(m.time); events[m.kind]?.(m); };
+  const mine = ws = new WebSocket(`${base.replace("http", "ws")}/ws`);
+  const full = (key, value) => surfing && key === "url" && typeof value === "string" ? base + (value[0] === "/" ? value : "/") : value;  // their sounds are on their computer
+  ws.onmessage = e => { if (mine !== ws) return; retry = 1500; tries = 0; const m = JSON.parse(e.data, full); if (m.time) player.setSkew(m.time); events[m.kind]?.(m); };
   guest.reconnected();
-  ws.onclose = () => { if (gone) return; label("Off air. Looking for the station", true); setTimeout(connect, retry * (.7 + Math.random() * .6)); retry = Math.min(retry * 2, 30000); };
+  ws.onclose = () => { if (gone || mine !== ws) return; if (surfing && ++tries > 2) { gone = true; tuner.lost(); return; } label("Off air. Looking for the station", true); setTimeout(() => mine === ws && connect(), retry * (.7 + Math.random() * .6)); retry = Math.min(retry * 2, 30000); };
+}
+
+/** Another station, from the list. Whatever the last one still sends doesn't count any more. */
+export function tuneTo(address) {
+  const last = ws;
+  ws = null;
+  last?.close();
+  player.leave();
+  [snap, cue, agreed, shown, peaks, gone, retry, tries, base] = [null, null, "", "", null, false, 1500, 0, address];
+  captions.clear();
+  $("rj").textContent = $("answer").textContent = "";
+  label("Tuning in", true);
+  if (address) connect();
 }
 
 const events = {
-  snapshot: e => { if (e.shared) return location.reload();  // the host shares the controls now: there's another page for that
-    snap = e; Object.assign(nearest, e.nearest); follow(); show(); entrance.arrive(); },
+  snapshot: e => { if (surfing && e.together) { gone = true; ws.close(); return tuner.lost(); }
+    if (e.shared) return location.reload();  // the host shares the controls now: there's another page for that
+    snap = e; Object.assign(nearest, e.nearest); follow(); show(); entrance.arrive(); tuner.heard(); },
   voice: e => { if (on) player.say(e); else speaking(e.host, e.text); },
   speech: e => { if (on) player.speech(e); },
   speech_end: e => player.speechEnd(e.id),
   caption: e => { captions.set(e.id, e.text); for (const old of [...captions.keys()].slice(0, -20)) captions.delete(old); if (!on || player.speaking?.id === e.id) speaking(e.host, e.text); },
   hush: () => player.hush(),
-  full: () => { gone = true; label("Full house. Try again later", true); },
+  full: () => { gone = true; label("Full house. Try again later", true); tuner.full(); },
   ask: e => answer(e),
 };
 
@@ -87,13 +107,13 @@ function show() {
   if ($("faces").textContent !== snap.hosts.map(n => n[0]).join("")) $("faces").replaceChildren(...snap.hosts.map(n => Object.assign(document.createElement("span"), { className: `face ${n.toLowerCase()}`, textContent: n[0] })));
   if (!player.speaking) $("who").textContent = snap.hosts.join(" and ");
   document.body.classList.toggle("playing", on && !snap.paused);
-  showShared();
+  if (!surfing) showShared();
 }
 
 // ---- listening together: everyone sees the queue, adds songs and can vote to skip ----
 
 const make = (tag, props = {}, ...children) => { const e = Object.assign(document.createElement(tag), props); e.append(...children); return e; };
-const send = what => { if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(what)); };
+const send = what => { if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify(what)); };
 const icon = (label, path, action) => make("button", { className: "round", type: "button", title: label, ariaLabel: label, onclick: action, innerHTML: `<svg viewBox="0 0 24 24"><path d="${path}"/></svg>` });
 const PLUS = "M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z", CROSS = "M6.4 5 5 6.4 10.6 12 5 17.6 6.4 19 12 13.4 17.6 19 19 17.6 13.4 12 19 6.4 17.6 5 12 10.6z";
 let drawnQueue = "", drawnSongs = "";
@@ -124,13 +144,15 @@ function showSongs() {
   $("songs").replaceChildren(...(list.length ? list.map(x => make("li", {}, tint(make("i", { className: "swatch" }), x.genre), make("p", {}, x.title, make("br"), make("small", { textContent: nameOf(x.genre) })),
     icon(`Add ${x.title}`, PLUS, () => { send({ add: x.key }); }))) : [make("li", {}, make("p", { className: "dim", textContent: "Nothing by that name. Ask for it instead." }))]));
 }
-function openTab(name) {
+export function openTab(name) {
   document.body.dataset.tab = name;
   document.querySelectorAll("#tabs button").forEach(b => { b.ariaCurrent = b.dataset.tab === name ? "page" : null; });
 }
 document.querySelectorAll("#tabs button").forEach(b => { b.onclick = () => openTab(b.dataset.tab); });
-$("findsong").oninput = showSongs;
-$("skip").onclick = () => send({ skip: true });
+if (!surfing) {
+  $("findsong").oninput = showSongs;
+  $("skip").onclick = () => send({ skip: true });
+}
 
 function speaking(host, text) { if (host) $("who").textContent = host; if (text) $("rj").textContent = text; }
 player.onspeak = line => {
@@ -173,12 +195,14 @@ setUpVolume(v => { if (on) player.setVolume(v); });
 $("say").onsubmit = e => {
   e.preventDefault();
   const ask = $("text").value.trim();
-  if (!ask || ws.readyState !== WebSocket.OPEN) return;
+  if (!ask || ws?.readyState !== WebSocket.OPEN) return;
   ws.send(JSON.stringify({ ask }));
   $("text").value = "";
   $("answer").textContent = "Sending";
 };
 echo.start(player);
 words.setUp(() => {});
-guest.setUp({ send, quiet: () => on && $("play").click() });
-connect();
+if (!surfing) {
+  guest.setUp({ send, quiet: () => on && $("play").click() });
+  connect();
+}

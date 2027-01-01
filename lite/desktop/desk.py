@@ -17,7 +17,7 @@ from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from app import product
+from app import directory, product
 from app.launch import in_use
 from app.places import DATA, HOME, ROOT, WEB
 
@@ -32,6 +32,7 @@ KEY_PAGE = "https://aistudio.google.com/apikey"
 ASK_GEMINI = "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1"
 OPENS = {"key": KEY_PAGE, "bots": TOKEN_PAGE, "terms": "https://ai.google.dev/gemini-api/terms", "licences": str(ROOT / "THIRD-PARTY.txt"), "folder": str(HOME), "saved": str(DATA / "saved")}
 PATIENCE_S = 60
+TUNER = "/shared/tuner.html"
 
 
 def free_port(wanted: int) -> int:
@@ -120,6 +121,14 @@ class Start(BaseModel):
     mock: bool = False
 
 
+class Wish(BaseModel):
+    wish: str = Field(min_length=1, max_length=200)
+
+
+class Reported(BaseModel):
+    id: str = Field(pattern=r"^[a-f0-9]{16,64}$")
+
+
 class What(BaseModel):
     what: Literal["key", "bots", "invitation", "terms", "licences", "folder", "saved"]
 
@@ -149,7 +158,8 @@ def make_desk(port: int, setup: Setup, radio: Radio, window, bot: DiscordBot | N
             return JSONResponse({"detail": "that came from another website"}, 403)
         answer = await call_next(request)
         answer.headers["Cache-Control"] = "no-cache"
-        answer.headers["Content-Security-Policy"] = "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'"
+        stations = "; connect-src 'self' https://*.trycloudflare.com wss://*.trycloudflare.com; media-src 'self' blob:" if request.url.path == TUNER else ""  # the only page here that talks to others
+        answer.headers["Content-Security-Policy"] = f"default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'{stations}"
         return answer
 
     @app.get("/")
@@ -287,9 +297,55 @@ def make_desk(port: int, setup: Setup, radio: Radio, window, bot: DiscordBot | N
             found = False
         if not found:
             raise HTTPException(404, "That station isn't on the air any more, or the internet isn't working. A link stops working when its owner stops.")
+        unheard()
+        return {"url": f"{address}/#app"}
+
+    def unheard() -> None:
         if radio.state == "on" and not radio.audience():
             radio.ask("POST", "/api/pause")  # one at a time
-        return {"url": f"{address}/#app"}
+
+    async def listed() -> list[dict]:
+        try:
+            return await directory.stations()
+        except directory.NoList as e:
+            raise HTTPException(503, str(e)) from e
+
+    @app.get("/api/explore")
+    async def explore():
+        """The public stations, for the page to tune through."""
+        return {"stations": await listed(), "ai": bool(settings.read("GEMINI_API_KEY"))}
+
+    @app.post("/api/explore/quiet")
+    def quiet():
+        unheard()
+        return {"ok": True}
+
+    @app.post("/api/explore/find")
+    async def find(want: Wish):
+        """Stations for a wish in anybody's own words, with their own key."""
+        from app.providers.base import ProviderError
+        from app.providers.gemini import Gemini
+        key, stations = settings.read("GEMINI_API_KEY"), (await listed())[:100]
+        if not key:
+            raise HTTPException(409, "That takes a Gemini key")
+        if not stations:
+            return {"ids": []}
+        gemini = Gemini(key)
+        try:
+            found = await gemini.find_stations(want.wish, [{k: s.get(k) for k in ("name", "about", "genres", "moods", "title", "singing")} for s in stations])
+        except ProviderError as e:
+            raise HTTPException(503, "Gemini can't look right now") from e
+        finally:
+            await gemini.close()
+        return {"ids": [stations[n]["id"] for n in found]}
+
+    @app.post("/api/explore/report")
+    async def report(want: Reported):
+        try:
+            await directory.report(want.id)
+        except directory.NoList as e:
+            raise HTTPException(503, str(e)) from e
+        return {"ok": True}
 
     @app.post("/api/open")
     def open_link(want: Link):
