@@ -36,7 +36,7 @@
   </div>
   <div class="card chat">
   <div class="fold"><div>
-    <ol id="talk" aria-label="Conversation"></ol>
+    <ol id="talk" aria-label="Conversation" aria-live="polite"></ol>
     <div class="hosttop"><div id="faces" aria-hidden="true"></div>
       <div class="says"><p><b id="who">RJ</b><span id="lamp">On air</span></p><p id="rj" aria-live="polite"></p></div></div>
   </div></div>
@@ -208,6 +208,7 @@
         <h4>Songs about</h4>
         <div id="dtopics" class="chips"></div>
         <div class="add"><input id="dtopic" maxlength="80" placeholder="My cat, the night bus, a bad haircut" aria-label="Something to sing about" autocomplete="off"><button type="button" id="daddtopic">Add</button></div>
+        <label class="field">Language<select id="dlanguage"></select></label>
         <label class="field">Lyrics, in your own words<input id="dlyrics" maxlength="80" placeholder="Clever rhymes, a story with an ending" autocomplete="off"></label>
         <label class="check"><input id="dclean" type="checkbox"> Keep it clean</label>
       </div>

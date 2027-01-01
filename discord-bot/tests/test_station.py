@@ -50,6 +50,8 @@ class Fake:
             self.sent.append(json.loads(m.data))
             if "ask" in self.sent[-1]:
                 await ws.send_json({"kind": "ask", "state": "waiting", "words": "jazz"})
+            if "say" in self.sent[-1]:
+                await ws.send_json({"kind": "ask", "state": "said", "lines": [{"host": "Luna", "text": "English again."}, "odd", {"host": "Luna"}], "changes": ["sung in: Hindi \u2192 English", 5], "notes": None, "arrives": {"in_s": 60, "after_this": True}})
         return ws
 
     async def audio(self, request):
@@ -211,6 +213,11 @@ async def test_the_hosts_controls(fake):
     try:
         await until(lambda: fake.sent)
         assert fake.sent[0] == {"code": "the-secret-code-123"} and s.remote and s.liked is None
+        assert not s.talks  # an older radio
+        await fake.say(snapshot("one", remote={"liked": None, "talk": True}))
+        await until(lambda: s.talks)
+        assert await s.say("english please", "Ann") == {"state": "said", "words": "", "seconds": 0, "lines": [("Luna", "English again.")], "changes": ["sung in: Hindi \u2192 English"], "notes": [], "when": "from the next song"}
+        assert fake.sent.pop() == {"say": "english please", "by": "Ann"}
         assert await s.control("like")
         await until(lambda: len(fake.sent) == 2)
         assert fake.sent[1] == {"control": "like", "song": "one"}

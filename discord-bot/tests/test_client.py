@@ -18,7 +18,7 @@ class FakeStation:
     wrong = None
 
     def __init__(self, address, mixer, code=""):
-        self.code, self.remote, self.liked, self.control = code, False, None, AsyncMock(return_value=True)
+        self.code, self.remote, self.talks, self.liked, self.control = code, False, False, None, AsyncMock(return_value=True)
         self.address, self.mixer, self.song, self.coming, self.paused, self.hosts, self.listeners, self.together = address, mixer, SONG, None, False, ["Luna"], 1, False
         self.queue, self.songs, self.closed = [("Two", "Ann")], [("k1", "Slow Elevator")], False
         self.ask = AsyncMock(return_value={"state": "waiting", "words": "jazz", "seconds": 0})
@@ -154,6 +154,19 @@ async def test_a_request_is_answered_twice(world):
     assert "Picked: **jazz**" in asked.followup.send.await_args.args[0]
 
 
+async def test_with_the_hosts_link_it_is_a_talk_with_the_rj(world):
+    ann = world.person()
+    await world.do("play", ann, link=f"{LINK}/#remote=abcdefghijklmnopqrstuvwx")
+    station = world.bot.rooms[1].station
+    station.talks = True
+    station.say = AsyncMock(return_value={"state": "said", "words": "", "seconds": 0, "lines": [("Luna", "English *again*.")], "changes": ["sung in: Hindi \u2192 English"], "notes": [], "when": "from the next song"})
+    words = await world.do("request", ann, what="english lyrics, not hindi")
+    station.ask.assert_not_awaited()
+    assert words.splitlines() == ["**Bob:** english lyrics, not hindi", r"**Luna:** English \*again\*.", "-# sung in: Hindi \u2192 English \u00b7 from the next song"]
+    station.say.return_value = {"state": "busy", "words": "", "seconds": 0}
+    assert "catch up" in await world.do("request", ann, what="jazz")
+
+
 async def test_the_buttons_are_the_hosts_controls(world, monkeypatch):
     ann, clock = world.person(), [1000.]
     monkeypatch.setattr(module.time, "monotonic", lambda: clock[0])
@@ -251,7 +264,7 @@ def test_words_from_elsewhere_are_only_words():
     assert "@everyone" not in plain("@everyone") and "https://" not in plain("see https://evil.example") and plain("*a*") == "\\*a\\*"
     assert "None" not in answer({"state": "something new", "words": "", "seconds": 0})
     assert words_of(SONG) == "La la\n\nHey"
-    s = Thing(song=SONG, paused=False, remote=False, coming=SONG, hosts=["Rakim", "Luna"], queue=[])
+    s = Thing(song=SONG, paused=False, remote=False, talks=False, coming=SONG, hosts=["Rakim", "Luna"], queue=[])
     assert "@everyone" not in str(card(s).to_dict())
 
 

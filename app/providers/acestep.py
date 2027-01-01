@@ -10,6 +10,7 @@ from urllib.parse import parse_qs, urlparse
 
 import httpx
 
+from .. import languages
 from ..models import GeneratedSong, SongRequest
 from ..prompts import style_prompt, with_solo
 from .base import NotReady, ProviderError
@@ -97,7 +98,7 @@ class AceStep:
         limit = time_limit(request.seconds)
         task = (await self._call("POST", "/release_task", json={
             "prompt": style_prompt(state, request.arrangement), "lyrics": with_solo(request.lyrics.text, star) if sings and request.lyrics else "[Instrumental]",
-            "vocal_language": "en", "audio_duration": request.seconds, "bpm": state.bpm, "key_scale": state.key, "time_signature": "4",
+            "vocal_language": languages.code(state.language), "audio_duration": request.seconds, "bpm": state.bpm, "key_scale": state.key, "time_signature": "4",
             "thinking": False,  # no planning first: it is slower and drowns out the instruments that were asked for
             "use_cot_caption": False, "use_cot_language": False, "inference_steps": 32, "guidance_scale": 7.0, "batch_size": 1,
             "audio_format": "flac", "use_random_seed": False, "seed": seed,

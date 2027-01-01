@@ -12,7 +12,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 WEB, SITE, KEY = HERE.parent / "web", HERE / "site", HERE / "owner.key"
-PAGE = ("tuner.js", "listen.js", "guest.js", "entrance.js", "tuner.css", "listen.css", "style.css", "player.js", "echo.js", "colours.js", "words.js", "wave.js", "volume.js", "media.js", "fonts/anybody.woff2")
+PAGE = ("tuner.js", "listen.js", "aside.js", "guest.js", "entrance.js", "tuner.css", "listen.css", "style.css", "player.js", "echo.js", "colours.js", "words.js", "wave.js", "volume.js", "media.js", "fonts/anybody.woff2")
 WRANGLER = ["npx", "--yes", "wrangler@4"]
 
 

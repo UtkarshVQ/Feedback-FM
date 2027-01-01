@@ -12,7 +12,8 @@ After `/play`, the song that's on shows up as a card with buttons, and it keeps 
 
 - **Previous, pause, next and stop**
 - **Thumbs down and up**, the same as on the radio: they teach it what to play more of, and a thumbs down skips the song. Press again to take a thumb back
-- **Request**, to type what you'd like to hear, and **Lyrics**, which only you see
+- **Talk to the RJ**, the same box as in the app: "slower, more sax", "English lyrics from now on", or just a chat. The RJ answers in the channel, and out loud on the radio. With the ordinary link it is **Request** instead, and the host's radio picks
+- **Lyrics**, which only you see
 
 Everyone on the server can use them, also from outside the voice channel. Only stop and requests are for people who are listening.
 
@@ -28,7 +29,7 @@ Everyone on the server can use them, also from outside the voice channel. Only s
 | `/stop` | leaves. It also leaves by itself two minutes after everybody else has |
 | `/now` | brings the player back to the bottom of the chat |
 | `/lyrics`, `/queue` | the words, and what's coming up. Only you see the answer |
-| `/request what` | "jazz", "slower, more sax", "a song about the sea". The host's radio decides, and the bot says what became of it |
+| `/request what` | the same as **Talk to the RJ**, or as **Request** with the ordinary link |
 | `/skip` | the same as the next button |
 | `/add song` | adds one of the host's saved songs to the queue. Only while the host has **Listen together** on |
 | `/volume` | for everyone. For yourself, right-click the bot |
@@ -59,7 +60,7 @@ On Linux or a Mac: install `libopus`, then `uv sync --no-dev` and `.venv/bin/pyt
 
 - **The host's link changes** every time they go live, so the bot needs the new one each time.
 - **Private and group calls** aren't possible: Discord only lets bots into servers' voice channels. A server with just your friends does the same. Stage channels aren't supported either.
-- **The bot counts as one listener.** Its requests come from the channel as a whole, one every 20 seconds, and with the ordinary link it has one vote in a skip. A station takes up to 8 bots or browsers from one address.
+- **The bot counts as one listener.** With the ordinary link its requests come from the channel as a whole, one every 20 seconds, and it has one vote in a skip. A station takes up to 8 bots or browsers from one address.
 - **Others on the server may be able to see the link** you typed after `/play`. The one for Discord hands out the controls until the host stops, so use it where you trust people. If somebody makes a mess, stop and go live again: the old one no longer works.
 - If a command doesn't show up, restart Discord with Ctrl+R.
 

@@ -54,6 +54,13 @@ class SavedTrack(BaseModel):
     arrangement: dict = {}
 
     @property
+    def language(self) -> str:
+        try:
+            return StationState(**self.station).language
+        except ValueError:  # saved by another version
+            return ""
+
+    @property
     def path(self) -> Path:
         return ASSETS / self.file  # kept songs have a full path, which wins
 
@@ -154,6 +161,7 @@ class Library:
                 liking = fondness(t)
                 score += rng.uniform(0, 0.5 if state.genre != FOR_YOU else 2.0) - liking + 8 * (liking <= -1)
             score += 5 * sum(1 for x in state.exclusions if x == t.genre or x in t.instruments)
+            score += 4 * (t.vocals and state.has_vocals and t.language != state.language)
             score += 4 * (t.vocals and not state.has_vocals)  # vocals would surprise people
             score += 3 * (t.comedy != (state.station_type is StationType.unhinged))
             score += 0.4 * (state.has_vocals and not t.vocals)

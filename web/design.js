@@ -61,7 +61,7 @@ function add(box, list, most, what, tidy = x => x) {
 }
 
 // What is typed into the plain boxes, before anything is drawn again
-function read() { d.name = $("dname").value.trim(); d.sound = $("dsound").value.trim(); d.lyric_style = $("dlyrics").value.split(";").map(x => x.trim()).filter(Boolean).slice(0, 3); d.clean_mode = $("dclean").checked; }
+function read() { d.name = $("dname").value.trim(); d.sound = $("dsound").value.trim(); d.lyric_style = $("dlyrics").value.split(";").map(x => x.trim()).filter(Boolean).slice(0, 3); d.language = $("dlanguage").value; d.clean_mode = $("dclean").checked; }
 
 const chip = (text, on, act, extra = {}) => make("button", { type: "button", textContent: text, ariaPressed: String(on), onclick: () => { read(); act(); draw(); }, ...extra });
 const choice = (text, on, act) => make("button", { type: "button", textContent: text, role: "radio", ariaChecked: String(on), onclick: () => { read(); act(); draw(); } });
@@ -109,6 +109,7 @@ function draw() {
   $("dlead").replaceChildren(choice("Nobody in particular", !d.lead, () => { d.lead = ""; d.balance = []; }), ...d.instruments.map(i => choice(i, d.lead === i, () => { d.lead = i; d.balance = []; })));
   $("dsound").value = d.sound;
   $("dlyrics").value = d.lyric_style.join("; ");
+  $("dlanguage").replaceChildren(new Option("English", ""), ...[...new Set([...kit.languages ?? [], ...(d.language ? [d.language] : [])])].map(l => new Option(l, l, false, l === d.language)));
   $("dclean").checked = d.clean_mode;
   $("ddelete").hidden = !own;
   // The buttons are new ones: put the keyboard back where it was

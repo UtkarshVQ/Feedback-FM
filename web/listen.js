@@ -1,5 +1,6 @@
 // The page for people who listen along through the link, and the one for tuning through the public stations (tuner.js, which says where to listen). It plays what the station plays, and can send a request. There is nothing else it could do.
 
+import * as aside from "./aside.js";
 import { nameOf, nearest, tint, wear } from "./colours.js";
 import * as echo from "./echo.js";
 import * as guest from "./guest.js";
@@ -35,7 +36,8 @@ export function tuneTo(address) {
   player.leave();
   [snap, cue, agreed, shown, peaks, gone, retry, tries, base] = [null, null, "", "", null, false, 1500, 0, address];
   captions.clear();
-  $("rj").textContent = $("answer").textContent = "";
+  aside.hide();
+  $("answer").textContent = "";
   label("Tuning in", true);
   if (address) connect();
 }
@@ -44,10 +46,10 @@ const events = {
   snapshot: e => { if (surfing && e.together) { gone = true; ws.close(); return tuner.lost(); }
     if (e.shared) return location.reload();  // the host shares the controls now: there's another page for that
     snap = e; Object.assign(nearest, e.nearest); follow(); show(); entrance.arrive(); tuner.heard(); },
-  voice: e => { if (on) player.say(e); else speaking(e.host, e.text); },
+  voice: e => { if (on) player.say(e); else aside.read(e.host, e.text); },
   speech: e => { if (on) player.speech(e); },
   speech_end: e => player.speechEnd(e.id),
-  caption: e => { captions.set(e.id, e.text); for (const old of [...captions.keys()].slice(0, -20)) captions.delete(old); if (!on || player.speaking?.id === e.id) speaking(e.host, e.text); },
+  caption: e => { captions.set(e.id, e.text); for (const old of [...captions.keys()].slice(0, -20)) captions.delete(old); if (!on) aside.read(e.host, e.text); else if (player.speaking?.id === e.id) aside.show(e.host, e.text); },
   hush: () => player.hush(),
   full: () => { gone = true; label("Full house. Try again later", true); tuner.full(); },
   ask: e => answer(e),
@@ -105,7 +107,6 @@ function show() {
   const host = document.querySelector(".host");
   for (const mode of ["off", "muted"]) host.classList.toggle(`rj${mode}`, snap.rj === mode);
   if ($("faces").textContent !== snap.hosts.map(n => n[0]).join("")) $("faces").replaceChildren(...snap.hosts.map(n => Object.assign(document.createElement("span"), { className: `face ${n.toLowerCase()}`, textContent: n[0] })));
-  if (!player.speaking) $("who").textContent = snap.hosts.join(" and ");
   document.body.classList.toggle("playing", on && !snap.paused);
   if (!surfing) showShared();
 }
@@ -154,11 +155,11 @@ if (!surfing) {
   $("skip").onclick = () => send({ skip: true });
 }
 
-function speaking(host, text) { if (host) $("who").textContent = host; if (text) $("rj").textContent = text; }
 player.onspeak = line => {
   document.querySelector(".host").classList.toggle("live", !!line);
   document.querySelectorAll(".face").forEach(f => f.classList.toggle("speaking", f.classList.contains(line?.host.toLowerCase())));
-  if (line) speaking(line.host, line.live ? captions.get(line.id) : line.text);
+  if (line) aside.show(line.host, line.live ? captions.get(line.id) : line.text);
+  else aside.fade();
 };
 
 setInterval(() => {

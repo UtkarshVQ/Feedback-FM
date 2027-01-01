@@ -21,6 +21,7 @@ from .audio import as_mp3
 from .broadcast import Broadcast
 from .ears import MAX_S, RATE, Ears, is_silent
 from .genres import ALWAYS_AROUND, FOR_YOU, GENRES, HIT_OR_MISS, INSTRUMENT_GROUPS, INSTRUMENTS, MOODS, NEAREST, PUT_AWAY
+from .languages import CODES
 from .models import MAX_BPM, MIN_BPM, Singer, StatePatch, StationState, StationType
 from .state import MAX_INSTRUMENTS, MAX_MOODS
 from .own import INSTRUMENTS_WE_CAN_ADD, STYLES
@@ -115,6 +116,7 @@ class Design(BaseModel):
     clean_mode: bool = False
     sound: str = Field("", max_length=160)
     lyric_style: list[Short] = Field([], max_length=3)
+    language: str = Field("", max_length=24)
     save: bool = False
 
 
@@ -303,7 +305,7 @@ def create_app(station: Station | None = None, ears: Ears | None = None, tunnel:
                 "instruments": {k: kept for k, v in INSTRUMENT_GROUPS.items() if (kept := [i for i in v if i not in PUT_AWAY])},
                 "also": {n: g.names for n, g in GENRES.items() if g.names} | {n: names for n, names in INSTRUMENTS.items() if names}, "nearest": NEAREST,
                 "own": app.state.station.own.shown(), "more": {"genres": list(STYLES), "instruments": INSTRUMENTS_WE_CAN_ADD}, "hit_or_miss": sorted(HIT_OR_MISS), "always_around": sorted(ALWAYS_AROUND),
-                "most": {"moods": MAX_MOODS, "instruments": MAX_INSTRUMENTS}, "bpm": [MIN_BPM, MAX_BPM]}
+                "most": {"moods": MAX_MOODS, "instruments": MAX_INSTRUMENTS}, "bpm": [MIN_BPM, MAX_BPM], "languages": sorted(CODES)}
 
     @app.post("/api/add")
     async def add(want: Addition):
