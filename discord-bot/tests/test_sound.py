@@ -86,10 +86,11 @@ def test_a_pause_stops_the_music_but_not_the_rj(mixer):
     play(mixer, 1)
     at = mixer.heard("a")
     assert not play(mixer, 1).any() and mixer.heard("a") == at < 2.6
+    assert len(mixer.render()) == 3840  # a shorter frame makes the encoder read past its end
     line = Line("x", done=True)
     line.add(tone(1).astype(np.float32))
     mixer.say(line)
-    assert loud(play(mixer, .9)) > .1
+    assert len(mixer.render()) == 3840 and loud(play(mixer, .88)) > .1
     mixer.paused = False
     assert loud(play(mixer, 3)[RATE:]) > .15 and mixer.heard("a") == pytest.approx(at + 3, abs=.03)
 

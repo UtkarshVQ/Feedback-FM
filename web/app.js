@@ -405,7 +405,7 @@ async function switchOn() {
 $("play").onclick = async () => {
   const first = await switchOn();
   if (snap?.paused) post("/api/resume").catch(oops);
-  else if (!first) post("/api/pause").catch(oops);
+  else if (!first) post("/api/pause").then(() => snap?.broadcast?.listeners && toast("Paused for everyone listening, Discord too. To silence only this computer, use the speaker icon"), oops);
 };
 document.querySelectorAll("[data-like]").forEach(b => { b.onclick = () => {
   const yes = b.dataset.like === "yes", { id, liked } = snap.now.track;

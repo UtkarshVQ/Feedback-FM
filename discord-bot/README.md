@@ -16,6 +16,8 @@ After `/play`, the song that's on shows up as a card with buttons, and it keeps 
 
 Everyone on the server can use them, also from outside the voice channel. Only stop and requests are for people who are listening.
 
+**If the host pauses the radio, it's paused on Discord too.** To silence only their own computer, the host mutes it with the speaker icon. With the link from **Copy for Discord**, `/play` starts a paused radio again.
+
 **The host decides whether the buttons work.** In Feedback FM 1.1 or later, **Go live** has two links. The one from **Copy for Discord** gives the server those controls over the host's own radio, for everybody who listens to it. With the ordinary link the bot only listens: pause makes it silent in this channel, and next is a vote if the host has **Listen together** on.
 
 ## Commands

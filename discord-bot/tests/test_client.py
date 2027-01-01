@@ -251,7 +251,7 @@ def test_words_from_elsewhere_are_only_words():
     assert "@everyone" not in plain("@everyone") and "https://" not in plain("see https://evil.example") and plain("*a*") == "\\*a\\*"
     assert "None" not in answer({"state": "something new", "words": "", "seconds": 0})
     assert words_of(SONG) == "La la\n\nHey"
-    s = Thing(song=SONG, paused=False, coming=SONG, hosts=["Rakim", "Luna"], queue=[])
+    s = Thing(song=SONG, paused=False, remote=False, coming=SONG, hosts=["Rakim", "Luna"], queue=[])
     assert "@everyone" not in str(card(s).to_dict())
 
 
@@ -269,3 +269,20 @@ async def test_in_the_hosts_app_play_finds_the_station_by_itself(world):
     world.bot.own.return_value = f"{LINK}/#remote=abcdefghijklmnopqrstuvwx"
     await world.do("play", ann)
     assert world.bot.rooms[1].station.address == LINK and world.bot.rooms[1].station.code == "abcdefghijklmnopqrstuvwx"
+
+
+async def test_play_wakes_a_paused_radio(world, monkeypatch):
+    opened, remote = FakeStation.open, True
+
+    async def asleep(self):
+        await opened(self)
+        self.paused, self.remote = True, remote
+    monkeypatch.setattr(FakeStation, "open", asleep)
+    ann = world.person()
+    await world.do("play", ann, link=f"{LINK}/#remote=abcdefghijklmnopqrstuvwx")
+    world.bot.rooms[1].station.control.assert_awaited_once_with("resume")
+    await world.do("stop", ann)
+    remote = False  # an ordinary link: it can't, so it says why it's quiet
+    await world.do("play", ann, link=LINK)
+    room = world.bot.rooms[1]
+    assert not room.station.control.await_count and "radio is paused" in str(room.look()["embed"].to_dict())

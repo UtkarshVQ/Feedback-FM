@@ -54,6 +54,8 @@ def card(station: Station, at: float | None = None, held: bool = False, last: st
         e.add_field(name="Next", value=plain(station.coming.title if station.coming else station.queue[0][0]))
     if station.hosts:
         e.add_field(name="On air", value=plain(" and ".join(station.hosts)))
+    if station.paused:
+        e.add_field(name="Why it's quiet", value="The host's radio is paused, and that pauses it here too." + (" Press play to go on." if station.remote else ""), inline=False)
     e.set_footer(text=last or "Ask for something with Request, or /request")
     return e
 
