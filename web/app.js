@@ -28,9 +28,11 @@ window.radio = player;  // handy in the browser's console
 
 function connect() {
   ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/${friend ? "friends" : "ws"}`);
+  const mine = ws;
+  setTimeout(() => { if (mine.readyState === WebSocket.CONNECTING) mine.close(); }, 12000);  // a phone can wait for minutes on a connection that got lost
   guest.reconnected();
   ws.onmessage = e => { retry = 1000; handle(JSON.parse(e.data)); };
-  ws.onclose = () => { $("status").textContent = "Lost the station. Trying again..."; setTimeout(connect, retry); retry = Math.min(retry * 2, 10000); };
+  ws.onclose = () => { if (!snap) $("title").textContent = "Still connecting"; $("status").textContent = "Lost the station. Trying again..."; setTimeout(connect, retry); retry = Math.min(retry * 2, 10000); };
 }
 
 const events = {
@@ -544,6 +546,7 @@ const inApp = friend ? Promise.resolve() : fetch("/api/app").then(r => r.ok ? r.
     goOut({ home, part, room: "mine", player, volume, leaving: rest, toggle: () => $("play").click(), playing: () => on && snap ? { title: snap.now.track.title, paused: !!snap.paused } : {} });
   };
   $("home").onclick = () => out("");
+  live.withBot(() => { $("broadcast").hidePopover(); out("discord"); });
   $("appsettings").onclick = () => out("settings");
 }, () => {});
 

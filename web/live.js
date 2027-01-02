@@ -5,6 +5,44 @@ const make = (tag, props = {}, ...children) => { const e = Object.assign(documen
 let post, toast, now = null, drawn = "", busy = false, naming = false, seen = new Set();
 
 const oops = e => toast(e.message);
+
+// The Discord bot belongs to the app, which also has its guide. Here it can be seen and switched
+const LOOK_MS = 2000;
+let bot = null, switching = false;
+const botOff = () => !!bot?.here && bot.token && bot.state === "off";
+async function lookAtBot() {
+  if (switching) return;
+  const found = await fetch("/api/discord").then(r => r.ok ? r.json() : null).catch(() => null);
+  if (found && !switching) { bot = found; showBot(); }
+}
+function showBot() {
+  const { here, token, state, trouble, name, playing = [], servers = [] } = bot ?? {}, live = now?.state === "live";
+  $("bot").hidden = !here;
+  if (!here) return;
+  $("bot").className = `hostonly ${token ? state : "none"}`;
+  $("botname").textContent = token && name || "Your Discord bot";
+  $("botwords").textContent = !token ? "Plays your station in a voice channel, with buttons for everyone." : state === "starting" ? "Connecting to Discord." : state === "off" ? trouble || "It's off, so Discord can't play your station."
+    : playing.length ? `Playing in ${playing.join(" and ")}.` : !servers.length ? "On, but not in a server yet. The guide in the app shows how." : live ? "On. Type /play in your server." : "On, and waiting for you to go live.";
+  $("botswitch").textContent = !token ? "Set it up" : state === "off" ? "Switch on" : "Switch off";
+  $("botswitch").disabled = switching;
+}
+/** Only for the owner, and only inside the app. `guide` opens the app's page about it. */
+export function withBot(guide) {
+  $("botswitch").onclick = async () => {
+    if (!bot.token) return guide();
+    const on = bot.state === "off";
+    switching = true;
+    bot = { ...bot, state: on ? "starting" : bot.state, trouble: "" };
+    showBot();
+    const after = await post(`/api/discord/${on ? "start" : "stop"}`).catch(e => { oops(e); return bot; });
+    switching = false;
+    bot = after;
+    showBot();
+  };
+  lookAtBot();
+  $("broadcast").addEventListener("toggle", e => { if (e.newState === "open") lookAtBot(); });
+  setInterval(() => { if ($("broadcast").matches(":popover-open")) lookAtBot(); }, LOOK_MS);
+}
 const accept = id => post("/api/requests/accept", { id }).then(r => toast(r.changes.length ? `On its way: ${r.words}` : `That's what's playing already: ${r.words}`), oops);
 const dismiss = id => post("/api/requests/dismiss", { id }).catch(oops);
 
@@ -29,7 +67,11 @@ export function setUp(tools) {
   $("naming-station").onsubmit = e => { e.preventDefault(); const said = named(); if (!said.name) return $("stationname").focus(); post("/api/live", { ...said, listed: true }).then(() => { naming = false; document.activeElement?.blur(); toast("Kept"); }, oops); };
   $("copypublic").onclick = () => navigator.clipboard.writeText(now.list_link).then(() => toast("Copied. This one stays the same every time you go live"), () => toast("That didn't work. Try once more"));
   $("copylink").onclick = () => navigator.clipboard.writeText(now.address).then(() => toast("Link copied"), () => { $("link").select(); toast("Press Ctrl+C to copy it"); });
-  $("copyremote").onclick = () => navigator.clipboard.writeText(now.remote).then(() => toast("Copied. Paste it after /play in Discord"), () => toast("That didn't work. Try once more"));
+  $("copyremote").onclick = () => navigator.clipboard.writeText(now.remote).then(async () => {
+    await lookAtBot();
+    toast(botOff() ? "Copied, but your bot is off. Switch it on first" : bot?.state === "starting" ? "Copied. Your bot is still connecting" : "Copied. Paste it after /play in Discord");
+    if (botOff()) $("botswitch").animate([{ scale: 1 }, { scale: 1.1 }, { scale: 1 }], { duration: 420, iterations: 2 });
+  }, () => toast("That didn't work. Try once more"));
   $("link").onclick = () => $("link").select();
   $("acceptall").onclick = () => accept(null);
   $("dismissall").onclick = () => dismiss(null);
@@ -41,6 +83,7 @@ export function show(live) {
   if (!live) return;
   now = busy && live.state === "off" ? { ...live, state: "starting" } : live;
   const { state, listeners, asks } = now, on = state === "live";
+  showBot();
   const together = now.kind === "together", shared = together && now.share;
   document.querySelectorAll("[data-livekind]").forEach(b => { b.ariaChecked = String(b.dataset.livekind === now.kind); });
   $("sharing").hidden = !together;

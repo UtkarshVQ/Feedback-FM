@@ -708,6 +708,8 @@ class Broadcast:
             if self.shared and name == "":
                 return HTMLResponse(self._desk_page(), headers=fresh)
             files = FILES | DESK_FILES if self.shared else FILES
+            if self.shared and re.fullmatch(r"[a-z]+\.js", name) and (WEB / name).is_file():
+                files = {name: name}  # a page that was updated while the radio runs may ask for a part this list doesn't know, and without it nothing works
             if name not in files:
                 raise HTTPException(404)
             return FileResponse(WEB / files[name], headers=fresh)

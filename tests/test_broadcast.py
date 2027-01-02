@@ -340,7 +340,8 @@ def friend(host, address="1.1.1.1"):
     return websockets.connect(f"ws://{host}/friends", origin=f"http://{host}", additional_headers={"CF-Connecting-IP": address}, max_size=None)
 
 
-def test_friends_get_the_owners_page(tmp_path):
+def test_friends_get_the_owners_page(tmp_path, monkeypatch):
+    monkeypatch.delitem(module.DESK_FILES, "hall.js")  # as in a radio that was running when the page got a new part
     async def go():
         async with shared_radio(tmp_path) as (_, live, host), httpx.AsyncClient(base_url=f"http://{host}") as web:
             page = await web.get("/")
@@ -348,6 +349,7 @@ def test_friends_get_the_owners_page(tmp_path):
             assert "<script>" not in page.text  # the rules sent along with it don't allow any inside the page
             for name in module.DESK_FILES:
                 assert (await web.get(f"/{name}")).status_code == 200, name
+            assert (await web.get("/hall.js")).status_code == 200 and (await web.get("/nothing.js")).status_code == 404
             async with friend(host) as a, friend(host, "2.2.2.2") as b:
                 first, other = await until(a, "snapshot"), await until(b, "snapshot")
                 assert first["key"] != other["key"] and other["key"] not in json.dumps(first)
