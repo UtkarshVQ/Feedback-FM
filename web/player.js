@@ -4,6 +4,7 @@
 const JOIN_S = 0.03, DUCK_REPLY = 0.22;
 const LIVE_RATE = 24000;  // what the live voice speaks at
 const THINKING_S = 9;  // after an "mm-hm", keep the music down this long for the answer
+const OUTSIDE = { muffle: 430, boom: 5, level: .62, hall: .3 };  // the music as it sounds from the other side of a door
 const curve = up => Float32Array.from({ length: 33 }, (_, i) => Math.sin((up ? i : 32 - i) / 32 * Math.PI / 2));
 
 export class Player {
@@ -36,15 +37,57 @@ export class Player {
     this.limiter = new DynamicsCompressorNode(this.ctx, { threshold: -3, knee: 2, ratio: 12, attack: 0.003, release: 0.2 });
     this.scope = new AnalyserNode(this.ctx, { fftSize: 1024, smoothingTimeConstant: .45 });
     this.duck.connect(this.scope);
-    this.duck.connect(this.master).connect(this.limiter).connect(this.ctx.destination);
+    this.door = this.#door(this.ctx, this.limiter);
+    this.duck.connect(this.master).connect(this.door.way);
+    this.limiter.connect(this.ctx.destination);
     // The RJ has a separate output, so a pause stops the music and not the conversation. It runs at the live voice's own rate:
     // converting that piece by piece would leave a seam at every join
     this.booth = new AudioContext({ sampleRate: LIVE_RATE, latencyHint: "balanced" });
     this.mic = new GainNode(this.booth, { gain: 0.9 });
-    this.mic.connect(this.booth.destination);
+    this.boothDoor = this.#door(this.booth, this.booth.destination);
+    this.mic.connect(this.boothDoor.way);
     this.meter = new AnalyserNode(this.booth, { fftSize: 512 });
     this.mic.connect(this.meter);
+    if (this.outside) this.setOutside(true);
     return Promise.all([this.ctx.resume(), this.booth.resume()]);
+  }
+
+  // A door between the sound and the listener. Open, it changes nothing at all: a low-pass at the very top lets everything through as it is
+  #door(ctx, out) {
+    const top = ctx.sampleRate / 2, far = Array.from({ length: 2 }, () => new BiquadFilterNode(ctx, { type: "lowpass", frequency: top, Q: -1 })), boom = new BiquadFilterNode(ctx, { type: "lowshelf", frequency: 110, gain: 0 }), way = new GainNode(ctx), level = new GainNode(ctx);
+    way.connect(far[0]).connect(far[1]).connect(boom).connect(level).connect(out);
+    return { ctx, top, far, boom, way, level, out, hall: null };
+  }
+
+  // Out of the room, or back into it. The door takes a moment to close
+  setOutside(yes) {
+    this.outside = yes;
+    for (const door of [this.door, this.boothDoor]) {
+      if (!door) continue;
+      const { ctx, far, boom, level, top, out } = door, now = ctx.currentTime, slow = yes ? .22 : .12;
+      if (yes && !door.hall) {  // what the walls of the hall send back: short, and dull
+        const room = new AudioBuffer({ length: ctx.sampleRate * .7, numberOfChannels: 2, sampleRate: ctx.sampleRate });
+        for (const side of [0, 1]) { const x = room.getChannelData(side); for (let i = 0; i < x.length; i++) x[i] = (Math.random() * 2 - 1) * Math.exp(-i / ctx.sampleRate * 8); }
+        door.hall = new ConvolverNode(ctx, { buffer: room });
+        door.echo = new GainNode(ctx, { gain: 0 });
+        door.hall.connect(door.echo).connect(out);
+      }
+      clearTimeout(door.shut);
+      if (yes) level.connect(door.hall); else if (door.hall) door.shut = setTimeout(() => level.disconnect(door.hall), 1200);
+      door.echo?.gain.setTargetAtTime(yes ? OUTSIDE.hall : 0, now, slow);
+      for (const { frequency } of far) {
+        frequency.cancelScheduledValues(now);
+        frequency.setValueAtTime(Math.max(20, Math.min(top, frequency.value)), now);
+        frequency.exponentialRampToValueAtTime(yes ? OUTSIDE.muffle : top, now + (yes ? .7 : .45));
+      }
+      boom.gain.setTargetAtTime(yes ? OUTSIDE.boom : 0, now, slow);
+      level.gain.setTargetAtTime(yes ? OUTSIDE.level : 1, now, slow);
+    }
+  }
+
+  // Away to somewhere else: quieter until it's gone
+  fade(seconds) {
+    for (const [ctx, gain] of [[this.ctx, this.master?.gain], [this.booth, this.mic?.gain]]) gain?.setTargetAtTime(0, ctx.currentTime, seconds / 4);
   }
 
   // How loud the RJ is right now, from 0 to 1
