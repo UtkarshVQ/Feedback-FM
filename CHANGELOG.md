@@ -10,7 +10,8 @@ In the code, not in an installer yet.
 - **Lyrics with real craft, without asking.** Stronger free Gemini models write the songs now: rhymes over several syllables, rhymes inside the lines, and a plan before the first word. In every genre and language.
 - **Your words show up while you talk to the RJ.** Hold the microphone to send when you let go, or press it once to read and change your words first.
 - **Settings in parts**: accessibility, sound, talking, shortcuts, your taste and behind the scenes. New in there: bigger words, stronger contrast and less movement. The crossfade has moved there.
-- **The volume is a glass tube with the music in it**: syrup, bubbles, strings or lightning, by genre.
+- **The volume is a slim tube of flowing colour** that flares with the song: silk, threads, bubbles or lightning, by genre. The speaker icon is gone. A double click or M mutes.
+- **Going to the app's home page no longer stops the music.** You hear it through the wall, as if you had left the room, and walk back in where it is. It fades out when you go to another station.
 - Songs in other languages are sung naturally, and it's easy to go back to English.
 - **Talk to the RJ from Discord**, for everything the message box in the app can do.
 - A moving background, and small animations all over: genres fill the wheel, songs glide in the queue.
@@ -19,6 +20,8 @@ In the code, not in an installer yet.
 
 ### Changed
 - **Space plays and pauses. Hold T to talk** (it was space).
+- The settings have a gear, which turns one tooth when you press it.
+- Designing a station uses the room on a big screen, so there is nothing to scroll.
 - Public stations: blue while there is no station, everything lined up, a way back, and a button to look again.
 
 ### Fixed

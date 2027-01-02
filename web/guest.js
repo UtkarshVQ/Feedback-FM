@@ -18,7 +18,7 @@ export function setUp(tools) {
   // and nothing happens if it isn't installed. (Firefox and other systems would complain, so they only get the button, or nothing.)
   const inApp = location.hash === "#app", station = location.hostname.match(/^([a-z0-9-]+)\.trycloudflare\.com$/)?.[1];
   $("leave").hidden = !inApp;
-  $("leave").onclick = () => history.back();
+  $("leave").onclick = () => { tools.fade?.(.35); setTimeout(() => history.back(), 350); };  // a friend's page never gets to show the app's own inside it, so here the music fades away
   if (inApp || !station || !/Windows/.test(navigator.userAgent)) return;
   const openApp = () => { location.href = `feedbackfm://join/${station}`; };
   $("openapp").hidden = false;

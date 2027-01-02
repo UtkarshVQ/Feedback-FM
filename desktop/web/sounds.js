@@ -76,11 +76,14 @@ export const SOUNDS = {
 };
 
 let ctx = null, out = null, rest = 0;
+let hushed = false;
+/** While music comes through the wall, the buttons keep quiet. */
+export const hush = yes => { hushed = yes; };
 export const sounding = () => localStorage.sounds !== "off";
 export const setSounding = yes => { localStorage.sounds = yes ? "on" : "off"; };
 
 export async function play(name) {
-  if (!sounding()) return;
+  if (!sounding() || hushed) return;
   if (!ctx) {
     ctx = new AudioContext({ latencyHint: "interactive" });
     out = new GainNode(ctx, { gain: .8 });

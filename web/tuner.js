@@ -3,8 +3,10 @@
 
 import { huesOf, nameOf, tint, wearHues } from "./colours.js";
 import * as echo from "./echo.js";
+import { goOut } from "./hall.js";
 import { listening, openTab, player, tuner, tuneTo } from "./listen.js";
 import * as media from "./media.js";
+import { volume } from "./volume.js";
 
 const $ = id => document.getElementById(id);
 const make = (tag, props = {}, ...children) => { const e = Object.assign(document.createElement(tag), props); e.append(...children); return e; };
@@ -223,7 +225,7 @@ $("getapp").hidden = inApp;
 $("refresh").onclick = $("again").onclick = e => { e.stopPropagation(); look(true); };
 $("nothing").onclick = e => e.stopPropagation();
 if (inApp) {  // the way back: its button, the logo or Escape
-  const home = () => { location.href = "/"; }, logo = document.querySelector("header h1");
+  const home = () => goOut({ home: "/", room: "dial", player, volume, toggle: () => $("play").click(), playing: () => listening() && picked ? { title: picked.name, paused: false } : {} }), logo = document.querySelector("header h1");
   logo.classList.add("way");
   logo.title = "Back to the app's first page";
   logo.onclick = $("leave").onclick = home;

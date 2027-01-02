@@ -133,6 +133,15 @@ def test_the_first_page_tells_what_is_needed_and_never_the_key(first_page):
     assert "<!--" not in page.text and "Join a friend" in page.text and "default-src 'self'" in page.headers["content-security-policy"]
 
 
+def test_the_first_page_opens_over_our_own_stations_and_nobody_elses(first_page):
+    client, _, radio, _ = first_page
+    ancestors = lambda path: client.get(path).headers["content-security-policy"].split("frame-ancestors ")[1].split(";")[0].split()  # noqa: E731
+    assert ancestors("/") == ["'self'"]
+    radio.url = "http://127.0.0.1:47611"
+    assert ancestors("/?from=mine") == ["'self'", "http://127.0.0.1:47611"]
+    assert ancestors(desk.TUNER) == ancestors("/home.js") == ["'none'"]
+
+
 def test_other_websites_cannot_use_it(first_page):
     client, window, *_ = first_page
     for origin in ("https://blue-cat.trycloudflare.com", "http://127.0.0.1:8000", "null"):

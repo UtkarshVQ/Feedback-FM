@@ -32,6 +32,13 @@ Copy this for a new entry:
 - For the other computer:
 ```
 
+### 2 January 2027, PC: the music plays on behind the home page, and a new volume
+
+- Changed: see **Unreleased** in `CHANGELOG.md`, and "Leaving the room" in `docs/PLAN.md`.
+- Checked: all tests in both versions; the whole way out, back, to the dial and off again in a browser with a stand-in radio.
+- Unfinished: not tried in the app's real window, and nobody has judged the "through the wall" sound by ear (`OUTSIDE` in `web/player.js` sets it).
+- For the other computer: nothing.
+
 ### 2 January 2027, PC: lyrics, talking, settings and the volume
 
 - Changed: see **Unreleased** in the new `CHANGELOG.md`, which is kept from now on. Your measurements are in `lite/README.md` and `lite/docs/PLAN.md`.

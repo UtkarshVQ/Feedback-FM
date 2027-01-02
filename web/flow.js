@@ -3,7 +3,7 @@
 // Without it, or with less motion asked for, the page has the same colours standing still.
 
 import { seen } from "./colours.js";
-import { onstill, still } from "./motion.js";
+import { away, onstill, still } from "./motion.js";
 
 const WIDE = 80, FRAME_MS = 42, root = document.documentElement;
 const canvas = document.createElement("canvas"), pen = canvas.getContext("2d");
@@ -48,7 +48,7 @@ function paint() {
 
 requestAnimationFrame(function frame(t) {
   requestAnimationFrame(frame);
-  if (!on || still.matches || t - last < FRAME_MS) return;
+  if (!on || away() || still.matches || t - last < FRAME_MS) return;
   const dt = min(.1, (t - last) / 1000);
   last = t;
   if (t - looked > 250) { looked = t; look(); }

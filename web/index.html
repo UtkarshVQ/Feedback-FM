@@ -18,7 +18,7 @@
   <button id="cast" class="pill" popovertarget="hosts" title="Choose who is on air, how they sound, or nobody at all"><i class="dot"></i><span id="onair">Connecting</span></button>
   <button id="live" class="pill" popovertarget="broadcast" hidden><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="2.4"/><path class="line" d="M8 16a5.600 5.600 0 0 1 0-8M16 8a5.600 5.600 0 0 1 0 8M5 19a10 10 0 0 1 0-14M19 5a10 10 0 0 1 0 14"/></svg><span id="livelabel">Go live</span><b id="waiting"></b></button>
   <button id="how" class="round" popovertarget="guide" aria-label="How this works" title="How this works"><svg viewBox="0 0 24 24"><path class="line" d="M9 9.200a3 3 0 1 1 4.400 2.700c-1 .600-1.400 1.100-1.400 2.300M12 17.800v0"/></svg></button>
-  <button id="gear" class="round" popovertarget="settings" aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24"><path class="line" d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle class="line" cx="15" cy="7" r="2"/><circle class="line" cx="9" cy="17" r="2"/></svg></button>
+  <button id="gear" class="round" popovertarget="settings" aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24"><path class="line" d="M10.2 5.1L10.4 2.4L13.6 2.4L13.8 5.1L15.5 5.9L17.6 4.1L19.9 6.4L18.1 8.4L18.9 10.2L21.6 10.4L21.6 13.6L18.9 13.8L18.1 15.5L19.9 17.6L17.6 19.9L15.5 18.1L13.8 18.9L13.6 21.6L10.4 21.6L10.2 18.9L8.4 18.1L6.4 19.9L4.1 17.6L5.9 15.6L5.1 13.8L2.4 13.6L2.4 10.4L5.1 10.2L5.9 8.4L4.1 6.4L6.4 4.1L8.4 5.9z"/><circle class="line" cx="12" cy="12" r="3"/></svg></button>
 </header>
 <script src="entrance.js"></script>
 
@@ -97,8 +97,7 @@
         <button class="round thumb" data-like="yes" aria-pressed="false" aria-label="I like this" title="I like this: play more like it"><svg viewBox="0 0 24 24"><path d="M3 10.5h4V21H3zM8.5 20V10.2L12.4 3c1.5 0 2.6 1.2 2.3 2.8L14 9.5h5.2c1.3 0 2.2 1.2 1.9 2.4l-1.7 7A2.2 2.2 0 0 1 17.3 20.6H10.5z"/></svg></button>
       </div>
   <div class="levels" id="levels">
-    <div class="volume"><button type="button" id="mute" aria-label="Mute" aria-pressed="false" title="Mute"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path class="line waves" d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/><path class="line cross" d="M16.5 9.5l5 5M21.5 9.5l-5 5"/></svg></button>
-    <div class="tube"><canvas id="vial" aria-hidden="true"></canvas><input id="volume" type="range" min="0" max="1" step="0.01" value="0.9" aria-label="Volume"></div></div>
+    <div class="volume"><div class="tube"><canvas id="vial" aria-hidden="true"></canvas><input id="volume" type="range" min="0" max="1" step="0.01" value="0.9" aria-label="Volume" title="Volume. Double-click to mute, or press M"><output id="loudness" for="volume"></output></div></div>
   </div>
 </section>
 

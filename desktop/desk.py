@@ -159,7 +159,8 @@ def make_desk(port: int, setup: Setup, radio: Radio, window, bot: DiscordBot | N
         answer = await call_next(request)
         answer.headers["Cache-Control"] = "no-cache"
         stations = "; connect-src 'self' https://*.trycloudflare.com wss://*.trycloudflare.com; media-src 'self' blob:" if request.url.path == TUNER else ""  # the only page here that talks to others
-        answer.headers["Content-Security-Policy"] = f"default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'{stations}"
+        rooms = f"'self' {radio.url}".strip() if request.url.path == "/" else "'none'"  # the first page opens over a station that plays on, but only over our own
+        answer.headers["Content-Security-Policy"] = f"default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors {rooms}{stations}"
         return answer
 
     @app.get("/")

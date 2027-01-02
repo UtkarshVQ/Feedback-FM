@@ -8,10 +8,11 @@ import * as live from "./live.js";
 import * as echo from "./echo.js";
 import * as media from "./media.js";
 import { Player } from "./player.js";
-import { still as calm } from "./motion.js";
+import { goOut } from "./hall.js";
+import { away, still as calm } from "./motion.js";
 import { keysOn, openSettings } from "./settings.js";
 import * as speak from "./speak.js";
-import { setUp as setUpVolume, volume } from "./volume.js";
+import { mute, setUp as setUpVolume, volume } from "./volume.js";
 import { drawWave } from "./wave.js";
 import * as stations from "./stations.js";
 import * as words from "./words.js";
@@ -357,7 +358,7 @@ player.onspeak = line => {
 // Whoever is speaking has a ring that moves with their voice
 let swing = 0;
 (function sway() {
-  const level = player.voiceLevel();
+  const level = away() ? 0 : player.voiceLevel();
   if (level > 0 || swing > .002) {
     swing += (level - swing) * (level > swing ? .3 : .08);
     $("faces").style.setProperty("--voice", swing.toFixed(3));
@@ -442,7 +443,7 @@ async function switchOn() {
 $("play").onclick = async () => {
   const first = await switchOn();
   if (snap?.paused) post("/api/resume").catch(oops);
-  else if (!first) post("/api/pause").then(() => friend ? toast("Paused for everybody. To silence only this device, use the speaker icon") : snap?.broadcast?.listeners && toast("Paused for everyone listening, Discord too. To silence only this computer, use the speaker icon"), oops);
+  else if (!first) post("/api/pause").then(() => friend ? toast("Paused for everybody. To silence only this device, turn its volume down") : snap?.broadcast?.listeners && toast("Paused for everyone listening, Discord too. To silence only this computer, turn the volume down"), oops);
 };
 document.querySelectorAll("[data-like]").forEach(b => { b.onclick = () => {
   const yes = b.dataset.like === "yes", { id, liked } = snap.now.track;
@@ -494,7 +495,7 @@ media.setUp({ play: () => playing() || $("play").click(), pause: () => playing()
 
 // Single keys, for when nothing is being typed or chosen
 const KEYS = {
-  k: () => $("play").click(), n: () => $("skip").click(), p: () => $("previous").click(), m: () => $("mute").click(),
+  k: () => $("play").click(), n: () => $("skip").click(), p: () => $("previous").click(), m: mute,
   l: () => document.querySelector("[data-like=yes]").click(), s: () => snap.now.track.saved || $("save").click(),
   arrowleft: () => on && seekTo(+$("seek").value - 10), arrowright: () => on && seekTo(+$("seek").value + 10),
   "/": () => { if (small.matches) openTab("air"); $("text").focus(); }, "?": () => openSettings("keys"),
@@ -504,7 +505,7 @@ const busy = (e, where) => !snap || e.ctrlKey || e.altKey || e.metaKey || e.targ
 addEventListener("keydown", e => {
   const key = e.key.toLowerCase(), act = KEYS[key];
   if (key === "t" && keysOn() && !document.body.classList.contains("demo") && !busy(e, WRITING)) { e.preventDefault(); if (!e.repeat) speak.press(); return; }
-  if (!act || !keysOn() || e.repeat || busy(e, "input, textarea, select, audio, [popover], dialog")) return;
+  if (!act || !keysOn() || e.repeat || busy(e, `input${key.startsWith("arrow") ? "" : ":not([type=range])"}, textarea, select, audio, [popover], dialog`)) return;
   e.preventDefault();
   act();
 });
@@ -531,14 +532,19 @@ document.querySelectorAll("[data-kind]").forEach(b => { b.onclick = () => tune({
 document.querySelectorAll("[data-rj]").forEach(b => { b.onclick = () => post("/api/rj", { mode: b.dataset.rj }).catch(oops); });
 document.querySelectorAll("button[data-host]").forEach(b => { b.onclick = () => post("/api/hosts", { names: b.dataset.host === "both" ? ["rakim", "luna"] : [b.dataset.host] }).catch(oops); });
 
-// In the app there is a way back to its first page. The station waits, unless people are listening along
-if (friend) guest.setUp({ send: what => { if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(what)); }, quiet: offHere });
+// In the app there is a way back to its first page. What was playing plays on behind the door; a station nobody hears waits
+if (friend) guest.setUp({ send: what => { if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(what)); }, quiet: offHere, fade: s => player.fade(s) });
 const inApp = friend ? Promise.resolve() : fetch("/api/app").then(r => r.ok ? r.json() : {}).then(({ home }) => {
   if (!home) return;
   $("home").hidden = $("appsettings").hidden = false;
-  const leave = async where => { if (snap && !snap.paused && !snap.broadcast?.listeners) await post("/api/pause").catch(() => {}); location.href = where; };
-  $("home").onclick = () => leave(home);
-  $("appsettings").onclick = () => leave(`${home.replace(/\/$/, "")}/#settings`);
+  const rest = async () => { if (snap && !snap.paused && !snap.broadcast?.listeners) await post("/api/pause").catch(() => {}); };
+  const out = part => {
+    if (!on) rest();
+    $("settings").hidePopover();
+    goOut({ home, part, room: "mine", player, volume, leaving: rest, toggle: () => $("play").click(), playing: () => on && snap ? { title: snap.now.track.title, paused: !!snap.paused } : {} });
+  };
+  $("home").onclick = () => out("");
+  $("appsettings").onclick = () => out("settings");
 }, () => {});
 
 connect();

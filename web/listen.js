@@ -6,7 +6,7 @@ import * as echo from "./echo.js";
 import * as guest from "./guest.js";
 import * as media from "./media.js";
 import { Player } from "./player.js";
-import { setUp as setUpVolume, volume } from "./volume.js";
+import { mute, setUp as setUpVolume, volume } from "./volume.js";
 import { drawWave } from "./wave.js";
 import * as words from "./words.js";
 
@@ -202,6 +202,7 @@ $("begin").onclick = e => { e.stopPropagation(); $("play").click(); };
 media.setUp({ play: () => on || $("play").click(), pause: () => on && $("play").click(), stop: () => on && $("play").click() });
 if (!surfing) addEventListener("keydown", e => { if (e.key === " " && !e.repeat && !e.ctrlKey && !e.target.closest?.("button, a, input:not([type=range]), dialog")) { e.preventDefault(); $("play").click(); } });
 setUpVolume(v => { if (on) player.setVolume(v); });
+addEventListener("keydown", e => { if (e.key.toLowerCase() === "m" && !e.repeat && !e.ctrlKey && !e.altKey && !e.metaKey && !e.target.closest?.("input:not([type=range]), dialog")) mute(); });
 $("say").onsubmit = e => {
   e.preventDefault();
   const ask = $("text").value.trim();
@@ -213,6 +214,6 @@ $("say").onsubmit = e => {
 echo.start(player);
 words.setUp(() => {});
 if (!surfing) {
-  guest.setUp({ send, quiet: () => on && $("play").click() });
+  guest.setUp({ send, quiet: () => on && $("play").click(), fade: s => player.fade(s) });
   connect();
 }
