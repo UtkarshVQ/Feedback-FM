@@ -82,12 +82,15 @@
 
 <section data-for="settings" class="narrow">
   <h2>Settings</h2>
+  <h4>The RJs and the songs</h4>
   <div class="card set"><div><h3>Gemini key</h3><p class="dim" id="setkeywords"></p></div><button id="changekey">Change</button></div>
   <div class="card set"><div><h3>The RJs speak through Gemini</h3><p class="dim">The most human voices, and they hear you directly. Off keeps the sound of your voice on this computer, with plainer voices.</p></div><input type="checkbox" id="livevoice" role="switch" aria-label="The RJs speak through Gemini"></div>
   <div class="card set" id="speeds"><div><h3>Song quality</h3><p class="dim">Automatic starts careful, and changes to quick if this computer can't keep up.</p></div><select id="speed" aria-label="Song quality"><option value="">Automatic</option><option value="careful">Careful</option><option value="quick">Quick</option></select></div>
+  <h4>This app</h4>
   <div class="card set"><div><h3>Sounds in the app</h3><p class="dim">The hello when it opens, and the buttons on these pages. Never while the radio is open.</p></div><input type="checkbox" id="sounds" role="switch" aria-label="Sounds in the app"></div>
+  <h4>Your files</h4>
   <div class="card set"><div><h3>Bring things over</h3><p class="dim">Saved songs, stations, your Gemini key and the models, from a copy of the project on this computer. Nothing is overwritten, and that copy stays as it is.</p><p id="broughtwords" role="status"></p></div><button id="bring2">Choose the folder</button></div>
-  <div class="card set"><div><h3>Your files</h3><p class="dim">Saved songs, and everything the app has downloaded.</p></div><span class="row"><button id="opensaved">Saved songs</button><button id="openfolder">All files</button></span></div>
+  <div class="card set"><div><h3>Where everything is</h3><p class="dim">Saved songs, and all the app has downloaded. Light and dark, the size of the words, the crossfade and the shortcuts are in the radio's own settings.</p></div><span class="row"><button id="opensaved">Saved songs</button><button id="openfolder">All files</button></span></div>
   <p class="dim small about"><span id="version"></span> <button class="link" id="licences">Licences</button></p>
 </section>
 </main>

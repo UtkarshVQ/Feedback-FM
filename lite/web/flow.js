@@ -2,10 +2,11 @@
 // A few thousand dots, a couple of dozen times a second, which the browser stretches and smooths, so it costs next to nothing.
 // Without it, or with less motion asked for, the page has the same colours standing still.
 
+import { seen } from "./colours.js";
+import { onstill, still } from "./motion.js";
+
 const WIDE = 80, FRAME_MS = 42, root = document.documentElement;
-const still = matchMedia("(prefers-reduced-motion: reduce)");
 const canvas = document.createElement("canvas"), pen = canvas.getContext("2d");
-const drop = Object.assign(document.createElement("canvas"), { width: 1, height: 1 }).getContext("2d", { willReadFrequently: true });
 canvas.id = "flow";
 canvas.ariaHidden = "true";
 document.body.prepend(canvas);
@@ -14,15 +15,8 @@ let on = localStorage.flow !== "off", sheet = null, last = 0, clock = Math.rando
 export const flowing = () => on;
 export function setFlowing(yes) { on = yes; localStorage.flow = yes ? "on" : "off"; fit(); }
 function fit() { document.body.classList.toggle("flowing", on && !still.matches); }
-still.onchange = fit;
+onstill(fit);
 
-// What a colour from the stylesheet is in red, green and blue
-function seen(colour) {
-  drop.fillStyle = "#000";
-  drop.fillStyle = colour;
-  drop.fillRect(0, 0, 1, 1);
-  return [...drop.getImageData(0, 0, 1, 1).data].slice(0, 3);
-}
 function look() {
   const style = getComputedStyle(root), of = (...names) => names.map(n => style.getPropertyValue(n).trim()).find(Boolean);
   goal = [...seen(of("--mood", "--stage")), ...seen(of("--mood2", "--stage2"))];

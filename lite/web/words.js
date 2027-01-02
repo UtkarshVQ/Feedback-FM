@@ -1,5 +1,7 @@
 // The lyrics on the stage. They follow the singing; opened, the stage fills its side of the page and a tap on a line goes there.
 
+import { still } from "./motion.js";
+
 const $ = id => document.getElementById(id);
 const BREATHER_S = 6, HANDS_OFF_MS = 6000;
 let song = null, rows = [], current = -2, touched = 0, seek = () => {};
@@ -64,7 +66,7 @@ export function follow(at) {
   if (touched && performance.now() - touched > HANDS_OFF_MS) { touched = 0; centre(); }
 }
 
-function centre(behavior = matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth") {
+function centre(behavior = still.matches ? "instant" : "smooth") {
   if (touched) return;
   $("follow").hidden = true;
   const row = rows[Math.max(current, 0)]?.row, sheet = $("sheet");

@@ -30,8 +30,9 @@ export function tint(element, genre) {
 // The whole page. The hue takes the short way round, so blue to pink doesn't pass through green
 const worn = [];
 export const hues = () => worn;
-export function wear(genre, second) {
-  (second ? [huesOf(genre)[0], huesOf(second)[0]] : huesOf(genre)).forEach((h, i) => {
+export const wear = (genre, second) => wearHues(...(second ? [huesOf(genre)[0], huesOf(second)[0]] : huesOf(genre)));
+export function wearHues(...both) {
+  both.forEach((h, i) => {
     worn[i] = worn[i] === undefined ? h : h + 360 * Math.round((worn[i] - h) / 360);
     document.documentElement.style.setProperty(i ? "--h2" : "--h", worn[i]);
   });
@@ -59,3 +60,12 @@ export const hueOfInstrument = name => INKS[name]?.[0] ?? huesOf(name)[0];
 export const rangeOf = name => INKS[name]?.slice(1) ?? [300, 4000];
 // The longest names first, so an upright bass isn't a bass as well
 export const instrumentsIn = words => Object.keys(INKS).sort((a, b) => b.length - a.length).filter(n => { const name = new RegExp(`\\b${n.replace(/s$/, "")}(?!sichord)`, "gi"), there = name.test(words); words = words.replace(name, "_"); return there; });
+
+// What a colour from the stylesheet is in red, green and blue
+const drop = Object.assign(document.createElement("canvas"), { width: 1, height: 1 }).getContext("2d", { willReadFrequently: true });
+export function seen(colour) {
+  drop.fillStyle = "#000";
+  drop.fillStyle = colour;
+  drop.fillRect(0, 0, 1, 1);
+  return [...drop.getImageData(0, 0, 1, 1).data].slice(0, 3);
+}

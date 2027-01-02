@@ -45,7 +45,7 @@ The same six songs (trap, indie rock, R&B, metal, country, deep house; 101 to 13
 
 ## Still to do
 
-1. Try it on a real 3050 Ti laptop. Nothing here says how much slower that is.
+1. Done on 2 January 2027: on a laptop RTX 3050 Ti (i5-11300H), the same 136s song took 91s with the careful model (47 music, 37 finding the singer, 8 timing the words) and 64s with the quick one (17, 37, 10), in about 2GB. That laptop cools badly and reached 88C with the careful model, so quick is the better choice there. Most of the quick model's time goes to the processor, so that is where there is still something to gain.
 2. If music plus processor work takes too long there, make the next song while the last one is being measured, before giving up the careful model.
 
 ## No lyrics twice
@@ -82,3 +82,12 @@ The owner wanted something people install and open, instead of folders and comma
 - **The logo** waits in the middle while something loads, then glides to its place (`web/entrance.js`). The sections rise after it, one by one, on every page and view. The first drawing of a page can take a second, so that happens unseen while the logo waits. Otherwise everything just appears.
 - **More Gemini keys** to get past the free limits: not done. Google counts per project and its terms forbid working around that. Everybody uses a key of their own, and the radio switches between two models that each have a limit.
 - **Not there yet**: a signed installer (a certificate costs money, so Windows warns), updates by itself, and anything but Windows.
+
+## Talking, settings and better lyrics
+
+- **Better lyrics by default.** The quick Gemini model agrees to rhyme over several syllables and then doesn't, whatever the prompt says, so it isn't the songwriter any more. Three bigger models are, each with a small free limit of its own: one that is slow gets company after 18 seconds, one that is used up or overloaded is left alone for a while, and the quick model writes when none of them can. They plan the rhymes first (`plan`), which costs 5 to 25 seconds a song, before the graphics card starts on it. `SONG_MODEL` in `.env` chooses others.
+- **Your words while you talk** come from Whisper on this computer, which looks at everything said so far about once every two seconds. The live voice only says what it heard after you have finished, so it can't do this. English only.
+- **Hold or press once.** Holding sends when you let go. Pressing once listens until the next press, and then the words wait in the box. That way checking first needs no setting, though there is one.
+- **Space plays and pauses**, as in every other player, and T talks. A button that was clicked isn't pressed again by the space bar; one that was reached with Tab is.
+- **The settings have parts**: accessibility, sound, talking, shortcuts, taste, behind the scenes. The app's own (key, quality, files) stay on its first page, with a way there.
+- **The volume** is drawn by `volume.js`: two of the song's colours folding into each other at 10 dots high, and fine lines on top that depend on the genre.

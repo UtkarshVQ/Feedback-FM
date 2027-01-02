@@ -4,6 +4,7 @@
 // the later the ink comes after, swirls and settles. It only draws and reports; stations.js decides what is in the mix.
 
 import { blend, css } from "./colours.js";
+import { still } from "./motion.js";
 
 const NS = "http://www.w3.org/2000/svg", R = 100, RIM = 13, THIN = .015, CLOSEST = .05;
 const ROUGH = 58, BANDS = 5;  // how torn the ink's edges are at rest, and in how many steps its sides bend
@@ -11,7 +12,6 @@ const ROUGH = 58, BANDS = 5;  // how torn the ink's edges are at rest, and in ho
 // What goes in or comes out takes its time, and the rim opens or closes with it
 const UNHURRIED = .3;
 const PULLS = { rimFrom: [190, 27], rimTo: [190, 27], from: [190, 21], to: [190, 21], tipFrom: [42, 8.5], tipTo: [42, 8.5], deep: [60, 11] };
-const still = matchMedia("(prefers-reduced-motion: reduce)");
 const make = (tag, props = {}, ...children) => { const e = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(props)) e.setAttribute(k, v); e.append(...children); return e; };
 const spread = (from, to) => ({ from, to, tipFrom: from, tipTo: to, rimFrom: from, rimTo: to });
 const point = (part, r) => { const a = part * 2 * Math.PI - Math.PI / 2; return [Math.cos(a) * r, Math.sin(a) * r]; };

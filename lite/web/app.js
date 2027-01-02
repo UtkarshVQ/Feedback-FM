@@ -3,22 +3,23 @@ import * as aside from "./aside.js";
 import { nameOf, tint, wear } from "./colours.js";
 import * as design from "./design.js";
 import { dragging as sorting, grip, sortable } from "./drag.js";
-import { flowing, setFlowing } from "./flow.js";
 import * as guest from "./guest.js";
 import * as live from "./live.js";
 import * as echo from "./echo.js";
 import * as media from "./media.js";
 import { Player } from "./player.js";
-import { Talk } from "./talk.js";
+import { still as calm } from "./motion.js";
+import { keysOn, openSettings } from "./settings.js";
+import * as speak from "./speak.js";
 import { setUp as setUpVolume, volume } from "./volume.js";
 import { drawWave } from "./wave.js";
 import * as stations from "./stations.js";
 import * as words from "./words.js";
 
 const $ = id => document.getElementById(id);
-const player = new Player(), talk = new Talk();
+const player = new Player();
 const { friend } = guest;
-let ws, snap = null, on = false, greeted = false, holding = false, waiting = false, agreed = "", cue = null, dragging = false, retry = 1000;
+let ws, snap = null, on = false, greeted = false, waiting = false, agreed = "", cue = null, dragging = false, retry = 1000;
 const small = matchMedia("(max-width: 899px)");
 window.radio = player;  // handy in the browser's console
 
@@ -40,7 +41,7 @@ const events = {
   hush: () => { player.hush(); if (waiting) player.setThinking(answersAloud()); },
   paused: () => player.setPaused(true),
   resumed: () => player.setPaused(false),
-  listener: e => entry(e),
+  listener: e => { speak.heard(); entry(e); },
   understood: e => entry(e),
   tuned: e => entry({ id: e.time, text: "", ...e }),
   heard: e => { answered(); entry(e); },
@@ -89,7 +90,6 @@ function problem(e) { toast(e.message); agreed = ""; }
 const clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 const make = (tag, props = {}, ...children) => { const e = Object.assign(document.createElement(tag), props); e.append(...children); return e; };
 const drawn = {};
-const calm = matchMedia("(prefers-reduced-motion: reduce)");
 const EASE = "cubic-bezier(.22, .9, .24, 1)";
 // A new song's name comes in from the side the music is going to
 const rollIn = (...parts) => calm.matches || parts.forEach((e, i) => e.animate([{ opacity: 0, translate: "14px 0" }, { opacity: 1, translate: "0 0" }], { duration: 420, delay: i * 70, easing: EASE, fill: "backwards" }));
@@ -197,8 +197,8 @@ function showStatus() {
 function showFade() {
   const going = snap.crossfade_s > 0;
   $("fadeon").ariaChecked = String(going);
-  $("crossfade").hidden = $("fadefor").hidden = !going;
-  $("fadefor").textContent = `${$("crossfade").value}s`;
+  $("crossfade").disabled = !going;
+  $("fadefor").textContent = going ? `${$("crossfade").value}s` : "Off";
 }
 
 function showHosts() {
@@ -207,7 +207,7 @@ function showHosts() {
   $("onair").replaceChildren(...(snap.rj === "off" ? ["No RJ"] : [together, make("span", { className: "wide", textContent: snap.rj === "on" ? " on air" : ", in writing" })]));
   for (const mode of ["off", "muted"]) document.querySelector(".host").classList.toggle(`rj${mode}`, snap.rj === mode);
   document.querySelectorAll("[data-rj]").forEach(b => { b.ariaChecked = b.dataset.rj === snap.rj; });
-  if (!holding) $("text").placeholder = HINT();
+  speak.hint();
   $("cast").classList.toggle("quietly", snap.rj !== "on");
   $("rjnote").textContent = { on: "Talks between songs and answers out loud.", muted: "Answers in writing. Nobody talks over the music.", off: "Nobody answers. Ask for something and the station just changes." }[snap.rj] + (snap.gemini === false ? ` ${NO_KEY}` : "");
   redraw("faces", names, () => names.map(n => make("span", { className: `face ${n.toLowerCase()}`, textContent: n[0] })));
@@ -415,44 +415,12 @@ function thinking() { waiting = true; $("talkto").classList.add("thinking"); pla
 function answered() { if (!waiting) return; waiting = false; $("talkto").classList.remove("thinking"); player.setThinking(false); }
 function say(text) { player.hush(); thinking(); return post("/api/say", { text }).catch(oops); }
 
-// ---- hold to talk ----
-const HINT = () => document.body.classList.contains("demo") ? "Try one of the suggestions" : small.matches ? "Slower, more sax..." : "Ask for anything, or hold the space bar and say it";
-async function startTalking() {
-  if (holding) return;
-  holding = true;
-  answered();
-  player.hush();
-  player.setListening(true);
-  post("/api/talking").catch(() => {});
-  $("talkto").classList.add("live");
-  $("text").placeholder = "Listening. Let go when you're done.";
-  try { await talk.start(); if (!holding) await stopTalking(true); }
-  catch { letGo(); toast("I need the microphone for that. Allow it in the browser, or type instead."); }
-}
-function letGo() {
-  holding = false;
-  player.setListening(false);
-  $("talkto").classList.remove("live");
-  $("text").placeholder = HINT();
-}
-async function stopTalking(tooQuick = false) {
-  if (!holding && !tooQuick) return;
-  thinking();
-  letGo();
-  try {
-    const sound = await talk.stop();
-    if (!sound) throw new Error("Hold it down while you talk");
-    const r = await fetch("/api/listen", { method: "POST", headers: { "Content-Type": "application/octet-stream", ...guest.pass() }, body: sound.buffer });
-    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail ?? "That didn't work");
-  } catch (e) { oops(e); }
-}
-talk.onlimit = () => stopTalking();
-$("talkto").onpointerdown = e => { e.preventDefault(); $("talkto").setPointerCapture(e.pointerId); startTalking(); };
-$("talkto").onpointerup = $("talkto").onpointercancel = () => stopTalking();
-const isSpace = e => e.code === "Space" && !e.target.closest?.("input:not([type=range]), textarea, select, button:not(#talkto), audio, summary, [popover], #design");
-addEventListener("keydown", e => { if (isSpace(e)) { e.preventDefault(); if (!e.repeat) startTalking(); } });
-addEventListener("keyup", e => { if (isSpace(e)) { e.preventDefault(); stopTalking(); } });
-addEventListener("blur", () => stopTalking());
+// ---- talking ----
+
+speak.setUp({ far: friend, pass: guest.pass, toast, oops, thinking,
+  hint: () => document.body.classList.contains("demo") ? "Try one of the suggestions" : small.matches ? "Slower, more sax..." : "Ask for anything, or hold T and say it",
+  began: () => { answered(); player.hush(); player.setListening(true); post("/api/talking").catch(() => {}); $("talkto").classList.add("live"); },
+  ended: () => { player.setListening(false); $("talkto").classList.remove("live"); } });
 
 // ---- the buttons ----
 
@@ -468,6 +436,7 @@ async function switchOn() {
   await player.switchOn();
   player.setVolume(volume());
   if (snap) { follow(); showPlay(); }
+  speak.prepare();
   return true;
 }
 $("play").onclick = async () => {
@@ -494,19 +463,6 @@ function openTab(name) {
 }
 document.querySelectorAll("#tabs button").forEach(b => { b.onclick = () => openTab(b.dataset.tab); });
 openTab("air");
-
-const daylight = matchMedia("(prefers-color-scheme: light)");
-function dress(look = localStorage.look ?? "dark") {
-  localStorage.look = look;
-  document.documentElement.dataset.look = look === "auto" ? daylight.matches ? "light" : "dark" : look;
-  document.querySelectorAll("button[data-look]").forEach(b => { b.ariaChecked = String(b.dataset.look === look); });
-}
-daylight.onchange = () => dress();
-document.querySelectorAll("button[data-look]").forEach(b => { b.onclick = () => dress(b.dataset.look); });
-dress();
-
-$("flowing").checked = flowing();
-$("flowing").onchange = e => setFlowing(e.target.checked);
 
 $("begin").onclick = e => { e.stopPropagation(); $("play").click(); };
 echo.start(player);
@@ -541,16 +497,33 @@ const KEYS = {
   k: () => $("play").click(), n: () => $("skip").click(), p: () => $("previous").click(), m: () => $("mute").click(),
   l: () => document.querySelector("[data-like=yes]").click(), s: () => snap.now.track.saved || $("save").click(),
   arrowleft: () => on && seekTo(+$("seek").value - 10), arrowright: () => on && seekTo(+$("seek").value + 10),
-  "/": () => { if (small.matches) openTab("air"); $("text").focus(); }, "?": () => { $("keys").open = true; $("guide").showPopover(); },
+  "/": () => { if (small.matches) openTab("air"); $("text").focus(); }, "?": () => openSettings("keys"),
 };
+const WRITING = "input:not([type=range], [type=checkbox]), textarea, select, audio, [popover], dialog", PRESSABLE = "button, a, summary, input[type=checkbox]";
+const busy = (e, where) => !snap || e.ctrlKey || e.altKey || e.metaKey || e.target.closest?.(where) || document.querySelector("dialog[open]");
 addEventListener("keydown", e => {
-  const act = KEYS[e.key.toLowerCase()];
-  if (!act || !snap || e.repeat || e.ctrlKey || e.altKey || e.metaKey || e.target.closest?.("input, textarea, select, audio, [popover], dialog") || document.querySelector("dialog[open]")) return;
+  const key = e.key.toLowerCase(), act = KEYS[key];
+  if (key === "t" && keysOn() && !document.body.classList.contains("demo") && !busy(e, WRITING)) { e.preventDefault(); if (!e.repeat) speak.press(); return; }
+  if (!act || !keysOn() || e.repeat || busy(e, "input, textarea, select, audio, [popover], dialog")) return;
   e.preventDefault();
   act();
 });
+addEventListener("keyup", e => { if (e.key.toLowerCase() === "t") speak.release(); });
+// The space bar plays and pauses, as it does everywhere. A button that was reached with the keyboard is pressed by it, but one that was clicked isn't pressed again
+let clicked = false, spaced = false;
+addEventListener("pointerdown", () => { clicked = true; }, true);
+addEventListener("keydown", e => {
+  if (e.key === "Tab") clicked = false;
+  if (e.code !== "Space" || busy(e, WRITING) || !clicked && e.target.closest?.(PRESSABLE)) return;
+  e.preventDefault();
+  spaced = true;
+  if (!e.repeat) $("play").click();
+}, true);
+addEventListener("keyup", e => { if (e.code === "Space" && spaced) { spaced = false; e.preventDefault(); } }, true);
+$("shortcuts").onclick = () => { $("guide").hidePopover(); openSettings("keys"); };
+$("castmore").onclick = () => { $("settings").hidePopover(); $("hosts").showPopover(); };
 setUpVolume(v => player.setVolume(v));
-$("say").onsubmit = e => { e.preventDefault(); const text = $("text").value.trim(); if (text) { say(text); $("text").value = ""; } };
+$("say").onsubmit = e => { e.preventDefault(); if (speak.talking()) return speak.sendNow(); if ($("text").readOnly) return; const text = $("text").value.trim(); if (text) { say(text); $("text").value = ""; } };
 $("addtopic").onsubmit = e => { e.preventDefault(); const text = $("topic").value.trim(); if (text) { tune({ add_topics: [text] }); $("topic").value = ""; } };
 $("clean").onchange = e => tune({ clean_mode: e.target.checked });
 document.querySelectorAll("[data-say]").forEach(b => { b.onclick = () => say(b.dataset.say); });
@@ -562,8 +535,10 @@ document.querySelectorAll("button[data-host]").forEach(b => { b.onclick = () => 
 if (friend) guest.setUp({ send: what => { if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(what)); }, quiet: offHere });
 const inApp = friend ? Promise.resolve() : fetch("/api/app").then(r => r.ok ? r.json() : {}).then(({ home }) => {
   if (!home) return;
-  $("home").hidden = false;
-  $("home").onclick = async () => { if (snap && !snap.paused && !snap.broadcast?.listeners) await post("/api/pause").catch(() => {}); location.href = home; };
+  $("home").hidden = $("appsettings").hidden = false;
+  const leave = async where => { if (snap && !snap.paused && !snap.broadcast?.listeners) await post("/api/pause").catch(() => {}); location.href = where; };
+  $("home").onclick = () => leave(home);
+  $("appsettings").onclick = () => leave(`${home.replace(/\/$/, "")}/#settings`);
 }, () => {});
 
 connect();

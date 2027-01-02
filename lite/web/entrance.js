@@ -5,7 +5,7 @@
   const body = document.body, logo = document.querySelector("header h1"), born = performance.now();
   const PIECES = "body > header > :not(h1), #stage, .chat, main > .card, main > section[data-for] > :not(.doors, .steps), .doors > *, .steps > *, #player, #tabs";
   const EASE = "cubic-bezier(.22, .9, .24, 1)", LEAST_MS = 650, LONGEST_MS = 6000, AGAIN_MS = 1200, WIDE = 440;
-  const still = matchMedia("(prefers-reduced-motion: reduce)").matches, opening = location.hash === "#opening", first = !sessionStorage.entered;
+  const still = matchMedia("(prefers-reduced-motion: reduce)").matches || localStorage.motion === "less", opening = location.hash === "#opening", first = !sessionStorage.entered;
   let middle = false, hold, turn = 0, calming = false;
 
   const at = (x, y, scale) => `translate(${x}px, ${y}px) scale(${scale})`;
