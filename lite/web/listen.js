@@ -24,6 +24,7 @@ function connect() {
   const mine = ws = new WebSocket(`${base.replace("http", "ws")}/ws`);
   const full = (key, value) => surfing && key === "url" && typeof value === "string" ? base + (value[0] === "/" ? value : "/") : value;  // their sounds are on their computer
   ws.onmessage = e => { if (mine !== ws) return; retry = 1500; tries = 0; const m = JSON.parse(e.data, full); if (m.time) player.setSkew(m.time); events[m.kind]?.(m); };
+  setTimeout(() => { if (mine.readyState === WebSocket.CONNECTING) mine.close(); }, 12000);
   guest.reconnected();
   ws.onclose = () => { if (gone || mine !== ws) return; if (surfing && ++tries > 2) { gone = true; tuner.lost(); return; } label("Off air. Looking for the station", true); setTimeout(() => mine === ws && connect(), retry * (.7 + Math.random() * .6)); retry = Math.min(retry * 2, 30000); };
 }

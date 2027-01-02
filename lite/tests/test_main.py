@@ -97,6 +97,18 @@ def test_the_words_can_be_read_while_somebody_is_still_talking(client):
     assert client.get("/api/state").json()["state"] == before  # nobody acts on it
 
 
+def test_the_bot_can_be_switched_from_the_radio(client, monkeypatch):
+    assert client.get("/api/discord").json() == {"here": False} and client.post("/api/discord/start").status_code == 503  # not inside the app
+    asked = []
+    async def desk(method, path):
+        asked.append((method, path))
+        return {"ok": True} if method == "POST" else {"token": True, "state": "starting", "trouble": "", "name": "Bot", "playing": [], "servers": [], "link": "https://discord.com/x"}
+    monkeypatch.setattr("app.main.ask_the_app", desk)
+    assert client.post("/api/discord/start").json() == {"here": True, "token": True, "state": "starting", "trouble": "", "name": "Bot", "playing": [], "servers": []}
+    assert asked[0] == ("POST", "/api/discord/start") and client.post("/api/discord/forget").status_code == 422
+    assert client.post("/api/discord/stop", headers={"Origin": "https://evil.com"}).status_code == 403
+
+
 def test_live_updates(client):
     with client.websocket_connect("/ws") as ws:
         assert ws.receive_json()["kind"] == "snapshot"

@@ -2,6 +2,19 @@
 // one part to another works the same way, without the wait. Loaded right after the header, so nothing is drawn in the wrong place first.
 // Without this file, or with less motion asked for, everything is simply there.
 {
+  // A part of the page that can't be fetched stops all of it, without a word. So say so, and try again: usually it was the connection, or the host's radio changing
+  let broken = false;
+  addEventListener("load", () => broken || sessionStorage.removeItem("tried"));
+  addEventListener("error", e => {
+    if (e.target?.tagName !== "SCRIPT") return;
+    broken = true;
+    const tried = +sessionStorage.tried || 0, title = document.getElementById("title"), about = document.getElementById("about");
+    document.body.classList.remove("loading");
+    if (title) title.textContent = "This page didn't load completely";
+    if (about) about.textContent = tried < 3 ? "Trying again in a moment" : "Reload it, or ask for a new link";
+    if (tried < 3) { sessionStorage.tried = tried + 1; setTimeout(() => location.reload(), 2000 * (tried + 1)); }
+  }, true);
+
   const body = document.body, logo = document.querySelector("header h1"), born = performance.now();
   const PIECES = "body > header > :not(h1), #stage, .chat, main > .card, main > section[data-for] > :not(.doors, .steps), .doors > *, .steps > *, #player, #tabs";
   const EASE = "cubic-bezier(.22, .9, .24, 1)", LEAST_MS = 650, LONGEST_MS = 6000, AGAIN_MS = 1200, WIDE = 440;
