@@ -11,7 +11,8 @@ Two computers work on this repository, each with its own Claude: **PC** (the mai
 **After finishing a piece of work**
 
 1. Add an entry at the top of the log in `HANDOFF.md`: what changed, what was checked, what is unfinished, and what the other computer should do.
-2. Commit it together with the work. Push when the owner says so: the other computer sees nothing until then.
+2. Add what a user would notice to `CHANGELOG.md`, under **Unreleased**. With every new version, that heading becomes the version's number and date, a new empty one goes above it, and the release on GitHub gets the same text.
+3. Commit it together with the work. Push when the owner says so: the other computer sees nothing until then.
 
 **Changes inside `lite/`** have one extra step, described in `HANDOFF.md`. Skip it and they are missing from the Lite repository.
 

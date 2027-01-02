@@ -279,3 +279,12 @@ The owner asked for the station in Discord calls, from the link a host shares, w
 - **In the app** (`desktop/bot.py`) it is a program of its own, like the radio, so neither can take the other along. The only thing it asks for is the token, which is checked with Discord, kept in a file of its own and never shown again. Since the bot sits next to the station, `/play` needs no link there. Lite has a copy of `discord-bot/bot`: when one changes, copy it to the other.
 - **Everyone on the server may skip**, as the owner asked. The first version had a vote.
 - **Not possible**: private and group calls, which Discord doesn't open to bots.
+
+## Talking, settings and better lyrics
+
+- **Better lyrics by default.** The quick Gemini model agrees to rhyme over several syllables and then doesn't, whatever the prompt says, so it isn't the songwriter any more. Three bigger models are, each with a small free limit of its own: one that is slow gets company after 18 seconds, one that is used up or overloaded is left alone for a while, and the quick model writes when none of them can. They plan the rhymes first (`plan`), which costs 5 to 25 seconds a song, before the graphics card starts on it. `SONG_MODEL` in `.env` chooses others.
+- **Your words while you talk** come from Whisper on this computer, which looks at everything said so far about once every two seconds. The live voice only says what it heard after you have finished, so it can't do this. English only.
+- **Hold or press once.** Holding sends when you let go. Pressing once listens until the next press, and then the words wait in the box. That way checking first needs no setting, though there is one.
+- **Space plays and pauses**, as in every other player, and T talks. A button that was clicked isn't pressed again by the space bar; one that was reached with Tab is.
+- **The settings have parts**: accessibility, sound, talking, shortcuts, taste, behind the scenes. The app's own (key, quality, files) stay on its first page, with a way there.
+- **The volume** is drawn by `volume.js`: two of the song's colours folding into each other at 10 dots high, and fine lines on top that depend on the genre.

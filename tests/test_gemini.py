@@ -8,7 +8,7 @@ import pytest
 from app import config
 from app.models import Context, StationState, StationType
 from app.providers.base import ProviderError, RateLimited
-from app.providers.gemini import Gemini, tidy_lyrics
+from app.providers.gemini import WRITERS, Gemini, tidy_lyrics
 
 GOOD = "[Verse 1]\n" + "\n".join(["The van was double parked", "You carried out the lamp", "Your mother held the door", "And counted every box"]) \
     + "\n\n[Chorus]\n" + "\n".join(["Leave the kettle", "Leave the kettle on", "I'll be ten more minutes", "Then I'm gone"]) + "\n\n[Outro]\nLeave the kettle on"
@@ -68,10 +68,37 @@ async def test_rate_limits_give_it_a_rest():
 
 async def test_the_other_model_takes_over_when_the_main_one_is_used_up():
     seen = []
-    g = gemini(429, {"title": "Leave the Kettle On", "lyrics": GOOD, "names_real_people": False}, seen=seen)
+    g = gemini(429, {"reply": said()}, seen=seen)
     for _ in range(2):
-        assert (await g.write_lyrics(StationState(), 75, 1)).text
+        assert (await g.interpret("x", StationState(), Context())).replies
     assert [json.loads(r.content)["model"] == g.model for r in seen] == [True, False, False]
+
+
+async def test_good_writers_take_over_from_each_other_and_the_quick_one_comes_last():
+    asked, answers = [], {WRITERS[0]: 429, WRITERS[1]: 503}
+
+    def server(request):
+        asked.append(json.loads(request.content)["model"])
+        if code := answers.get(asked[-1]):
+            return httpx.Response(code, json={"error": {"message": "limit: 20 requests per day"}})
+        text = json.dumps({"plan": "x", "title": "Leave the Kettle On", "lyrics": GOOD, "names_real_people": False})
+        return httpx.Response(200, json={"steps": [{"type": "model_output", "content": [{"type": "text", "text": text}]}]})
+
+    g = Gemini("key", httpx.MockTransport(server))
+    for _ in range(2):
+        assert (await g.write_lyrics(StationState(), 75, 1)).title == "Leave the Kettle On"
+    assert asked == [*WRITERS, WRITERS[2]]  # the two that can't aren't bothered again
+    answers[WRITERS[2]] = 500
+    await g.write_lyrics(StationState(), 75, 1)
+    assert asked[-2:] == [WRITERS[2], g.model]
+
+
+@pytest.mark.parametrize("state, rapped", [({"genre": "conscious rap"}, True), ({"genre": "chill rap"}, True), ({"genre": "boom bap"}, True), ({"genre": "soul"}, False), ({"genre": "trapeze swing"}, False)])
+async def test_every_song_is_asked_to_rhyme_well(state, rapped):
+    seen = []
+    await gemini({"title": "X", "lyrics": GOOD, "names_real_people": False}, seen=seen).write_lyrics(StationState(**state), 75, 1)
+    body = json.loads(seen[0].content)
+    assert "more than the last syllable" in body["system_instruction"] and ("It is rapped" in body["system_instruction"]) is rapped and ("two in three of its rhymes" in body["input"]) is not rapped
 
 
 @pytest.mark.parametrize("answer", [500, 403, "not json", "[]"])

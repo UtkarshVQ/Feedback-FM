@@ -36,11 +36,12 @@ from .safety import problem
 from .station import FRIEND, Station
 from .tunnel import NoTunnel, Tunnel
 
-FILES = {"": "listen.html"} | {n: n for n in ("listen.js", "aside.js", "flow.js", "guest.js", "entrance.js", "listen.css", "style.css", "player.js", "echo.js", "colours.js", "words.js", "wave.js", "volume.js", "media.js", "fonts/anybody.woff2")}
-DESK_FILES = {n: n for n in ("app.js", "ask.js", "design.js", "drag.js", "live.js", "look.js", "ring.js", "stations.js", "talk.js")}  # the owner's page, for friends who share the controls
+FILES = {"": "listen.html"} | {n: n for n in ("listen.js", "aside.js", "flow.js", "motion.js", "guest.js", "entrance.js", "listen.css", "style.css", "player.js", "echo.js", "colours.js", "words.js", "wave.js", "volume.js", "media.js", "fonts/anybody.woff2")}
+DESK_FILES = {n: n for n in ("app.js", "ask.js", "design.js", "drag.js", "live.js", "look.js", "ring.js", "settings.js", "speak.js", "stations.js", "talk.js")}  # the owner's page, for friends who share the controls
 # What friends can do on the owner's page. Not here, so only for the owner: deleting, renaming, forgetting, and going live itself
-SHARED = {"say", "listen", "hush", "talking", "pause", "resume", "next", "previous", "seek", "crossfade", "voice", "tune", "add", "design", "station", "rj", "hosts", "remove", "save", "like", "play", "queue", "queue/clear", "order", "alike"}
+SHARED = {"say", "listen", "hearing", "hush", "talking", "pause", "resume", "next", "previous", "seek", "crossfade", "voice", "tune", "add", "design", "station", "rj", "hosts", "remove", "save", "like", "play", "queue", "queue/clear", "order", "alike"}
 SHARED_READS = re.compile(r"api/(kit|download)|assets/voice/[\w-]{1,80}")
+SPOKEN = {"listen", "hearing"}  # sound, not settings
 COSTLY = {"say", "listen", "add"}  # the AI answers these, and everybody shares its free limit
 BIGGEST, BIGGEST_SOUND = 20_000, MAX_S * EAR_RATE * 2 + 4096
 # What the others are told about, in words that follow a name
@@ -600,7 +601,7 @@ class Broadcast:
             return no(429, "Let the RJ catch up first. Try again in half a minute")
         if name == "download" and person.too_many("files", FILES_EACH):
             return no(429, "That was a lot of downloads. Try again in a minute")
-        body, most = bytearray(), BIGGEST_SOUND if name == "listen" else BIGGEST
+        body, most = bytearray(), BIGGEST_SOUND if name in SPOKEN else BIGGEST
         async for piece in request.stream():
             body += piece
             if len(body) > most:
@@ -609,7 +610,7 @@ class Broadcast:
             return no(409, "There is a station by that name already, and only the host can change it. Give yours another name")
         FRIEND.set((person.id, person.name) if person else None)
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=self.desk, raise_app_exceptions=False), base_url="http://127.0.0.1", timeout=None) as desk:
-            kind = {"Content-Type": "application/octet-stream" if name == "listen" else "application/json"} if writes else {}
+            kind = {"Content-Type": "application/octet-stream" if name in SPOKEN else "application/json"} if writes else {}
             r = await desk.request(request.method, f"/{what}", content=bytes(body), headers=kind, params={"title": request.query_params.get("title", "")[:200]} if name == "download" else None)
         return Response(r.content, r.status_code, {k: r.headers[k] for k in ("content-type", "content-disposition") if k in r.headers})
 

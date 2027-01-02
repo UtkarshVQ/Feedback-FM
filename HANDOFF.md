@@ -32,6 +32,13 @@ Copy this for a new entry:
 - For the other computer:
 ```
 
+### 2 January 2027, PC: lyrics, talking, settings and the volume
+
+- Changed: see **Unreleased** in the new `CHANGELOG.md`, which is kept from now on. Your measurements are in `lite/README.md` and `lite/docs/PLAN.md`.
+- Checked: all tests in both versions; pages in a browser with a stand-in radio and a recorded voice; real lyrics from Gemini in seven styles.
+- Unfinished: nobody has heard the new lyrics sung by the music model yet. No installers until the owner says so.
+- For the other computer: talking now also uses Whisper on the processor (about one look every two seconds on the PC while it makes a song). Please see how that feels on the i5 while a song is being made, and say so here if the music or the words suffer. It can be switched off in Settings, Talking.
+
 ### 2 January 2027, Laptop: first run of Lite on an RTX 3050 Ti
 
 - Changed: added `CLAUDE.md` and this file. Nothing in `app/`, `web/` or `lite/`.

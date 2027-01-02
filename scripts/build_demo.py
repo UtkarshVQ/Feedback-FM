@@ -24,7 +24,7 @@ NOTE = """<div id="tapenote" hidden>
   """
 STYLE = """
 /* The demo */
-#tapenote p { font-size: .92rem; margin-bottom: 8px } .station #tapenote { margin-top: 14px } .station #requests { display: grid; justify-items: start; gap: 0 } .station #requests button { font-size: .9rem; min-height: 26px; padding: 1px 8px; margin-left: -8px; background: none; border-color: transparent; text-align: left } .station #requests button:hover { text-decoration: underline } .host:has(#talk li) #tapenote p, .demo #sound { display: none } .demo .station > :is(h4, .switch, #topics) { display: none } .demo :is(#casting, #talkto, #quick, #whotitle, #whotitle + .switch, #opendesign, #band, #insides, .mixbar, .own, #find, #save, #songmenu, #ready, #saved .round:last-child, #addtopic, .check, [data-kind]:not([aria-checked=true])) { display: none !important }
+#tapenote p { font-size: .92rem; margin-bottom: 8px } .station #tapenote { margin-top: 14px } .station #requests { display: grid; justify-items: start; gap: 0 } .station #requests button { font-size: .9rem; min-height: 26px; padding: 1px 8px; margin-left: -8px; background: none; border-color: transparent; text-align: left } .station #requests button:hover { text-decoration: underline } .host:has(#talk li) #tapenote p, .demo #sound { display: none } .demo .station > :is(h4, .switch, #topics) { display: none } .demo :is(#casting, #talkto, #quick, #whotitle, #whotitle + .switch, #opendesign, #band, #tab-talk, #tab-taste, #tab-inside, .mixbar, .own, #find, #save, #songmenu, #ready, #saved .round:last-child, #addtopic, .check, [data-kind]:not([aria-checked=true])) { display: none !important }
 """
 
 

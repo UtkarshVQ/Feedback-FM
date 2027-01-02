@@ -10,6 +10,7 @@ A nonstop radio station that writes and plays its own songs, with a host you can
 - **A mixer instead of a list**: put any five genres or instruments together, add your own from about 1,300 more, and save the mixes you like.
 - **Go live**: share a link, and others listen along in the app or a browser, send in requests, or queue songs together with you.
 - **Public stations**: put yours on the list, and turn the dial through everybody else's.
+- **Lyrics with real craft**: rhymes that run over several syllables, in every genre and language, without having to ask.
 - **On Discord**: a [bot](discord-bot/) plays a live station in a voice channel, with buttons to pause, skip and rate the songs.
 
 ## Which one?
@@ -46,7 +47,7 @@ Your songs, settings and downloads are in `%LOCALAPPDATA%\FeedbackFM`. Uninstall
 
 ## Using it
 
-- **Ask for anything.** Type, or hold the space bar and talk. A new song takes about a minute to make, and the one that's playing always gets to finish. When yours is ready the RJ says so, and **Play now** glows on the lyrics if you can't wait.
+- **Ask for anything.** Type, or hold the microphone (or T) and talk: your words show up as you say them. Press it once instead, and they wait in the box so you can change them before sending. A new song takes about a minute to make, and the one that's playing always gets to finish. When yours is ready the RJ says so, and **Play now** glows on the lyrics if you can't wait.
 - **Thumbs.** Up plays more like it. Down skips it and plays less like it. **For you**, the mixer with nothing chosen, picks genres by them; on other stations they shape everything you left open. The settings show what it has learnt and can forget it. All of it stays in `data/taste.json`, except that a short summary goes to Gemini with each request for lyrics.
 - **Mix genres.** Pick up to five, in any combination, and set how much of each. The sliders don't move each other; the percentages show how they compare. On the disc, drag the notch between two genres to move the border, or drag a genre's own stretch towards the middle or back out. You can also type a percentage. Nothing changes until you press **Tune in**. **Put it back** forgets the changes. Each song leans on two of your genres, and they take turns as often as the percentages say.
 - **Add a genre or an instrument**: type in the search box above the list. It suggests about 1,300 more genres and 32 instruments, all from the music model's own training, and won't add one the model has never met. Gemini works out how a new genre usually sounds; without it, it borrows from the nearest one. The × takes it off the mixer again. They are kept in `data/own.json`.
@@ -58,9 +59,9 @@ Your songs, settings and downloads are in `%LOCALAPPDATA%\FeedbackFM`. Uninstall
 - **Other languages.** Ask for songs in Hindi, Spanish or about fifty others, and for English again whenever you like. Songs also go back to English when you move on to other genres. How well it sings differs by language.
 - **Save this mix** keeps it as a station of your own, in `data/stations.json`. **Fine-tune** opens everything else: tempo, key, mood, singer, language and more.
 - **Click the lyrics** to see all of them. Click a line to go there, or anywhere else to close them. The page takes its colours and its moving background from the genre that's playing, and every instrument and voice bleeds in from the edge in its own colour while it plays. In the middle they make one colour.
-- **Settings** has a dark and a light look. **Calibration** there makes songs in two versions and asks which is better, to teach the radio your taste. It is off unless you want it.
+- **Settings** is in parts: **Accessibility** (dark or light, bigger words, stronger contrast, less movement), **Sound** (the crossfade), **Talking**, **Shortcuts**, **Your taste** (what it has learnt, and making two versions of a song to ask which is better) and **Behind the scenes**. Your key, the quality of the songs and your files are in the app's own settings, one click away.
 - **Click the RJ's name** for who is on air, their voice and accent, answers in writing only, or no RJ at all.
-- **Keys**: hold space to talk, `/` to type, K to play or pause, N and P for the next and previous song, the arrows to jump 10 seconds, L to like, S to save, M to mute, and `?` for the list. The keyboard's media keys and a headset's buttons work too, also while you're in another window.
+- **Keys**: space to play or pause, hold T to talk, `/` to type, N and P for the next and previous song, the arrows to jump 10 seconds, L to like, S to save, M to mute, and `?` for the list. The keyboard's media keys and a headset's buttons work too, also while you're in another window.
 
 ### Go live
 
@@ -100,7 +101,7 @@ To put yours on it, choose **Station** under **Go live**, tick **Put it on the p
 
 ## What leaves your computer
 
-Songs, thumbs and stations stay here. Sent to Google's Gemini: what you type, **the sound of your voice while you hold the button**, the station's settings, the names of your songs, the recent conversation and the summary of what you like. On the free tier, Google may use it to improve its products. To keep your voice here, put `LIVE=off` in `.env`, or set the RJ to writing or off: speech is then turned into text on this computer.
+Songs, thumbs and stations stay here. Sent to Google's Gemini: what you type, **the sound of your voice while you hold the button**, the station's settings, the names of your songs, the recent conversation and the summary of what you like. On the free tier, Google may use it to improve its products. To keep your voice here, put `LIVE=off` in `.env`, or set the RJ to writing or off: speech is then turned into text on this computer. The words you see while you talk are always made here.
 
 While you're live, listeners' requests go to Gemini too, without anything about who sent them, and so does what friends type or say to the RJ. All of them together share your free limit, and Cloudflare carries the sound.
 
