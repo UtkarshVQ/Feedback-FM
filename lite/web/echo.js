@@ -2,7 +2,7 @@
 // something new on top: video feedback, in a small canvas so it costs next to nothing. Every family of genres moves its own way.
 
 import { blend, css, hueOfInstrument, hues, instrumentsIn, nearest, rangeOf } from "./colours.js";
-import { still } from "./motion.js";
+import { away, still } from "./motion.js";
 
 const canvas = document.getElementById("echo"), pen = canvas.getContext("2d");
 const WIDE = 520, FRAME_MS = 33, TAU = 2 * Math.PI;
@@ -270,7 +270,7 @@ export function start(player) {
   const wave = new Float32Array(1024);
   function frame(t) {
     requestAnimationFrame(frame);
-    if (t - last < FRAME_MS || !canvas.checkVisibility() || still.matches && last && !loud && shown === (idle || "off")) return;
+    if (t - last < FRAME_MS || away() || !canvas.checkVisibility() || still.matches && last && !loud && shown === (idle || "off")) return;
     const dt = Math.min(100, t - last) / 1000;
     clock += dt;
     last = t;

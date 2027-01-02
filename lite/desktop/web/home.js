@@ -1,8 +1,13 @@
 // The app's first page: set up, start the station, or join somebody else's
 
-import { play, setSounding, sounding } from "./sounds.js";
+import { hush, play, setSounding, sounding } from "./sounds.js";
 
 const $ = id => document.getElementById(id);
+// A station may be playing on behind this page, which is then shown over it: "mine" is the one in this app, "dial" a public one (web/hall.js)
+const behind = window === parent ? null : parent, where = behind && location.ancestorOrigins?.[0];
+let from = where ? new URLSearchParams(location.search).get("from") : null, next = {};
+const tell = (hall, more) => behind.postMessage({ hall, ...more }, where);
+const travel = url => { leaving = true; if (from) tell("go", { url: new URL(url, location.href).href }); else location.href = url; };
 let now = null, view = "wait", skipKey = sessionStorage.nokey === "yes", editKey = false, leaving = false, wantsToStart = false, bot = null;
 
 async function post(url, body = {}) {
@@ -15,6 +20,7 @@ let timer;
 const toast = text => { $("toast").textContent = text; $("toast").classList.add("up"); clearTimeout(timer); timer = setTimeout(() => $("toast").classList.remove("up"), 3500); };
 const oops = e => toast(e.message);
 const say = (id, text) => { $(id).textContent = text; $(id).hidden = !text; };
+const still = () => document.documentElement.hasAttribute("data-still") || matchMedia("(prefers-reduced-motion: reduce)").matches;
 const look = what => () => post("/api/look", { what }).catch(oops);
 
 function open(name) {
@@ -35,8 +41,10 @@ function show() {
   const { card, setup, radio } = now, working = setup.state === "working";
   // Your station
   $("go").dataset.sound = radio.state !== "on" && setup.complete ? "start" : "go";
-  $("mine").textContent = radio.state === "on" ? "It's on. Your songs and the RJ are waiting where you left them." : setup.complete ? "Press start, and it plays saved songs while the first new one is made."
+  $("mine").textContent = radio.state === "on" ? from === "mine" && next.title && !next.paused ? "It's playing next door. Go back in, or leave it on while you look around." : "It's on. Your songs and the RJ are waiting where you left them." : setup.complete ? "Press start, and it plays saved songs while the first new one is made."
     : working ? `Setting up: ${Math.floor(setup.done / setup.total * 100)}% downloaded. You can leave this page.` : card?.good ? "It needs a few things first. Setting up is one download, and you only do it once." : `Making songs takes ${now.wants}. You can still look around, or join a friend.`;
+  if (from === "mine" && radio.state !== "on" && next.title) { next = {}; showNext(); }
+  $("tuneabout").textContent = from === "dial" && next.title ? "Back to the dial" : "Turn the dial";
   $("go").textContent = radio.state === "on" ? "Back to the station" : setup.complete ? "Start" : working ? "See how it's going" : "Set up";
   $("stop").hidden = radio.state !== "on";
   say("trouble", radio.state === "off" ? radio.trouble : "");
@@ -107,7 +115,7 @@ async function refresh() {
   try {
     const was = now?.radio.state;
     now = await fetch("/api/status").then(r => r.json());
-    if (wantsToStart && now.radio.state === "on") { wantsToStart = false; leaving = true; location.href = `${now.radio.url.replace(/\/$/, "")}/#opening`; return; }
+    if (wantsToStart && now.radio.state === "on") { wantsToStart = false; travel(`${now.radio.url.replace(/\/$/, "")}/#opening`); return; }
     if (view === "starting" && now.radio.state === "off" && was) { wantsToStart = false; open("home"); }
     show();
   } catch { /* it's being closed */ }
@@ -115,13 +123,14 @@ async function refresh() {
 
 async function start(mock = false) {
   wantsToStart = true;
+  if (from) tell("hush");
   open("starting");
   await post("/api/start", { mock }).catch(e => { wantsToStart = false; open("home"); oops(e); });
 }
 async function join(link) {
   say("joinno", "");
   open("joining");
-  try { const { url } = await post("/api/join", { link }); leaving = true; location.href = url; }
+  try { const { url } = await post("/api/join", { link }); travel(url); }
   catch (e) { open("home"); $("link").value = link; say("joinno", e.message); }
 }
 // Some choices only count from the next start
@@ -138,13 +147,50 @@ async function bring() {
 }
 
 // A moment for the sound of the button, which ends with the page
-const leaveFor = url => { leaving = true; setTimeout(() => { location.href = url; }, 180); };
-$("go").onclick = () => now.radio.state === "on" ? leaveFor(now.radio.url) : now.setup.complete ? start() : open("setup");
-$("stop").onclick = () => { $("stop").disabled = true; post("/api/stop").catch(oops).finally(() => { $("stop").disabled = false; refresh(); }); };
+const leaveFor = url => { leaving = true; setTimeout(travel, 180, url); };
+const isBehind = url => from === "mine" && new URL(url).origin === where;
+$("go").onclick = () => now.radio.state === "on" ? isBehind(now.radio.url) ? tell("back") : leaveFor(now.radio.url) : now.setup.complete ? start() : open("setup");
+$("stop").onclick = async () => {
+  $("stop").disabled = true;
+  if (from === "mine") tell("hush");
+  await post("/api/stop").catch(oops);
+  if (from === "mine") return travel("/");  // the page behind this one has lost its station
+  $("stop").disabled = false;
+  refresh();
+};
 $("join").onsubmit = e => { e.preventDefault(); const link = $("link").value.trim(); if (link) join(link); };
-$("tuneabout").onclick = () => leaveFor("/shared/tuner.html");
+$("tuneabout").onclick = () => from === "dial" ? tell("back") : leaveFor("/shared/tuner.html");
 $("back").onclick = () => open("home");
-$("gear").onclick = () => open("settings");
+$("gear").onclick = () => { $("gear").classList.add("turned"); setTimeout(() => { open("settings"); $("gear").classList.remove("turned"); }, still() ? 0 : 240); };
+
+// What is playing next door, and the way back to it
+const PLAY = "M7 4v16l13-8z", HOLD = "M6 4h4v16H6zM14 4h4v16h-4z", STOP = "M6 6h12v12H6z";
+function showNext() {
+  const { title, paused } = next;
+  $("nextdoor").hidden = !title;
+  hush(!!title && !paused);
+  if (!title) return;
+  $("nextdoor").classList.toggle("paused", paused);
+  $("nextdoor").querySelector("b").textContent = title;
+  $("nextdoor").querySelector("small").textContent = paused ? "Paused next door" : "Playing next door";
+  $("hold").ariaLabel = $("hold").title = from === "dial" ? "Stop" : paused ? "Play" : "Pause";
+  $("hold").querySelector("path").setAttribute("d", from === "dial" ? STOP : paused ? PLAY : HOLD);
+}
+if (from) {
+  addEventListener("message", e => {
+    if (e.source !== behind || e.origin !== where || e.data?.hall !== "playing" || from === "mine" && now.radio.state !== "on") return;
+    next = { title: String(e.data.title ?? "").slice(0, 200), paused: !!e.data.paused };
+    showNext();
+    show();
+  });
+  $("comeback").onclick = () => tell("back");
+  $("hold").onclick = () => tell("toggle");
+  addEventListener("keydown", e => {
+    if (e.ctrlKey || e.altKey || e.metaKey || e.repeat || e.target.closest?.("input, select")) return;
+    if (e.key === "Escape") { e.preventDefault(); if (view === "home") tell("back"); else if (["setup", "settings", "discord"].includes(view)) open("home"); }
+    else if (e.key === " " && next.title && !e.target.closest?.("button, a")) { e.preventDefault(); tell("toggle"); }
+  });
+}
 $("discord").onclick = async () => { await refreshBot(); open("discord"); };
 $("openbots").onclick = look("bots");
 $("openinvite").onclick = look("invitation");
@@ -198,6 +244,7 @@ function arrive() {
 onhashchange = arrive;
 if (!arrive()) open(location.hash === "#settings" ? "settings" : "home");
 if (location.hash === "#settings") history.replaceState(null, "", "/");
+if (from) tell("ready");
 if (!sessionStorage.greeted) { sessionStorage.greeted = "yes"; play("hello"); }  // when the app opens, not on the way back from a station
 addEventListener("pageshow", e => { if (e.persisted) { leaving = false; open("home"); refresh(); } });  // back from a station
 setInterval(() => leaving || refresh(), 1000);

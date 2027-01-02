@@ -37,7 +37,7 @@ from .station import FRIEND, Station
 from .tunnel import NoTunnel, Tunnel
 
 FILES = {"": "listen.html"} | {n: n for n in ("listen.js", "aside.js", "flow.js", "motion.js", "guest.js", "entrance.js", "listen.css", "style.css", "player.js", "echo.js", "colours.js", "words.js", "wave.js", "volume.js", "media.js", "fonts/anybody.woff2")}
-DESK_FILES = {n: n for n in ("app.js", "ask.js", "design.js", "drag.js", "live.js", "look.js", "ring.js", "settings.js", "speak.js", "stations.js", "talk.js")}  # the owner's page, for friends who share the controls
+DESK_FILES = {n: n for n in ("app.js", "ask.js", "design.js", "drag.js", "hall.js", "live.js", "look.js", "ring.js", "settings.js", "speak.js", "stations.js", "talk.js")}  # the owner's page, for friends who share the controls
 # What friends can do on the owner's page. Not here, so only for the owner: deleting, renaming, forgetting, and going live itself
 SHARED = {"say", "listen", "hearing", "hush", "talking", "pause", "resume", "next", "previous", "seek", "crossfade", "voice", "tune", "add", "design", "station", "rj", "hosts", "remove", "save", "like", "play", "queue", "queue/clear", "order", "alike"}
 SHARED_READS = re.compile(r"api/(kit|download)|assets/voice/[\w-]{1,80}")
