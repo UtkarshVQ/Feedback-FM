@@ -242,8 +242,10 @@ function arrive() {
   return true;
 }
 onhashchange = arrive;
-if (!arrive()) open(location.hash === "#settings" ? "settings" : "home");
-if (location.hash === "#settings") history.replaceState(null, "", "/");
+const part = location.hash.slice(1);
+if (part === "discord") await refreshBot();
+if (!arrive()) open(["settings", "discord"].includes(part) ? part : "home");
+if (["settings", "discord"].includes(part)) history.replaceState(null, "", "/");
 if (from) tell("ready");
 if (!sessionStorage.greeted) { sessionStorage.greeted = "yes"; play("hello"); }  // when the app opens, not on the way back from a station
 addEventListener("pageshow", e => { if (e.persisted) { leaving = false; open("home"); refresh(); } });  // back from a station

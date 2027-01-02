@@ -9,6 +9,7 @@ from contextlib import asynccontextmanager
 from typing import Annotated, Literal
 from urllib.parse import quote, urlparse
 
+import httpx
 from fastapi import FastAPI, HTTPException, Query, Request, Response, WebSocket, WebSocketDisconnect
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import FileResponse, JSONResponse
@@ -165,6 +166,17 @@ def file_name(title: str) -> str:
     return f"{name} song" if name.split(".")[0].upper() in {"CON", "PRN", "AUX", "NUL", *(f"{p}{n}" for p in ("COM", "LPT") for n in range(1, 10))} else name or "song"
 
 
+async def ask_the_app(method: str, path: str) -> dict:
+    """The app that started this radio, which also runs the Discord bot. Nothing if there isn't one."""
+    if not (home := os.getenv("FEEDBACK_DESK", "")):
+        return {}
+    try:
+        async with httpx.AsyncClient(timeout=15) as http:  # switching the bot off can take a while
+            return (await http.request(method, home.rstrip("/") + path)).json()
+    except (httpx.HTTPError, ValueError):
+        return {}
+
+
 def from_here(origin: str | None) -> bool:
     """Browsers send where a request came from. Other websites must not control the radio."""
     return origin is None or urlparse(origin).hostname in LOCAL
@@ -266,6 +278,18 @@ def create_app(station: Station | None = None, ears: Ears | None = None, tunnel:
     async def in_the_app():
         """Where the app's own first page is, if this is running inside the app."""
         return {"home": os.getenv("FEEDBACK_DESK", "")}
+
+    @app.get("/api/discord")
+    async def discord():
+        """How the owner's bot is doing. Friends don't get to see this, or to switch it."""
+        bot = await ask_the_app("GET", "/api/discord")
+        return {"here": bool(bot), **{k: bot[k] for k in ("token", "state", "trouble", "name", "playing", "servers") if k in bot}}
+
+    @app.post("/api/discord/{what}")
+    async def switch_discord(what: Literal["start", "stop"]):
+        if not await ask_the_app("POST", f"/api/discord/{what}"):
+            raise HTTPException(503, "The app that runs the bot doesn't answer")
+        return await discord()
 
     @app.post("/api/hush")
     async def hush():

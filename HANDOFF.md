@@ -32,6 +32,14 @@ Copy this for a new entry:
 - For the other computer:
 ```
 
+### 2 January 2027, PC: the bot's switch, and phones stuck on "Connecting"
+
+- Changed: the Go live panel shows the Discord bot and switches it. The radio passes that on to the app (`ask_the_app` in `app/main.py`); friends can't reach it.
+- The phones: a radio that was running while `web/` got a new file refused to give that file to friends, and the page stopped there. It now gives friends every script in `web/` while they share the controls. Still, **restart the app after pulling**.
+- Checked: a phone-sized page over a real link, with the bot off. All tests in both versions.
+- Unfinished: the switch was tried with a stand-in bot, not with Discord.
+- For the other computer: nothing.
+
 ### 2 January 2027, PC: the music plays on behind the home page, and a new volume
 
 - Changed: see **Unreleased** in `CHANGELOG.md`, and "Leaving the room" in `docs/PLAN.md`.
