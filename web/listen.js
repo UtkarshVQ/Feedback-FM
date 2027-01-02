@@ -200,6 +200,7 @@ $("play").onclick = async () => {
 player.onelsewhere = () => on && $("play").click();
 $("begin").onclick = e => { e.stopPropagation(); $("play").click(); };
 media.setUp({ play: () => on || $("play").click(), pause: () => on && $("play").click(), stop: () => on && $("play").click() });
+if (!surfing) addEventListener("keydown", e => { if (e.key === " " && !e.repeat && !e.ctrlKey && !e.target.closest?.("button, a, input:not([type=range]), dialog")) { e.preventDefault(); $("play").click(); } });
 setUpVolume(v => { if (on) player.setVolume(v); });
 $("say").onsubmit = e => {
   e.preventDefault();

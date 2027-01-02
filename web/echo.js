@@ -2,10 +2,10 @@
 // something new on top: video feedback, in a small canvas so it costs next to nothing. Every family of genres moves its own way.
 
 import { blend, css, hueOfInstrument, hues, instrumentsIn, nearest, rangeOf } from "./colours.js";
+import { still } from "./motion.js";
 
 const canvas = document.getElementById("echo"), pen = canvas.getContext("2d");
 const WIDE = 520, FRAME_MS = 33, TAU = 2 * Math.PI;
-const still = matchMedia("(prefers-reduced-motion: reduce)");
 let last = 0, clock = 0, loud = 0, low = 0, usual = 0, hit = 0, struck = 0, move = "rings", bits = [], shade = "";
 
 const FAMILIES = {
@@ -105,6 +105,8 @@ function paint(h, h2, loud) {
 const familyOf = genre => Object.keys(FAMILIES).find(f => FAMILIES[f].includes(genre));
 export const moveOf = genre => familyOf(genre) ?? familyOf(nearest[genre]) ?? "rings";
 export function wearMove(genre) { move = moveOf(genre); }
+/** How the music moves right now, for whatever else wants to move along. */
+export const beat = () => ({ move, loud, hit });
 
 // The last frame again: bigger, turned, shifted or fainter
 function again(fade, grow = 1, spin = 0, dx = 0, dy = 0) {

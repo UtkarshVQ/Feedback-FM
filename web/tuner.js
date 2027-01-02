@@ -1,7 +1,7 @@
 // The dial: every public station that is on the air right now, and the way from one to the next. The listening itself is listen.js.
 // The app and the website both use this page. In the app, its own little server fetches the list and can ask Gemini for a mood.
 
-import { huesOf, nameOf, tint } from "./colours.js";
+import { huesOf, nameOf, tint, wearHues } from "./colours.js";
 import * as echo from "./echo.js";
 import { listening, openTab, player, tuner, tuneTo } from "./listen.js";
 import * as media from "./media.js";
@@ -67,6 +67,7 @@ function showNothing() {
   $("refresh").classList.toggle("looking", looking);
   if (!none) return;
   echo.waiting(looking ? "search" : "off");
+  wearHues(245, 195);
   $("nothinghead").textContent = looking ? "Looking for stations" : state === "list" ? "Between stations" : "No stations found";
   $("nothingwhy").textContent = looking ? "Listening up and down the dial" : state === "list" ? "Pick one from the list, or turn the dial." : trouble || "Nobody is on the air right now. Stations come and go, and new ones show up here by themselves.";
   $("again").hidden = looking || state === "list";
@@ -79,7 +80,7 @@ function show() {
   const key = JSON.stringify([list.map(s => [s.id, s.name, s.about, song(s), s.listeners, s.genres, s.frequency]), all.map(s => s.id), genres, genre, wish, picked?.id, state]);
   if (key === drawn) return;
   drawn = key;
-  $("found").textContent = !all.length ? state === "search" ? "Looking" : "No stations found." : order ? order.length ? `For “${wish}”` : `Nothing like “${wish}” is on right now.` : "";
+  $("found").textContent = !all.length ? state === "search" ? "Looking" : "They show up here as they come on the air." : order ? order.length ? `For “${wish}”` : `Nothing like “${wish}” is on right now.` : "";
   $("genres").replaceChildren(...(all.length > 1 ? genres.map(g => tint(make("button", { type: "button", className: "chip", textContent: nameOf(g), ariaPressed: String(g === genre), onclick: () => { genre = genre === g ? "" : g; show(); } }), g)) : []));
   $("list").replaceChildren(...list.map(s => {
     const on = s.id === picked?.id, [row] = [make("li", { className: on ? "on" : "" }, make("button", { type: "button", className: "row", ariaCurrent: on ? "true" : null, onclick: () => { pick(s); openTab("air"); } },
@@ -99,7 +100,7 @@ function show() {
     $("needle").style.left = `calc(14px + (100% - 28px) * ${(picked.frequency - LOW) / (HIGH - LOW)})`;
     $("frequency").textContent = picked.frequency.toFixed(1);
     $("tunedto").textContent = picked.name;
-  } else { $("frequency").textContent = "--.-"; $("tunedto").textContent = all.length ? "Between stations" : state === "search" ? "Looking for stations" : "No stations found"; }
+  } else { $("frequency").textContent = "--.-"; $("tunedto").textContent = all.length ? "Between stations" : state === "search" ? "Looking for stations" : "Nothing on the dial"; }
 }
 
 const fine = s => s && typeof s.id === "string" && typeof s.name === "string" && Number.isFinite(s.frequency) && /^https:\/\/[a-z0-9-]+\.trycloudflare\.com$/.test(s.address);
@@ -199,7 +200,7 @@ $("after").onclick = () => go(1);
 addEventListener("keydown", e => {
   if (e.ctrlKey || e.altKey || e.metaKey || e.target.closest?.("input, textarea, dialog")) return;
   const step = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
-  if (step) { e.preventDefault(); go(step); } else if (e.key === "k") $("play").click(); else if (e.key === "r") look(true);
+  if (step) { e.preventDefault(); go(step); } else if (e.key === "k" || e.key === " " && !e.target.closest?.("button, a")) { e.preventDefault(); $("play").click(); } else if (e.key === "r") look(true);
 });
 media.setUp({ nexttrack: () => go(1), previoustrack: () => go(-1) });
 

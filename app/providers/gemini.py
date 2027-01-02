@@ -33,6 +33,14 @@ SLOW = 0.4           # with this much of the time gone, ask the other model as w
 REPLY_LIMIT_S = 8.0  # nobody waits longer than this for a radio host
 BACKUP_MODEL = "gemini-3.1-flash-lite"
 MAX_CLICHES = 2
+# Songs are written by bigger models, which really do rhyme over several syllables when asked. The quick one above agrees to, and then
+# doesn't. Each has a small free limit of its own, so they take over from each other, and the quick one writes when all of them are out
+WRITERS = ("gemini-3.5-flash", "gemini-3-flash-preview", "gemini-3.6-flash")
+WRITING_S = 50       # for all of them together. Songs are written ahead, so nobody sits waiting for this
+NEXT_WRITER_S = 18   # a writer who takes longer than this gets company
+AWAY_S = {503: 90, 404: 86400}  # overloaded, or gone
+USED_UP_S = 3600     # when the limit is the day's and not the minute's
+RAP = re.compile(r"(?i)\brap\b|hip.?hop|\bdrill\b|\bgrime\b|boom bap|\btrap\b")
 
 TEXT, FLAG, WORDS = {"type": "string"}, {"type": "boolean"}, {"type": "array", "items": {"type": "string"}}
 LINES = {"type": "array", "items": {"type": "object", "properties": {"host": TEXT, "text": TEXT}, "required": ["host", "text"]}}
@@ -47,7 +55,9 @@ MESSAGE = {"type": "object", "required": ["wishes", "reply"], "properties": {
     **CHANGES, "action": {"type": "string", "enum": ["none", *ACTIONS]},
     "target": TEXT, "unclear": TEXT, "reply": LINES}}
 TALK = {"type": "object", "required": ["reply"], "properties": {"reply": LINES}}
-SONG = {"type": "object", "required": ["title", "lyrics", "names_real_people", "band"], "properties": {"title": TEXT, "lyrics": TEXT, "band": TEXT, "names_real_people": FLAG}}
+# `plan` comes first: a songwriter who has worked out the rhymes before the lines doesn't have to settle for whatever fits at the end
+SONG = {"type": "object", "required": ["plan", "title", "lyrics", "names_real_people", "band"], "propertyOrdering": ["plan", "title", "lyrics", "band", "names_real_people"],
+        "properties": {"plan": TEXT, "title": TEXT, "lyrics": TEXT, "band": TEXT, "names_real_people": FLAG}}
 
 GENRE = {"type": "object", "required": ["bpm", "key", "moods", "band", "sound", "voice"], "properties": {
     "bpm": {"type": "integer"}, "key": TEXT, "moods": WORDS, "sound": TEXT, "voice": TEXT,
@@ -120,7 +130,7 @@ The station has: genre, bpm (50-200), key, moods, instruments, exclusions, lead,
 SONGWRITER = """You write songs for the radio. Original, singable, and written by someone who has lived somewhere.
 - Start from one ordinary situation with real details: objects, times, what somebody actually said. Say it plainly. Let the detail carry the feeling and never name the moral.
 - The chorus is short and built on one line people will sing back. The title is in it.
-- Lines are 4 to 10 words, easy to sing in one breath. Rhyme by ear, near rhymes are good. No filler to reach a rhyme.
+- {lines}
 - The second verse moves the story on. The bridge, if any, changes how you hear the chorus.
 - Avoid stock lyric words: neon, echoes, whispers, shadows, embers, ignite, shimmering, midnight, city lights, chasing dreams, hearts on fire, rise above, fading, tapestry, symphony, endless, and lines shaped like "not X, but Y" or lists of three.
 - No coffee, mugs or cups anywhere: far too many songs have used them already.
@@ -128,15 +138,34 @@ SONGWRITER = """You write songs for the radio. Original, singable, and written b
 - band: how it is played, under 25 words, for the music model: "smoky tenor sax riff, glassy FM bells, round sine bass, brushed drums, tape-warm". Every instrument the station asks for is in it, in whichever kind suits this song: a synth can be any synth there is. Up to two more may join if they make the mix better. Vivid and concrete. Combinations nobody expects are welcome if they work together.
 - Format: section tags on their own lines, a blank line between sections, only sung words elsewhere: {tags}"""
 
+SUNG_LINES, RAP_LINES = "Lines are 4 to 10 words, easy to sing in one breath.", "Verse lines are one bar each: 8 to 13 words that sit on the beat. Chorus lines are 4 to 9."
+
+CRAFT = """
+How it is written matters as much as what it says. Every song, whatever the genre:
+- Rhyme with the ear, over more than the last syllable. Match the stressed vowel and everything after it, across two or three syllables and across words if need be: "borrowed it / tomorrow's bit", "kitchen light / didn't fight". Near rhymes that share their vowels beat a perfect one that is obvious. Rhyming one plain word with another ("day / way", "night / right", "me / be") is the weakest thing you can do: once in a song at most.
+- Put sound inside the lines too: a rhyme in the middle that answers the end, vowels that run through a line, consonants that chime.
+- Change the pattern between sections, so it never settles into couplets from top to bottom: ABAB, ABBA, AAAB, a line left open that is answered three lines later.
+- Say things that can be seen or heard, in verbs and nouns. One image that grows through the song beats five that don't. At least two lines that mean one thing at first and another on the second listen.
+- Sense comes first. Every line follows from the one before it, in words somebody would say. If a rhyme forces a line that nobody would say, change the rhyme.
+- Singing is no excuse for plain rhymes. The technique in a sung verse, never to be reused: "Your sister's in the hallway with the *coats on* / The radio is stuck on some *old slow song* / You said you'd only stay until the *ghost's gone* / But it *knows all* the *words*, and it *won't* *move on*". Small words, one sound running through all of it, and a story.
+Use `plan` to work, briefly, in under 120 words: the idea and its turn in one sentence, then for each section the scheme and its chains of rhyming phrases. Then write lines that say something and land on them."""
+
 IN_LANGUAGE = """
 Every sung line and the title are in {language}, {script}.
 - Think of the song in {language} from the start, the way people who grew up with it talk and joke now. Never write it in English and translate. Each line is a whole, natural sentence that follows from the last, not a row of images. English words are fine where speakers really use them. Whoever sings stays the same person from start to finish, in every verb ending too.
+- Rhyme the way good writers in {language} do, by its own sounds and over more than one syllable: never by ending lines on the same word or the same verb ending.
 - The language says nothing about who is singing or how they live. They could be anybody: a student, a surgeon, a gamer, somebody rich, somebody in love. Never reach for poverty, drains, sewage, broken roads and walls, dust, rubbish, hungry dogs or empty lanes to make it sound like a place. That is a stereotype, and an insult.
 - Darkness, silence, old things, wet grass and tears are worn out too.
 - The section tags stay in English."""
 
 RAPPED = """
-It is rapped: a voice with character, and something to say. Wit, confidence, punchlines, a story, real feeling. Rhymes inside the lines as well as at the end, and lines that sit easily on the beat. Hardship is only one subject among a hundred: leave it alone unless the listener asks for it."""
+It is rapped: a voice with character, and something to say. Wit, confidence, punchlines, a story, real feeling. Hardship is only one subject among a hundred: leave it alone unless the listener asks for it.
+Rhyme like somebody who does this for a living:
+- Chains of two to four syllables, matched vowel for vowel, carried over three or four bars before the sound changes. Not couplets.
+- At least two places in most bars: one in the middle, one at the end. Let some run over the end of the line into the next.
+- The technique, never to be reused: "Kept the receipts in a box by the bed / Slept with the beats going off in my head / Swept up the streets till the boss got me fed / Left with the keys, and the shop's mine instead". Whole phrases answer each other, at the start of the line and at the end, and it still tells a story.
+- Punchlines that turn on a double meaning, set up a bar before. Vary where the phrases start and how long they are.
+- The chorus is simpler and can be sung back."""
 
 COMEDY = """
 This is the comedy station. The song is sung completely straight, as if it were heartbreak or war, about something small and stupid.
@@ -167,6 +196,8 @@ class Gemini:
         self.model = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
         self._http = httpx.AsyncClient(timeout=30, transport=transport)
         self._rest_until = self._spent_until = 0.0  # both models at their limit, or only the main one
+        self.writers = tuple(m for m in os.getenv("SONG_MODEL", ",".join(WRITERS)).replace(" ", "").split(",") if m)
+        self._away: dict[str, float] = {}  # writers who can't be asked until then
         self.calls, self.tokens = 0, 0
 
     async def _post(self, model: str, system: str, message: str, schema: dict, max_tokens: int, limit_s: float, thinking: str) -> httpx.Response:
@@ -217,6 +248,9 @@ class Gemini:
             raise ProviderError(f"Gemini refused the request ({r.status_code}): {_reason(r)}")
         if r.status_code != 200:
             raise ProviderError(f"Gemini answered {r.status_code}")
+        return self._read(r)
+
+    def _read(self, r: httpx.Response) -> dict:
         try:
             data = r.json()
             self.tokens += (data.get("usage") or {}).get("total_input_tokens", 0) + (data.get("usage") or {}).get("total_output_tokens", 0)
@@ -227,6 +261,36 @@ class Gemini:
         if not isinstance(out, dict):
             raise BadAnswer("Gemini's answer made no sense")
         return out
+
+    async def _compose(self, system: str, message: str) -> dict:
+        """A song, from the first good writer who delivers one. From the quick model when none of them can."""
+        end, left = time.monotonic() + WRITING_S, [m for m in self.writers if time.monotonic() >= self._away.get(m, 0)]
+        if time.monotonic() < self._rest_until:
+            left = []  # the whole key is resting, or refused
+        jobs: dict[asyncio.Task, str] = {}
+        try:
+            while (left or jobs) and (limit := end - time.monotonic()) > 1:
+                if left:
+                    model = left.pop(0)
+                    jobs[asyncio.create_task(self._post(model, system, message, SONG, 6000, limit, "low"))] = model
+                done, _ = await asyncio.wait(jobs, timeout=min(limit, NEXT_WRITER_S) if left else limit, return_when=asyncio.FIRST_COMPLETED)
+                for job in done:
+                    model = jobs.pop(job)
+                    if job.exception():
+                        continue
+                    r = job.result()
+                    self.calls += 1
+                    if r.status_code == 200:
+                        try:
+                            return self._read(r)
+                        except BadAnswer:
+                            continue
+                    self._away[model] = time.monotonic() + (USED_UP_S if r.status_code == 429 and re.search(r"(?i)per.?day", r.text) else AWAY_S.get(r.status_code, REST_S))
+        finally:
+            for job in jobs:
+                job.cancel()
+            await asyncio.gather(*jobs, return_exceptions=True)
+        return await self._ask(system, message, SONG, 3000, 25, "low")
 
     # ---- the RJ ----
 
@@ -274,11 +338,12 @@ class Gemini:
         rng = random.Random(seed)
         topic = rng.choice(state.topics) if state.topics else None
         short, comedy = seconds <= lyrics.SHORT_S, state.station_type is StationType.unhinged
-        rapped = state.singer == "rap" or state.singer == "any" and "rap" in getattr(genre_of(state), "voice", state.genre)
+        rapped = state.singer == "rap" or state.singer == "any" and bool("rap" in getattr(genre_of(state), "voice", "") or not genre_of(state) and RAP.search(state.genre))
         verse = "[Verse 1 - rap]" if rapped else "[Verse 1]"
         tags = f"{verse} [Chorus] [Chorus] [Outro]" if short else f"{verse} [Chorus] {verse.replace('1', '2')} [Chorus] [Bridge] [Chorus] [Outro]"
         size = ("One verse of 4 lines and a chorus of 4, repeated. About 12 sung lines in all." if short else
                 "Verses of 8 rapped lines, choruses of 4. About 30 lines in all." if rapped else "Verses of 4 to 6 lines, choruses of 4, a bridge of 2 or 3. About 24 to 28 lines in all.")
+        lines = RAP_LINES if rapped else SUNG_LINES
         wide = (rapped or bool(state.language)) and not comedy
         ask = [f"Write a {in_words(state)} song{', one style that truly mixes the two, not first one and then the other' if state.blend else ''}. Mood: {', '.join(state.moods)}. {size}",
                f"It is about: {topic}" if topic else f"Choose your own subject. To push you somewhere new: {rng.choice(SUBJECTS_WIDE)}, {rng.choice(ANGLES)}. Use it, or what it leads you to." if wide else f"Choose your own subject. To push you somewhere new: {rng.choice(PEOPLE)}, {rng.choice(STARTS)}, {rng.choice(TURNS)}. Use one, two or all of them, or what they lead you to."]
@@ -302,18 +367,21 @@ class Gemini:
             ask.append("Two people sing it, a man and a woman, taking turns." if state.singer == "duet" else "A choir sings it, so keep the lines simple.")
         if state.clean_mode:
             ask.append("Keep it clean: no swearing, drink, drugs or sex.")
+        ask.append("It is rapped, so nearly every bar has a phrase of two to four syllables that rhymes with one in the bar before or after it, and another rhyme inside." if rapped else
+                   "At least two in three of its rhymes cover two syllables or more, by ear. Every verse also has rhymes inside its lines. Check each pair in `plan` before you use it: single plain words such as rain and again, grey and say, down and ground don't count."
+                   + (" The surprise of a clever rhyme is part of the joke." if comedy else ""))
         if avoid:
             ask.append(f"These songs exist already. Write one with another title, another subject, other images and other words: {', '.join(avoid)}.")
             if often := _worn(avoid):
                 ask.append(f"Far too many of them used these words, so leave them out altogether: {', '.join(often)}.")
-        system = SONGWRITER.format(tags=tags) + (COMEDY if comedy else RAPPED if rapped else "")
+        system = SONGWRITER.format(tags=tags, lines=lines) + CRAFT + (COMEDY if comedy else RAPPED if rapped else "")
         if state.language:
             script = "in Latin letters, spelled the way people text it" if state.language in languages.TEXTED else "in its usual script"
             system += IN_LANGUAGE.format(language=state.language, script=script)
         why, wrong = "", []
         for _ in range(2):  # one chance to fix what's wrong
             try:
-                out = await self._ask(system, "\n".join(ask) + why, SONG, 1500, 25, "low")
+                out = await self._compose(system, "\n".join(ask) + why)
             except BadAnswer as e:
                 wrong = [str(e)]
                 continue

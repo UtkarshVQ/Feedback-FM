@@ -41,7 +41,7 @@
       <div class="says"><p><b id="who">RJ</b><span id="lamp">On air</span></p><p id="rj" aria-live="polite"></p></div></div>
   </div></div>
   <form id="say">
-    <button type="button" id="talkto" aria-label="Hold to talk" title="Hold to talk"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path class="line" d="M6 11a6 6 0 0 0 12 0M12 17v4"/></svg></button>
+    <button type="button" id="talkto" aria-label="Talk to the RJ" title="Hold to talk, or press once to talk and check your words first"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path class="line" d="M6 11a6 6 0 0 0 12 0M12 17v4"/></svg></button>
     <input id="text" maxlength="500" placeholder="Slower, more sax, a song about my cat" aria-label="Message to the RJ" autocomplete="off">
     <button class="primary">Send</button>
   </form>
@@ -98,8 +98,7 @@
       </div>
   <div class="levels" id="levels">
     <div class="volume"><button type="button" id="mute" aria-label="Mute" aria-pressed="false" title="Mute"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path class="line waves" d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/><path class="line cross" d="M16.5 9.5l5 5M21.5 9.5l-5 5"/></svg></button>
-    <input id="volume" type="range" min="0" max="1" step="0.01" value="0.9" aria-label="Volume"></div>
-    <div class="fade"><button type="button" id="fadeon" role="switch" aria-checked="true" title="Songs run into each other">Crossfade <i></i></button><input id="crossfade" type="range" min="1" max="12" step="1" value="4" aria-label="Crossfade, seconds"><output id="fadefor">4s</output></div>
+    <div class="tube"><canvas id="vial" aria-hidden="true"></canvas><input id="volume" type="range" min="0" max="1" step="0.01" value="0.9" aria-label="Volume"></div></div>
   </div>
 </section>
 
@@ -165,29 +164,64 @@
   <h3>How this works</h3>
   <p class="friendonly">This is your friend's radio, and you share the controls. What you press happens for everybody, and they see that it was you. Only the volume is your own.</p>
   <ol>
-    <li><b>Ask for anything</b><span>Type it, or hold the microphone and say it. "Slower", "more sax", "a song about my cat". The change comes in a song or two.</span></li>
+    <li><b>Ask for anything</b><span>Type it, or hold the microphone (or the T key) and say it. "Slower", "more sax", "a song about my cat". The change comes in a song or two.</span></li>
     <li><b>Mix it yourself</b><span>Pick up to five genres, pull the sliders, and press <i>Tune in</i>. <i>Presets</i> has mixes that are ready to go.</span></li>
     <li><b>Say what it's about</b><span>Songs, comedy or no singing at all, and the things they sing about.</span></li>
     <li><b>Keep the good ones</b><span>The heart saves a song. The thumbs teach the radio what to play more of, or less.</span></li>
   </ol>
-  <details id="keys"><summary>Keyboard</summary><dl>
-    <dt>Hold space</dt><dd>Talk to the RJ</dd><dt>/</dt><dd>Type to the RJ</dd><dt>K</dt><dd>Play or pause</dd><dt>N, P</dt><dd>Next or previous song</dd><dt>← →</dt><dd>Back or on 10 seconds</dd>
-    <dt>L</dt><dd>I like this</dd><dt>S</dt><dd>Save song</dd><dt>M</dt><dd>Mute</dd><dt>?</dt><dd>This list</dd></dl></details>
+  <button id="shortcuts">Keyboard shortcuts</button>
 </div>
 
-<div id="settings" popover>
-  <h3>Settings</h3>
-  <h4 class="first">Look</h4>
-  <div class="switch" role="radiogroup" aria-label="Look"><button role="radio" data-look="dark">Dark</button><button role="radio" data-look="light">Light</button><button role="radio" data-look="auto" title="The same as this device">Auto</button></div>
-  <label class="check"><input id="flowing" type="checkbox"> Moving background</label>
-  <div id="levelslot"></div>
-  <button id="howtoo" popovertarget="guide">How this works</button>
-  <div id="insides" class="hostonly">
-    <h4>What it has learnt about you</h4>
-    <p id="taste"></p>
-    <button id="forget">Forget all of it</button>
-    <details><summary>Calibration</summary><label class="check"><input id="twotakes" type="checkbox"> Make two takes of a song when there is time, and ask me which is better</label><div id="versions"></div></details>
-    <details><summary>Under the hood</summary><p id="livenote" class="dim"></p><dl id="numbers"></dl></details>
+<div id="settings" popover aria-labelledby="settingshead">
+  <h3 id="settingshead">Settings</h3>
+  <nav role="tablist" aria-label="Settings">
+    <button role="tab" id="tab-access" data-part="access" aria-controls="part-access"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="5" r="2"/><path class="line" d="M5 9l7 1.500 7-1.500M12 10.500v4M12 14.500l-3 6M12 14.500l3 6"/></svg>Accessibility</button>
+    <button role="tab" id="tab-sound" data-part="sound" aria-controls="part-sound"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z"/><path class="line" d="M16 9a4 4 0 0 1 0 6M18.500 6.500a8 8 0 0 1 0 11"/></svg>Sound</button>
+    <button role="tab" id="tab-talk" data-part="talk" aria-controls="part-talk"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path class="line" d="M6 11a6 6 0 0 0 12 0M12 17v4"/></svg>Talking</button>
+    <button role="tab" id="tab-keys" data-part="keys" aria-controls="part-keys"><svg viewBox="0 0 24 24" aria-hidden="true"><rect class="line" x="3" y="6" width="18" height="12" rx="2.500"/><path class="line" d="M7 10v0M11 10v0M15 10v0M8 14h8"/></svg>Shortcuts</button>
+    <button role="tab" id="tab-taste" data-part="taste" aria-controls="part-taste" class="hostonly"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="line" d="M12 20S4 15 4 9.200A4.200 4.200 0 0 1 12 7a4.200 4.200 0 0 1 8 2.200C20 15 12 20 12 20z"/></svg>Your taste</button>
+    <button role="tab" id="tab-inside" data-part="inside" aria-controls="part-inside" class="hostonly"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="line" d="M4 19V11M9.300 19V5M14.700 19v-6M20 19V8"/></svg>Behind the scenes</button>
+    <button id="howtoo" popovertarget="guide">How this works</button>
+    <button id="appsettings" class="hostonly" hidden title="Your Gemini key, the quality of the songs, and your files. Goes to the app's first page">App settings<svg viewBox="0 0 24 24" aria-hidden="true"><path class="line" d="M9 6l6 6-6 6"/></svg></button>
+  </nav>
+  <div class="parts">
+    <section role="tabpanel" id="part-access" aria-labelledby="tab-access" hidden>
+      <h4 class="first">Accessibility</h4>
+      <div class="opt stack"><span><b>Look</b></span><div class="switch" role="radiogroup" aria-label="Look"><button role="radio" data-look="dark">Dark</button><button role="radio" data-look="light">Light</button><button role="radio" data-look="auto">Same as device</button></div></div>
+      <div class="opt stack"><span><b>Size of the words</b></span><div class="switch" role="radiogroup" aria-label="Size of the words"><button role="radio" data-text="">Usual</button><button role="radio" data-text="large">Large</button><button role="radio" data-text="larger">Largest</button></div></div>
+      <label class="opt"><span><b>Stronger contrast</b><small>Brighter words, clearer edges, and a calmer picture behind the lyrics.</small></span><input id="contrast" type="checkbox" role="switch"></label>
+      <label class="opt"><span><b>Less movement</b><small>Everything holds still, as far as it can.</small></span><input id="lessmotion" type="checkbox" role="switch"></label>
+      <label class="opt"><span><b>Moving background</b><small>The colours behind the page drift along with the music.</small></span><input id="flowing" type="checkbox" role="switch"></label>
+    </section>
+    <section role="tabpanel" id="part-sound" aria-labelledby="tab-sound" hidden>
+      <h4 class="first">Sound</h4>
+      <div id="levelslot"></div>
+      <div class="opt stack"><span><b>Between songs</b><small>How long one song runs into the next. Off plays each to its very end.</small></span><div class="fade"><button type="button" id="fadeon" role="switch" aria-checked="true" title="Songs run into each other">Crossfade<i></i></button><input id="crossfade" type="range" min="1" max="12" step="1" value="4" aria-label="Crossfade, seconds"><output id="fadefor">4s</output></div></div>
+    </section>
+    <section role="tabpanel" id="part-talk" aria-labelledby="tab-talk" hidden>
+      <h4 class="first">Talking</h4>
+      <div class="opt stack"><span><b>When you let go of the button</b><small>Press it once instead of holding it, and your words always wait for you.</small></span><div class="switch" role="radiogroup" aria-label="When you let go of the button"><button role="radio" data-letgo="send">Send it</button><button role="radio" data-letgo="check">Let me check it first</button></div></div>
+      <label class="opt"><span><b>Show my words while I talk</b><small>Your computer writes along, in English. The sound for it goes nowhere else.</small></span><input id="reading" type="checkbox" role="switch"></label>
+      <div class="opt"><span><b>The RJs</b><small>Who is on air, how they sound, or nobody at all.</small></span><button id="castmore">Choose</button></div>
+    </section>
+    <section role="tabpanel" id="part-keys" aria-labelledby="tab-keys" hidden>
+      <h4 class="first">Shortcuts</h4>
+      <label class="opt"><span><b>Single-key shortcuts</b><small>Space always plays and pauses, and Escape closes things.</small></span><input id="keyson" type="checkbox" role="switch"></label>
+      <dl><dt>Space</dt><dd>Play or pause</dd><dt>Hold T</dt><dd>Talk to the RJ</dd><dt>Tap T</dt><dd>Talk hands-free, tap again to stop</dd><dt>/</dt><dd>Type to the RJ</dd><dt>N, P</dt><dd>Next or previous song</dd><dt>← →</dt><dd>Back or on 10 seconds</dd>
+      <dt>L</dt><dd>I like this</dd><dt>S</dt><dd>Save song</dd><dt>M</dt><dd>Mute</dd><dt>?</dt><dd>This list</dd></dl>
+    </section>
+    <section role="tabpanel" id="part-taste" aria-labelledby="tab-taste" class="hostonly" hidden>
+      <h4 class="first">What it has learnt about you</h4>
+      <p id="taste"></p>
+      <button id="forget">Forget all of it</button>
+      <label class="opt"><span><b>Two takes of a song</b><small>When there is time, it makes a second one and asks you which is better.</small></span><input id="twotakes" type="checkbox" role="switch"></label>
+      <div id="versions"></div>
+    </section>
+    <section role="tabpanel" id="part-inside" aria-labelledby="tab-inside" class="hostonly" hidden>
+      <h4 class="first">Behind the scenes</h4>
+      <p id="livenote" class="dim"></p>
+      <dl id="numbers"></dl>
+    </section>
   </div>
 </div>
 

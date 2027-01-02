@@ -173,7 +173,7 @@ def from_here(origin: str | None) -> bool:
 def create_app(station: Station | None = None, ears: Ears | None = None, tunnel: Tunnel | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI):
-        app.state.ears = ears or Ears()
+        app.state.ears, app.state.hearing = ears or Ears(), 0
         app.state.station = station or Station(config.load_providers(words=app.state.ears), state=EVERYTHING)
         app.state.broadcast = Broadcast(app.state.station, tunnel, desk=app)
         await app.state.station.start()
@@ -182,10 +182,10 @@ def create_app(station: Station | None = None, ears: Ears | None = None, tunnel:
         await app.state.broadcast.stop()
         await app.state.station.stop()
 
-    def get_ears_ready():
+    def get_ears_ready(now: bool = False):
         """Without a live RJ, speech is turned into text here. Loading that takes a few seconds, so do it before it's needed."""
         load = getattr(app.state.ears, "load", None)
-        if load and app.state.station.rj != "on":
+        if load and (now or app.state.station.rj != "on"):
             app.state.loading = asyncio.create_task(asyncio.to_thread(load))
 
     app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
@@ -219,22 +219,45 @@ def create_app(station: Station | None = None, ears: Ears | None = None, tunnel:
             raise HTTPException(404, "that song has already played")
         return {"ok": True}
 
-    @app.post("/api/listen")
-    async def listen(request: Request):
-        """What the listener said, as raw 16kHz 16-bit sound."""
+    async def spoken(request: Request) -> bytes:
+        """What somebody said, as raw 16kHz 16-bit sound."""
         sound = bytearray()
         async for piece in request.stream():
             sound += piece
             if len(sound) > MAX_S * RATE * 2 + 4096:
                 raise HTTPException(413, "that was a long one: keep it under 30 seconds")
-        if is_silent(bytes(sound)):
-            raise HTTPException(422, "I didn't catch that")
-        if reply := await app.state.station.converse(bytes(sound)):
-            return reply
+        return bytes(sound)
+
+    async def in_words(sound: bytes) -> str:
         try:
-            text = await app.state.ears.hear(bytes(sound))
+            return await app.state.ears.hear(sound)
         except Exception as e:
             raise HTTPException(503, "I can't hear you right now: type it instead") from e
+
+    @app.post("/api/hearing")
+    async def hearing(request: Request):
+        """The words in what has been said so far, so they can be read while somebody is still talking. Nobody answers, and it stays on this computer."""
+        sound = await spoken(request)
+        if not sound:  # the page only says that it will want this, and loading takes a few seconds
+            get_ears_ready(now=True)
+            return {"text": ""}
+        if app.state.hearing > 1:
+            raise HTTPException(429, "one moment")  # several people talking at once: each look covers all they've said, so missing one is fine
+        app.state.hearing += 1
+        try:
+            return {"text": (await in_words(sound))[:500]}
+        finally:
+            app.state.hearing -= 1
+
+    @app.post("/api/listen")
+    async def listen(request: Request):
+        """Something said to the RJ."""
+        sound = await spoken(request)
+        if is_silent(sound):
+            raise HTTPException(422, "I didn't catch that")
+        if reply := await app.state.station.converse(sound):
+            return reply
+        text = await in_words(sound)
         if not text:
             raise HTTPException(422, "I didn't catch that")
         return await app.state.station.say(text[:500])

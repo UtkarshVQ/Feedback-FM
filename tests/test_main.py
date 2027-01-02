@@ -90,6 +90,13 @@ def test_talking(client):
     assert client.post("/api/listen", content=b"0" * 2_000_000).status_code == 413
 
 
+def test_the_words_can_be_read_while_somebody_is_still_talking(client):
+    before = client.get("/api/state").json()["state"]
+    assert client.post("/api/hearing", content=b"0" * 20_000).json() == {"text": "switch to jazz"}
+    assert client.post("/api/hearing", content=b"").json() == {"text": ""} and client.post("/api/hearing", content=b"0" * 2_000_000).status_code == 413
+    assert client.get("/api/state").json()["state"] == before  # nobody acts on it
+
+
 def test_live_updates(client):
     with client.websocket_connect("/ws") as ws:
         assert ws.receive_json()["kind"] == "snapshot"

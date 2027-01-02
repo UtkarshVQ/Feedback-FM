@@ -196,7 +196,8 @@ function arrive() {
   return true;
 }
 onhashchange = arrive;
-if (!arrive()) open("home");
+if (!arrive()) open(location.hash === "#settings" ? "settings" : "home");
+if (location.hash === "#settings") history.replaceState(null, "", "/");
 if (!sessionStorage.greeted) { sessionStorage.greeted = "yes"; play("hello"); }  // when the app opens, not on the way back from a station
 addEventListener("pageshow", e => { if (e.persisted) { leaving = false; open("home"); refresh(); } });  // back from a station
 setInterval(() => leaving || refresh(), 1000);
