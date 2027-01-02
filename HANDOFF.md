@@ -32,6 +32,12 @@ Copy this for a new entry:
 - For the other computer:
 ```
 
+### 2 January 2027, PC: the phone layout
+
+- **Changed:** only `web/style.css`, in both versions, for screens under 900 px. The play button overlaps the tabs, which have a gap in the middle for it. The heart, the logo and the glow of the instruments are fixed, and very small phones (under 360 px) have their own sizes.
+- **Checked:** screenshots at 320, 393 and 412 px, dark and light, in a test browser. Not on a real phone.
+- **Laptop:** nothing to do.
+
 ### 2 January 2027, PC: the bot's switch, and phones stuck on "Connecting"
 
 - Changed: the Go live panel shows the Discord bot and switches it. The radio passes that on to the app (`ask_the_app` in `app/main.py`); friends can't reach it.

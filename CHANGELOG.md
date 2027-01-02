@@ -23,10 +23,12 @@ In the code, not in an installer yet.
 - **Space plays and pauses. Hold T to talk** (it was space).
 - The settings have a gear, which turns one tooth when you press it.
 - Designing a station uses the room on a big screen, so there is nothing to scroll.
+- On a phone, the play button hangs over the edge of the tabs, and the edge bends around it.
 - Public stations: blue while there is no station, everything lined up, a way back, and a button to look again.
 
 ### Fixed
 - A friend's page could stay on "Connecting" for ever, when a part of it was missing or a phone lost its connection. It tries again by itself now, and says what's wrong.
+- On a phone: the heart sits next to the three dots, the logo is no longer cut off, and the lights next to the instruments have no square edges.
 - Two songs at once, or the same one twice, after a skip.
 - The heart stayed lit after its song was deleted.
 - Buttons that open a menu close it again.
